@@ -8,7 +8,7 @@ import { toast } from '../components/notifications/notify';
 import { useAuth } from '../auth/context/AuthContext';
 import { Modal } from '../components/Modal';
 import { ContextPanel } from '../components/layout/ContextPanel';
-import { processService, processKeys, type ProcessActivity } from '../services/process.service';
+import { processService, processKeys, type ProcessActivity, type StageAction } from '../services/process.service';
 import { extractApiError } from '../utils/extractApiError';
 import { resolveDisplayContact, displayName } from '../utils/crm';
 import { PROCESS_RETURN_REASON_LABELS } from '../types';
@@ -221,7 +221,7 @@ function AssigneeSelectModal({ docCase, onClose, onAssigned }: {
 }
 
 // ─── Case detail panel (ContextPanel) ─────────────────────────────────────────
-type DetailTab = 'overview' | 'timeline' | 'requirements' | 'documents' | 'notes' | 'activities';
+type DetailTab = 'overview' | 'timeline' | 'stages' | 'requirements' | 'documents' | 'notes' | 'activities';
 
 // ─── Per-case Process activity feed (Phase 1b) ────────────────────────────────
 // scheduledAt => PENDING follow-up; empty => COMPLETED log entry (mirrors Doc semantics).
@@ -296,6 +296,113 @@ function ProcessActivitiesTab({ caseId }: { caseId: string }) {
   );
 }
 
+// ─── Stages tab (Case Operations Engine, Phase 1c) ────────────────────────────
+const STAGE_META: Record<string, { label: string; color: string }> = {
+  PENDING: { label: 'Pending', color: 'var(--text-tertiary)' },
+  READY: { label: 'Ready', color: '#2563eb' },
+  IN_PROGRESS: { label: 'In progress', color: '#7c3aed' },
+  WAITING_EXTERNAL: { label: 'Waiting on external', color: '#d97706' },
+  BLOCKED: { label: 'Blocked', color: '#dc2626' },
+  COMPLETED: { label: 'Completed', color: '#16a34a' },
+  SKIPPED: { label: 'Skipped', color: 'var(--text-tertiary)' },
+};
+const SLA_COLOR: Record<string, string> = { ON_TRACK: '#16a34a', AT_RISK: '#d97706', OVERDUE: '#dc2626' };
+
+// Stage actions offered per status, gated by the Phase-1c perms (backend re-enforces).
+function stageActions(status: string, can: (p: string) => boolean): { action: StageAction; label: string }[] {
+  switch (status) {
+    case 'READY': return can('case-stage:start') ? [{ action: 'start', label: 'Start' }] : [];
+    case 'IN_PROGRESS': return [
+      ...(can('case-stage:complete') ? [{ action: 'complete' as const, label: 'Complete' }] : []),
+      ...(can('case-stage:pause') ? [{ action: 'pause' as const, label: 'Pause' }] : []),
+    ];
+    case 'WAITING_EXTERNAL': return can('case-stage:resume') ? [{ action: 'resume', label: 'Resume' }] : [];
+    case 'BLOCKED': return can('sla:unlock') ? [{ action: 'unlock', label: 'Unlock' }] : [];
+    case 'COMPLETED': case 'SKIPPED': return can('case-stage:reopen') ? [{ action: 'reopen', label: 'Reopen' }] : [];
+    default: return [];
+  }
+}
+
+function InitializeTimeline({ caseId }: { caseId: string }) {
+  const { permissions } = useAuth();
+  const canManage = permissions.can('case-timeline:manage');
+  const qc = useQueryClient();
+  const [typeId, setTypeId] = useState('');
+  const { data: types = [] } = useQuery({
+    queryKey: ['process-case-types'],
+    queryFn: () => processService.listCaseTypes(),
+    enabled: canManage,
+    retry: false,
+  });
+  const activeTypes = types.filter(t => t.status === 'ACTIVE');
+  const initMut = useMutation({
+    mutationFn: () => processService.initializeTimeline(caseId, typeId),
+    onSuccess: () => { toast.success('Timeline initialized'); qc.invalidateQueries({ queryKey: processKeys.timeline(caseId) }); },
+    onError: (e) => toast.error(extractApiError(e).message),
+  });
+  if (!canManage) return <div className="surface" style={{ padding: 16, fontSize: 13, color: 'var(--text-tertiary)', borderRadius: 8 }}>No timeline yet. A Process Manager can initialize one.</div>;
+  return (
+    <div className="surface" style={{ padding: 16, borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}>No timeline yet</div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <select className="input" value={typeId} onChange={e => setTypeId(e.target.value)} style={{ minWidth: 200 }} aria-label="Case type">
+          <option value="">Select a case type…</option>
+          {activeTypes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+        <button type="button" className="btn btn-primary" disabled={!typeId || initMut.isPending} onClick={() => initMut.mutate()}>
+          {initMut.isPending ? 'Initializing…' : 'Initialize timeline'}
+        </button>
+      </div>
+      {activeTypes.length === 0 && <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>No active case types are configured for this tenant.</div>}
+    </div>
+  );
+}
+
+function StagesTab({ caseId }: { caseId: string }) {
+  const { permissions } = useAuth();
+  const qc = useQueryClient();
+  const { data, isLoading, error } = useQuery({
+    queryKey: processKeys.timeline(caseId),
+    queryFn: () => processService.getTimeline(caseId),
+    retry: false,
+  });
+  const httpStatus = (error as { response?: { status?: number } } | null)?.response?.status;
+  const actMut = useMutation({
+    mutationFn: ({ stageId, action }: { stageId: string; action: StageAction }) => processService.stageAction(caseId, stageId, action),
+    onSuccess: () => qc.invalidateQueries({ queryKey: processKeys.timeline(caseId) }),
+    onError: (e) => toast.error(extractApiError(e).message),
+  });
+
+  if (isLoading) return <p style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>Loading stages…</p>;
+  // Engine disabled for the tenant → degrade gracefully (Q6).
+  if (httpStatus === 403) return <div className="surface" style={{ padding: 16, fontSize: 13, color: 'var(--text-tertiary)', borderRadius: 8 }}>Stage tracking isn’t enabled for this tenant.</div>;
+  if (httpStatus === 404 || !data?.timeline) return <InitializeTimeline caseId={caseId} />;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {data.stages.map(s => {
+        const meta = STAGE_META[s.status] ?? STAGE_META.PENDING;
+        const actions = stageActions(s.status, (p) => permissions.can(p));
+        return (
+          <div key={s.id} className="surface" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 8 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)' }}>{s.label || s.key}</div>
+              <div style={{ fontSize: 11, color: meta.color }}>
+                {meta.label}
+                {s.slaState && SLA_COLOR[s.slaState] ? <span style={{ color: SLA_COLOR[s.slaState], marginLeft: 6 }}>● {s.slaState.replace('_', ' ')}</span> : null}
+              </div>
+            </div>
+            {actions.map(a => (
+              <button key={a.action} type="button" className="btn btn-ghost" disabled={actMut.isPending}
+                onClick={() => actMut.mutate({ stageId: s.id, action: a.action })}>{a.label}</button>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function ProcessCaseDetailPanel({ caseId, onClose }: { caseId: string; onClose: () => void }) {
   const { permissions } = useAuth();
   const [tab, setTab] = useState<DetailTab>('overview');
@@ -327,10 +434,11 @@ function ProcessCaseDetailPanel({ caseId, onClose }: { caseId: string; onClose: 
   const notes = docCase.caseNotes ?? [];
   const events = docCase.events ?? [];
 
-  const TABS: DetailTab[] = ['overview', 'timeline', 'requirements', 'documents', 'notes', 'activities'];
+  const TABS: DetailTab[] = ['overview', 'timeline', 'stages', 'requirements', 'documents', 'notes', 'activities'];
   const tabLabel = (t: DetailTab) =>
     t === 'overview' ? 'Overview'
     : t === 'timeline' ? 'Timeline'
+    : t === 'stages' ? 'Stages'
     : t === 'requirements' ? `Requirements (${requirements.length})`
     : t === 'documents' ? `Documents (${uploaded.length})`
     : t === 'notes' ? 'Notes'
@@ -494,6 +602,8 @@ function ProcessCaseDetailPanel({ caseId, onClose }: { caseId: string; onClose: 
             ))}
           </div>
         )}
+
+        {tab === 'stages' && <StagesTab caseId={caseId} />}
 
         {tab === 'activities' && <ProcessActivitiesTab caseId={caseId} />}
       </div>

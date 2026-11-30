@@ -50,6 +50,16 @@ export interface ProcessActivity {
   actor?: { firstName: string | null; lastName: string | null } | null;
 }
 
+// Case Operations Engine timeline/stages surfaced on the Process Stages tab (Phase 1c).
+export type CaseStageStatus = 'PENDING' | 'READY' | 'IN_PROGRESS' | 'WAITING_EXTERNAL' | 'BLOCKED' | 'COMPLETED' | 'SKIPPED';
+export interface CaseStage {
+  id: string; key: string; label: string; sequence: number;
+  status: CaseStageStatus; slaState: string | null; plannedFinish: string | null;
+}
+export interface ProcessTimeline { timeline: { id: string; status: string; targetDate: string | null }; stages: CaseStage[] }
+export interface ProcessCaseType { id: string; name: string; status: string }
+export type StageAction = 'start' | 'complete' | 'reopen' | 'pause' | 'resume' | 'unlock';
+
 // React Query keys — one place so the page and its mutations can't drift.
 export const processKeys = {
   cases: (params: ProcessCaseParams = {}) => ['process-cases', params] as const,
@@ -57,6 +67,7 @@ export const processKeys = {
   dashboard: () => ['process-dashboard'] as const,
   assignees: () => ['process-assignees'] as const,
   activities: (caseId: string) => ['process-activities', caseId] as const,
+  timeline: (caseId: string) => ['process-timeline', caseId] as const,
 };
 
 export const processService = {
@@ -105,5 +116,21 @@ export const processService = {
 
   async completeActivity(id: string, opts: { nextFollowUp?: string; note?: string } = {}): Promise<ProcessActivity> {
     return unwrap(await api.patch(`/api/v1/process/activities/${id}/complete`, opts));
+  },
+
+  // ─── Stages (Case Operations Engine, Phase 1c) ───────────────────────────────
+  // Reads/actions use the existing engine endpoints (gated by caseOperationsEngineEnabled +
+  // the Phase-1c perm grants); only "initialize" is a Process-scoped wrapper.
+  async getTimeline(caseId: string): Promise<ProcessTimeline> {
+    return unwrap(await api.get(`/api/v1/cases/${caseId}/timeline`));
+  },
+  async listCaseTypes(): Promise<ProcessCaseType[]> {
+    return unwrap(await api.get('/api/v1/case-types'));
+  },
+  async initializeTimeline(caseId: string, caseTypeId: string): Promise<ProcessTimeline> {
+    return unwrap(await api.post(`/api/v1/process/cases/${caseId}/timeline/initialize`, { caseTypeId }));
+  },
+  async stageAction(caseId: string, stageId: string, action: StageAction): Promise<unknown> {
+    return unwrap(await api.post(`/api/v1/cases/${caseId}/stages/${stageId}/${action}`));
   },
 };
