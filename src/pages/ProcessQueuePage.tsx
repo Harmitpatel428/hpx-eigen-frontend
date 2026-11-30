@@ -9,7 +9,6 @@ import { useAuth } from '../auth/context/AuthContext';
 import { Modal } from '../components/Modal';
 import { ContextPanel } from '../components/layout/ContextPanel';
 import { processService, processKeys } from '../services/process.service';
-import { userService } from '../services/user.service';
 import { extractApiError } from '../utils/extractApiError';
 import { resolveDisplayContact, displayName } from '../utils/crm';
 import { PROCESS_RETURN_REASON_LABELS } from '../types';
@@ -162,15 +161,15 @@ function AssigneeSelectModal({ docCase, onClose, onAssigned }: {
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(docCase.assignedUser?.id ?? null);
 
+  // Scoped to Process-role holders via GET /process/assignees (active-filtered server-side).
   const { data: users = [], isLoading } = useQuery({
-    queryKey: ['users'],
-    queryFn: () => userService.listAll(),
+    queryKey: processKeys.assignees(),
+    queryFn: () => processService.listAssignees(),
     staleTime: 60_000,
   });
-  const active = users.filter(u => u.status === 'ACTIVE');
   const filtered = search.trim()
-    ? active.filter(u => `${u.firstName ?? ''} ${u.lastName ?? ''} ${u.email}`.toLowerCase().includes(search.toLowerCase()))
-    : active;
+    ? users.filter(u => `${u.firstName ?? ''} ${u.lastName ?? ''} ${u.email}`.toLowerCase().includes(search.toLowerCase()))
+    : users;
 
   const assignMut = useMutation({
     mutationFn: (userId: string) => processService.assignCase(docCase.id, userId),

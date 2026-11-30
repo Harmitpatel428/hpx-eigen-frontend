@@ -29,11 +29,20 @@ export interface ProcessCaseParams {
   pageSize?: number;
 }
 
+// Active tenant users eligible to be assigned Process cases (hold the process:assignable marker).
+export interface ProcessAssignee {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  email: string;
+}
+
 // React Query keys — one place so the page and its mutations can't drift.
 export const processKeys = {
   cases: (params: ProcessCaseParams = {}) => ['process-cases', params] as const,
   case: (id: string) => ['process-case', id] as const,
   dashboard: () => ['process-dashboard'] as const,
+  assignees: () => ['process-assignees'] as const,
 };
 
 export const processService = {
@@ -57,6 +66,11 @@ export const processService = {
 
   async accept(caseId: string): Promise<DocCase> {
     return unwrap(await api.post(`/api/v1/process/cases/${caseId}/accept`));
+  },
+
+  // Scoped to Process-role holders (process:assignable marker); already active-filtered server-side.
+  async listAssignees(): Promise<ProcessAssignee[]> {
+    return unwrap(await api.get('/api/v1/process/assignees'));
   },
 
   async assignCase(caseId: string, assigneeUserId: string): Promise<DocCase> {
