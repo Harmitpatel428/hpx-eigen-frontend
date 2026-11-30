@@ -12,7 +12,7 @@ import { processService, processKeys, type ProcessActivity, type StageAction } f
 import { extractApiError } from '../utils/extractApiError';
 import { resolveDisplayContact, displayName } from '../utils/crm';
 import { PROCESS_RETURN_REASON_LABELS } from '../types';
-import type { DocCase, ProcessReturnReason, DocDocumentStatus } from '../types';
+import type { DocCase, DocCaseDocument, ProcessReturnReason, DocDocumentStatus } from '../types';
 
 // Process-relevant case statuses that count as "incoming to Process" — these rows
 // get inline Accept / Return, mirroring the Documentation incoming queue.
@@ -296,6 +296,33 @@ function ProcessActivitiesTab({ caseId }: { caseId: string }) {
   );
 }
 
+// ─── Requirement Process-status control (Phase 1d) ────────────────────────────
+const PROC_REQ_LABELS: Record<string, string> = { PENDING_EXTERNAL: 'Pending External', BLOCKED: 'Blocked', RECEIVED_BY_PROCESS: 'Received' };
+function RequirementProcessStatus({ caseId, req }: { caseId: string; req: DocCaseDocument }) {
+  const { permissions } = useAuth();
+  const canAnnotate = permissions.can('process:requirement:annotate');
+  const qc = useQueryClient();
+  const mut = useMutation({
+    mutationFn: (v: string | null) => processService.annotateRequirement(caseId, req.id, v),
+    onSuccess: () => qc.invalidateQueries({ queryKey: processKeys.case(caseId) }),
+    onError: (e) => toast.error(extractApiError(e).message),
+  });
+  if (!canAnnotate) {
+    return req.processRequirementStatus
+      ? <span style={{ fontSize: 11, fontWeight: 600, color: '#d97706', flexShrink: 0 }}>{PROC_REQ_LABELS[req.processRequirementStatus]}</span>
+      : null;
+  }
+  return (
+    <select className="input" style={{ width: 150, fontSize: 11, flexShrink: 0 }} value={req.processRequirementStatus ?? ''}
+      disabled={mut.isPending} onChange={e => mut.mutate(e.target.value || null)} aria-label="Process status">
+      <option value="">— Process status</option>
+      <option value="PENDING_EXTERNAL">Pending External</option>
+      <option value="BLOCKED">Blocked</option>
+      <option value="RECEIVED_BY_PROCESS">Received</option>
+    </select>
+  );
+}
+
 // ─── Stages tab (Case Operations Engine, Phase 1c) ────────────────────────────
 const STAGE_META: Record<string, { label: string; color: string }> = {
   PENDING: { label: 'Pending', color: 'var(--text-tertiary)' },
@@ -564,6 +591,7 @@ function ProcessCaseDetailPanel({ caseId, onClose }: { caseId: string; onClose: 
                 <span style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: d.isMandatory ? '#dc2626' : '#9ca3af' }} title={d.isMandatory ? 'Mandatory' : 'Optional'} />
                 <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name}</span>
                 <DocStatusChip status={d.status} />
+                <RequirementProcessStatus caseId={caseId} req={d} />
               </div>
             ))}
           </div>

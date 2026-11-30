@@ -133,4 +133,9 @@ export const processService = {
   async stageAction(caseId: string, stageId: string, action: StageAction): Promise<unknown> {
     return unwrap(await api.post(`/api/v1/cases/${caseId}/stages/${stageId}/${action}`));
   },
+
+  // Phase 1d — set a Process status on a requirement (writes only processRequirementStatus).
+  async annotateRequirement(caseId: string, reqId: string, processRequirementStatus: string | null): Promise<unknown> {
+    return unwrap(await api.patch(`/api/v1/process/cases/${caseId}/requirements/${reqId}`, { processRequirementStatus }));
+  },
 };

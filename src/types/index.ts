@@ -585,6 +585,7 @@ export interface DocCaseDocument {
   expiryTrackingEnabled: boolean;
   expiryDate: string | null;
   status: DocDocumentStatus;
+  processRequirementStatus?: 'PENDING_EXTERNAL' | 'BLOCKED' | 'RECEIVED_BY_PROCESS' | null; // Phase 1d — Process-owned annotation
   receivedAt: string | null;
   verifiedAt: string | null;
   verifiedBy: string | null;
