@@ -37,12 +37,26 @@ export interface ProcessAssignee {
   email: string;
 }
 
+// A case's Process activity feed (follow-ups / log). Physically separate from DocActivity.
+export interface ProcessActivity {
+  id: string;
+  type: string;
+  state: 'PENDING' | 'COMPLETED' | 'CANCELLED';
+  subject: string;
+  scheduledAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  metadata?: Record<string, unknown> | null;
+  actor?: { firstName: string | null; lastName: string | null } | null;
+}
+
 // React Query keys — one place so the page and its mutations can't drift.
 export const processKeys = {
   cases: (params: ProcessCaseParams = {}) => ['process-cases', params] as const,
   case: (id: string) => ['process-case', id] as const,
   dashboard: () => ['process-dashboard'] as const,
   assignees: () => ['process-assignees'] as const,
+  activities: (caseId: string) => ['process-activities', caseId] as const,
 };
 
 export const processService = {
@@ -79,5 +93,17 @@ export const processService = {
 
   async returnToDocumentation(caseId: string, reasonCode: ProcessReturnReason, note: string): Promise<DocCase> {
     return unwrap(await api.post(`/api/v1/process/cases/${caseId}/return`, { reasonCode, note }));
+  },
+
+  async listCaseActivities(caseId: string): Promise<ProcessActivity[]> {
+    return unwrap(await api.get(`/api/v1/process/cases/${caseId}/activities`));
+  },
+
+  async createCaseActivity(caseId: string, input: { type: string; subject: string; scheduledAt?: string }): Promise<ProcessActivity> {
+    return unwrap(await api.post(`/api/v1/process/cases/${caseId}/activities`, input));
+  },
+
+  async completeActivity(id: string, opts: { nextFollowUp?: string; note?: string } = {}): Promise<ProcessActivity> {
+    return unwrap(await api.patch(`/api/v1/process/activities/${id}/complete`, opts));
   },
 };

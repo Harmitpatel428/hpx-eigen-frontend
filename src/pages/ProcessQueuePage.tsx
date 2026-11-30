@@ -8,7 +8,7 @@ import { toast } from '../components/notifications/notify';
 import { useAuth } from '../auth/context/AuthContext';
 import { Modal } from '../components/Modal';
 import { ContextPanel } from '../components/layout/ContextPanel';
-import { processService, processKeys } from '../services/process.service';
+import { processService, processKeys, type ProcessActivity } from '../services/process.service';
 import { extractApiError } from '../utils/extractApiError';
 import { resolveDisplayContact, displayName } from '../utils/crm';
 import { PROCESS_RETURN_REASON_LABELS } from '../types';
@@ -223,6 +223,79 @@ function AssigneeSelectModal({ docCase, onClose, onAssigned }: {
 // ─── Case detail panel (ContextPanel) ─────────────────────────────────────────
 type DetailTab = 'overview' | 'timeline' | 'requirements' | 'documents' | 'notes' | 'activities';
 
+// ─── Per-case Process activity feed (Phase 1b) ────────────────────────────────
+// scheduledAt => PENDING follow-up; empty => COMPLETED log entry (mirrors Doc semantics).
+function ProcessActivitiesTab({ caseId }: { caseId: string }) {
+  const { permissions } = useAuth();
+  const canWrite = permissions.can('process:activity:write');
+  const qc = useQueryClient();
+  const [type, setType] = useState('FOLLOW_UP');
+  const [subject, setSubject] = useState('');
+  const [when, setWhen] = useState('');
+
+  const { data: acts = [], isLoading } = useQuery({
+    queryKey: processKeys.activities(caseId),
+    queryFn: () => processService.listCaseActivities(caseId),
+    staleTime: 10_000,
+  });
+  const invalidate = () => qc.invalidateQueries({ queryKey: processKeys.activities(caseId) });
+  const addMut = useMutation({
+    mutationFn: () => processService.createCaseActivity(caseId, { type, subject: subject.trim(), scheduledAt: when || undefined }),
+    onSuccess: () => { setSubject(''); setWhen(''); invalidate(); },
+    onError: (e) => toast.error(extractApiError(e).message),
+  });
+  const doneMut = useMutation({
+    mutationFn: (id: string) => processService.completeActivity(id),
+    onSuccess: () => invalidate(),
+    onError: (e) => toast.error(extractApiError(e).message),
+  });
+
+  const actorName = (a: ProcessActivity) => a.actor ? `${a.actor.firstName ?? ''} ${a.actor.lastName ?? ''}`.trim() : '';
+  const fmt = (s: string | null) => s ? new Date(s).toLocaleString() : '';
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {canWrite && (
+        <form onSubmit={e => { e.preventDefault(); if (subject.trim()) addMut.mutate(); }}
+          style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select className="input" value={type} onChange={e => setType(e.target.value)} style={{ width: 120 }} aria-label="Activity type">
+            {['FOLLOW_UP', 'CALL', 'MEETING', 'NOTE', 'OTHER'].map(t => <option key={t} value={t}>{t.replace('_', ' ')}</option>)}
+          </select>
+          <input className="input" style={{ flex: 1, minWidth: 160 }} placeholder="Subject…" value={subject} onChange={e => setSubject(e.target.value)} aria-label="Activity subject" />
+          <input className="input" type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} aria-label="Schedule (optional)" style={{ width: 190 }} />
+          <button type="submit" className="btn btn-primary" disabled={!subject.trim() || addMut.isPending}>{addMut.isPending ? 'Adding…' : 'Add'}</button>
+        </form>
+      )}
+      {isLoading ? (
+        <p style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>Loading activities…</p>
+      ) : acts.length === 0 ? (
+        <p style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>No Process activities on this case yet.</p>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {acts.map(a => (
+            <div key={a.id} className="surface" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 8 }}>
+              <Clock size={14} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)' }}>{a.subject}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
+                  {a.type.replace('_', ' ')}
+                  {a.state === 'PENDING' && a.scheduledAt ? ` · due ${fmt(a.scheduledAt)}` : a.completedAt ? ` · done ${fmt(a.completedAt)}` : ''}
+                  {actorName(a) ? ` · ${actorName(a)}` : ''}
+                </div>
+              </div>
+              {a.state === 'PENDING'
+                ? (canWrite
+                  ? <button type="button" className="btn btn-ghost" disabled={doneMut.isPending} onClick={() => doneMut.mutate(a.id)}>Complete</button>
+                  : <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Pending</span>)
+                : <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Done</span>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ProcessCaseDetailPanel({ caseId, onClose }: { caseId: string; onClose: () => void }) {
   const { permissions } = useAuth();
   const [tab, setTab] = useState<DetailTab>('overview');
@@ -422,16 +495,7 @@ function ProcessCaseDetailPanel({ caseId, onClose }: { caseId: string; onClose: 
           </div>
         )}
 
-        {tab === 'activities' && (
-          <div className="surface" style={{ textAlign: 'center', padding: 'var(--space-8) var(--space-6)', borderRadius: 'var(--radius-md)', color: 'var(--text-tertiary)' }}>
-            <Clock size={28} style={{ opacity: 0.3, marginBottom: 10 }} />
-            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>Activities coming in a later slice</div>
-            {/* ponytail: no Process activities endpoint in the frozen contract; the shared
-                ActivitiesView adapter needs list/complete/create endpoints that don't exist
-                for Process yet. Wire processActivitiesAdapter once the backend ships them. */}
-            <div style={{ fontSize: 12 }}>Case activity tracking for the Process department is not available yet.</div>
-          </div>
-        )}
+        {tab === 'activities' && <ProcessActivitiesTab caseId={caseId} />}
       </div>
 
       {showAssign && (
