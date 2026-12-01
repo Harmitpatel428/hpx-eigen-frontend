@@ -14,10 +14,6 @@ import { resolveDisplayContact, displayName } from '../utils/crm';
 import { PROCESS_RETURN_REASON_LABELS } from '../types';
 import type { DocCase, DocCaseDocument, ProcessReturnReason, DocDocumentStatus } from '../types';
 
-// Process-relevant case statuses that count as "incoming to Process" — these rows
-// get inline Accept / Return, mirroring the Documentation incoming queue.
-const PROCESS_INCOMING_STATUSES = ['TRANSFERRED_TO_PROCESS', 'PENDING_PROCESS_REVIEW'];
-
 // ─── Status badge (copy-adapted from DocumentationPage CASE_STATUS_META) ───────
 const CASE_STATUS_META: Record<string, { label: string; color: string; bg: string }> = {
   INCOMING:                  { label: 'Incoming',           color: '#d97706', bg: 'rgba(245,158,11,0.1)' },
@@ -693,10 +689,11 @@ function CaseRow({ docCase, onOpen, actions }: { docCase: DocCase; onOpen: () =>
 }
 
 // ─── Status filter pills — buckets match the counts/dashboard keys ────────────
-const PILL_DEFS: { key: string; label: string; countKey?: 'incoming' | 'processing' | 'returned' | 'overdue' }[] = [
+const PILL_DEFS: { key: string; label: string; countKey?: 'incoming' | 'processing' | 'completed' | 'returned' | 'overdue' }[] = [
   { key: '',           label: 'All Cases' },
   { key: 'incoming',   label: 'Incoming',   countKey: 'incoming' },
   { key: 'processing', label: 'Processing', countKey: 'processing' },
+  { key: 'completed',  label: 'Completed',  countKey: 'completed' },
   { key: 'returned',   label: 'Returned',   countKey: 'returned' },
   { key: 'overdue',    label: 'Overdue',    countKey: 'overdue' },
 ];
@@ -750,23 +747,51 @@ export const ProcessQueuePage: React.FC = () => {
     onError: (err) => { toast.error(extractApiError(err).message); invalidate(); },
   });
 
+  const completeMut = useMutation({
+    mutationFn: (id: string) => processService.complete(id),
+    onSuccess: () => { toast.success('Case marked complete'); invalidate(); },
+    onError: (err) => { toast.error(extractApiError(err).message); invalidate(); },
+  });
+
   const canAccept = permissions.can('process:accept');
   const canReturn = permissions.can('process:return');
+  const canComplete = permissions.can('process:case:complete');
 
   const rowActions = (c: DocCase) => {
-    if (!PROCESS_INCOMING_STATUSES.includes(c.status)) return null;
+    // A Process-completed case keeps status TRANSFERRED_TO_PROCESS; show its state, not actions.
+    if (c.processHandoffState === 'COMPLETED') {
+      return (
+        <span style={{
+          display: 'inline-block', padding: '2px 8px', borderRadius: 3, fontSize: 10, fontWeight: 600,
+          background: 'rgba(5,150,105,0.1)', color: '#059669', textTransform: 'uppercase', letterSpacing: '0.02em',
+        }}>
+          Process complete
+        </span>
+      );
+    }
+    // Accept/Return are only valid while the case is still pending Process review (server precondition);
+    // once accepted (TRANSFERRED_TO_PROCESS), the Manager-only Complete action applies instead.
+    const pending = c.status === 'PENDING_PROCESS_REVIEW';
+    const acceptedOwned = c.status === 'TRANSFERRED_TO_PROCESS' && c.processHandoffState === 'ACCEPTED';
+    if (!pending && !acceptedOwned) return null;
     return (
       <>
-        {canAccept && (
+        {canAccept && pending && (
           <button type="button" className="btn btn-primary" style={{ height: 24, paddingInline: 10, fontSize: 12 }}
             disabled={acceptMut.isPending} onClick={() => acceptMut.mutate(c.id)}>
             Accept
           </button>
         )}
-        {canReturn && (
+        {canReturn && pending && (
           <button type="button" className="btn btn-ghost" style={{ height: 24, paddingInline: 10, fontSize: 12 }}
             onClick={() => setReturning(c)}>
             Return
+          </button>
+        )}
+        {canComplete && acceptedOwned && (
+          <button type="button" className="btn btn-primary" style={{ height: 24, paddingInline: 10, fontSize: 12 }}
+            disabled={completeMut.isPending} onClick={() => completeMut.mutate(c.id)}>
+            Complete
           </button>
         )}
       </>
@@ -783,6 +808,7 @@ export const ProcessQueuePage: React.FC = () => {
       <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-6)', flexWrap: 'wrap' }}>
         <Tile label="Incoming"   value={dashError ? '—' : counts?.incoming ?? 0} />
         <Tile label="Processing" value={dashError ? '—' : counts?.processing ?? 0} />
+        <Tile label="Completed"  value={dashError ? '—' : counts?.completed ?? 0} />
         <Tile label="Returned"   value={dashError ? '—' : counts?.returned ?? 0} />
         <Tile label="Overdue"    value={dashError ? '—' : counts?.overdue ?? 0} />
       </div>

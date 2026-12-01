@@ -756,6 +756,8 @@ export interface DocCase {
   processHandoffAt?: string | null;
   processHandoffBy?: string | null;
   processHandoffByName?: string | null;
+  processHandoffState?: 'NONE' | 'PENDING_REVIEW' | 'ACCEPTED' | 'COMPLETED' | 'RETURNED' | null;
+  processCompletedAt?: string | null;
   caseType?: { id: string; name: string } | null;
   managerReviewRequired: boolean;
   autoDropAt: string | null;

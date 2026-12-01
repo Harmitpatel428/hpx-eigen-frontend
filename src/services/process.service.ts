@@ -9,6 +9,7 @@ function unwrap<T>(res: { data: { data?: T; success?: boolean } & T }): T {
 export interface ProcessCounts {
   incoming: number;
   processing: number;
+  completed: number;
   returned: number;
   overdue: number;
 }
@@ -91,6 +92,11 @@ export const processService = {
 
   async accept(caseId: string): Promise<DocCase> {
     return unwrap(await api.post(`/api/v1/process/cases/${caseId}/accept`));
+  },
+
+  // Manager-only (process:case:complete). Case stays TRANSFERRED_TO_PROCESS; only marks Process done.
+  async complete(caseId: string): Promise<DocCase> {
+    return unwrap(await api.post(`/api/v1/process/cases/${caseId}/complete`));
   },
 
   // Scoped to Process-role holders (process:assignable marker); already active-filtered server-side.
