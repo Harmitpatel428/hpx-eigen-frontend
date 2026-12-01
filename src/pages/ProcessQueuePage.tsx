@@ -729,9 +729,17 @@ export const ProcessQueuePage: React.FC = () => {
   });
   const counts = dash;
 
+  // Phase 2b — operational metrics (last 30 days), same view-all/self scope as the queue.
+  const { data: report } = useQuery({
+    queryKey: processKeys.reports(),
+    queryFn: () => processService.getReportsSummary(),
+    staleTime: 60_000,
+  });
+
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['process-cases'] });
     qc.invalidateQueries({ queryKey: processKeys.dashboard() });
+    qc.invalidateQueries({ queryKey: processKeys.reports() });
   };
 
   const acceptMut = useMutation({
@@ -812,6 +820,17 @@ export const ProcessQueuePage: React.FC = () => {
         <Tile label="Returned"   value={dashError ? '—' : counts?.returned ?? 0} />
         <Tile label="Overdue"    value={dashError ? '—' : counts?.overdue ?? 0} />
       </div>
+
+      {/* Operational metrics — last 30 days (Phase 2b) */}
+      {report && (
+        <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-6)', flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ fontSize: 11, color: 'var(--text-tertiary)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Last 30 days</span>
+          <Tile label="Median time in process" value={report.timeInProcess.sampleCount ? `${report.timeInProcess.medianDays}d` : '—'} />
+          <Tile label="Completed (30d)"        value={report.completedInWindow} />
+          <Tile label="Blocked requirements"   value={report.blockedRequirements} />
+          <Tile label="Blocked cases"          value={report.blockedCases} />
+        </div>
+      )}
 
       {/* Filter pills */}
       <div style={{ display: 'flex', gap: 6, padding: 6, marginBottom: 'var(--space-4)', overflowX: 'auto' }}>

@@ -15,12 +15,15 @@ vi.mock('../services/process.service', () => ({
     cases: (p = {}) => ['process-cases', p],
     case: (id: string) => ['process-case', id],
     dashboard: () => ['process-dashboard'],
+    reports: () => ['process-reports'],
   },
   processService: {
     listCases: vi.fn(),
     getDashboard: vi.fn(),
+    getReportsSummary: vi.fn(),
     getCase: vi.fn().mockResolvedValue({}),
     accept: vi.fn().mockResolvedValue({}),
+    complete: vi.fn().mockResolvedValue({}),
     assignCase: vi.fn().mockResolvedValue({}),
     returnToDocumentation: vi.fn().mockResolvedValue({}),
   },
@@ -34,7 +37,13 @@ const aCase = {
   assignedUser: { id: 'u9', firstName: 'Jane', lastName: 'Advisor' },
 };
 
-const COUNTS = { incoming: 4, processing: 7, returned: 2, overdue: 1 };
+const COUNTS = { incoming: 4, processing: 7, completed: 3, returned: 2, overdue: 1 };
+const REPORT = {
+  window: { from: '', to: '' },
+  timeInProcess: { avgDays: 3, medianDays: 3, sampleCount: 2 },
+  completedInWindow: 3, blockedRequirements: 2, blockedCases: 1, overdueCases: 1,
+  stageCycleTime: [],
+};
 
 const renderPage = () =>
   render(
@@ -47,6 +56,7 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 0; });
   vi.mocked(processService.listCases).mockResolvedValue({ cases: [aCase], counts: COUNTS } as never);
   vi.mocked(processService.getDashboard).mockResolvedValue(COUNTS as never);
+  vi.mocked(processService.getReportsSummary).mockResolvedValue(REPORT as never);
   granted = ['process:view', 'process:accept', 'process:return', 'process:assign'];
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });

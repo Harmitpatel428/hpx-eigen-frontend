@@ -21,6 +21,17 @@ export interface ProcessQueue {
   counts: ProcessCounts;
 }
 
+// Phase 2b — Process operational reporting (/process/reports/summary), view-all/self scoped.
+export interface ProcessSummary {
+  window: { from: string; to: string };
+  timeInProcess: { avgDays: number; medianDays: number; sampleCount: number };
+  completedInWindow: number;
+  blockedRequirements: number;
+  blockedCases: number;
+  overdueCases: number;
+  stageCycleTime: { stageKey: string; medianDays: number | null; recentMedianDays: number | null; sampleCount: number }[];
+}
+
 export interface ProcessCaseParams {
   // Semantic bucket matching the counts keys (incoming | processing | returned | overdue),
   // NOT a DocCaseStatus enum value. Shared vocabulary with the backend contract.
@@ -66,6 +77,7 @@ export const processKeys = {
   cases: (params: ProcessCaseParams = {}) => ['process-cases', params] as const,
   case: (id: string) => ['process-case', id] as const,
   dashboard: () => ['process-dashboard'] as const,
+  reports: () => ['process-reports'] as const,
   assignees: () => ['process-assignees'] as const,
   activities: (caseId: string) => ['process-activities', caseId] as const,
   timeline: (caseId: string) => ['process-timeline', caseId] as const,
@@ -88,6 +100,10 @@ export const processService = {
 
   async getDashboard(): Promise<ProcessCounts> {
     return unwrap(await api.get('/api/v1/process/dashboard'));
+  },
+
+  async getReportsSummary(): Promise<ProcessSummary> {
+    return unwrap(await api.get('/api/v1/process/reports/summary'));
   },
 
   async accept(caseId: string): Promise<DocCase> {
