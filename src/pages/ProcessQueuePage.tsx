@@ -8,6 +8,7 @@ import { toast } from '../components/notifications/notify';
 import { useAuth } from '../auth/context/AuthContext';
 import { Modal } from '../components/Modal';
 import { ContextPanel } from '../components/layout/ContextPanel';
+import { ProcessActivitiesPanel } from '../components/process/ProcessActivitiesPanel';
 import { processService, processKeys, type ProcessActivity, type StageAction } from '../services/process.service';
 import { extractApiError } from '../utils/extractApiError';
 import { resolveDisplayContact, displayName } from '../utils/crm';
@@ -703,6 +704,7 @@ export const ProcessQueuePage: React.FC = () => {
   const { permissions } = useAuth();
   const qc = useQueryClient();
   const [returning, setReturning] = useState<DocCase | null>(null);
+  const [view, setView] = useState<'cases' | 'activities'>('cases');
   const [statusBucket, setStatusBucket] = useState('');
   const [rawSearch, setRawSearch] = useState('');
   const [search, setSearch] = useState('');
@@ -812,6 +814,23 @@ export const ProcessQueuePage: React.FC = () => {
         Process
       </h1>
 
+      {/* Cases vs Activities view toggle */}
+      <div role="tablist" aria-label="Process view" style={{ display: 'flex', gap: 4, marginBottom: 'var(--space-4)' }}>
+        {(['cases', 'activities'] as const).map(v => (
+          <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
+            style={{
+              height: 28, padding: '0 14px', fontSize: 13, fontWeight: view === v ? 600 : 450,
+              background: view === v ? 'var(--bg-muted)' : 'transparent',
+              color: view === v ? 'var(--text-primary)' : 'var(--text-tertiary)',
+              border: '1px solid var(--border-medium)', borderRadius: 6, cursor: 'pointer',
+            }}>
+            {v === 'cases' ? 'Cases' : 'Activities'}
+          </button>
+        ))}
+      </div>
+
+      {view === 'activities' ? <ProcessActivitiesPanel onOpenCase={setSelectedCaseId} /> : (
+      <>
       {/* KPI tiles */}
       <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-6)', flexWrap: 'wrap' }}>
         <Tile label="Incoming"   value={dashError ? '—' : counts?.incoming ?? 0} />
@@ -881,6 +900,8 @@ export const ProcessQueuePage: React.FC = () => {
         cases.map(c => (
           <CaseRow key={c.id} docCase={c} onOpen={() => setSelectedCaseId(c.id)} actions={rowActions(c)} />
         ))
+      )}
+      </>
       )}
 
       {/* Detail panel */}

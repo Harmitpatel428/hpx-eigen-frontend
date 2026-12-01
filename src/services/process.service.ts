@@ -62,6 +62,11 @@ export interface ProcessActivity {
   actor?: { firstName: string | null; lastName: string | null } | null;
 }
 
+// Dept-wide feed row (Phase 2c) — the per-case shape plus its case identity for the shared ActivitiesView.
+export interface ProcessActivityRow extends ProcessActivity {
+  case?: { id: string; caseNumber: string | null; lead?: { company: string | null; firstName: string | null; lastName: string | null } | null } | null;
+}
+
 // Case Operations Engine timeline/stages surfaced on the Process Stages tab (Phase 1c).
 export type CaseStageStatus = 'PENDING' | 'READY' | 'IN_PROGRESS' | 'WAITING_EXTERNAL' | 'BLOCKED' | 'COMPLETED' | 'SKIPPED';
 export interface CaseStage {
@@ -80,6 +85,7 @@ export const processKeys = {
   reports: () => ['process-reports'] as const,
   assignees: () => ['process-assignees'] as const,
   activities: (caseId: string) => ['process-activities', caseId] as const,
+  activitiesGlobal: (filter: string) => ['process-activities-global', filter] as const,
   timeline: (caseId: string) => ['process-timeline', caseId] as const,
 };
 
@@ -130,6 +136,11 @@ export const processService = {
 
   async listCaseActivities(caseId: string): Promise<ProcessActivity[]> {
     return unwrap(await api.get(`/api/v1/process/cases/${caseId}/activities`));
+  },
+
+  // Phase 2c — department-wide feed for the /process Activities toggle (view-all/self scoped server-side).
+  async listGlobalActivities(filter: string): Promise<{ data: ProcessActivityRow[]; total: number }> {
+    return unwrap(await api.get('/api/v1/process/activities', { params: { filter } }));
   },
 
   async createCaseActivity(caseId: string, input: { type: string; subject: string; scheduledAt?: string }): Promise<ProcessActivity> {

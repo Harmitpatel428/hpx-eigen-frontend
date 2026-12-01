@@ -26,6 +26,9 @@ vi.mock('../services/process.service', () => ({
     complete: vi.fn().mockResolvedValue({}),
     assignCase: vi.fn().mockResolvedValue({}),
     returnToDocumentation: vi.fn().mockResolvedValue({}),
+    listGlobalActivities: vi.fn().mockResolvedValue({ data: [], total: 0 }),
+    completeActivity: vi.fn().mockResolvedValue({}),
+    createCaseActivity: vi.fn().mockResolvedValue({}),
   },
 }));
 
@@ -57,6 +60,7 @@ beforeEach(() => {
   vi.mocked(processService.listCases).mockResolvedValue({ cases: [aCase], counts: COUNTS } as never);
   vi.mocked(processService.getDashboard).mockResolvedValue(COUNTS as never);
   vi.mocked(processService.getReportsSummary).mockResolvedValue(REPORT as never);
+  vi.mocked(processService.listGlobalActivities).mockResolvedValue({ data: [], total: 0 } as never);
   granted = ['process:view', 'process:accept', 'process:return', 'process:assign'];
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
@@ -69,6 +73,19 @@ describe('ProcessQueuePage', () => {
     for (const [label, n] of [['incoming', '4'], ['processing', '7'], ['returned', '2'], ['overdue', '1']]) {
       await waitFor(() => expect(screen.getByTestId(`kpi-${label}`).textContent).toContain(n));
     }
+  });
+
+  it('Activities tab loads the dept-wide feed with the role default filter', async () => {
+    renderPage(); // default grants lack process:case:view-all → non-view-all → defaultFilter MINE
+    fireEvent.click(screen.getByRole('tab', { name: 'Activities' }));
+    await waitFor(() => expect(processService.listGlobalActivities).toHaveBeenCalledWith('MINE'));
+  });
+
+  it('Activities tab defaults a view-all manager to ALL', async () => {
+    granted = [...granted, 'process:case:view-all'];
+    renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Activities' }));
+    await waitFor(() => expect(processService.listGlobalActivities).toHaveBeenCalledWith('ALL'));
   });
 
   describe('row actions follow permissions', () => {
