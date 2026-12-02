@@ -42,6 +42,14 @@ export interface AuthContextValue {
   /** Initiates the strict logout flow */
   logout: () => Promise<void>;
 
+  /**
+   * Invalidates EVERY session of the user (this device included). Unlike
+   * `logout`, errors are NOT swallowed: on failure local state is left intact
+   * and the error is rethrown. On success local state is torn down and the
+   * LOGOUT event dispatched (the FSM redirect). No requests may follow success.
+   */
+  logoutAll: () => Promise<void>;
+
   /** Re-fetches user profile from /users/me and updates state */
   refreshUser: () => Promise<void>;
 }

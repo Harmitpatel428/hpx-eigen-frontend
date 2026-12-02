@@ -14,13 +14,14 @@ vi.mock('../services/api', () => ({
 }));
 
 const TestComponent = () => {
-  const { status, user, login, logout } = useAuth();
+  const { status, user, login, logout, logoutAll } = useAuth();
   return (
     <div>
       <div data-testid="status">{status}</div>
       <div data-testid="user">{user ? user.id : 'none'}</div>
       <button data-testid="login" onClick={() => login('test@test.com', 'pw')}>Login</button>
       <button data-testid="logout" onClick={() => logout()}>Logout</button>
+      <button data-testid="logout-all" onClick={() => logoutAll().catch(() => {})}>LogoutAll</button>
     </div>
   );
 };
@@ -135,6 +136,69 @@ describe('AuthContext', () => {
     });
     expect(screen.getByTestId('user').textContent).toBe('none');
     expect(tokenStorage.get()).toBeNull();
+  });
+
+  async function renderAuthenticated() {
+    tokenStorage.set({ accessToken: 'a', refreshToken: 'r', sessionId: 's', userId: 'u' });
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { id: 'user1' } });
+    render(<AuthProvider><TestComponent /></AuthProvider>);
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('AUTHENTICATED'));
+  }
+
+  it('logoutAll success: POSTs logout-all, clears state, dispatches LOGOUT, goes UNAUTHENTICATED', async () => {
+    await renderAuthenticated();
+    localStorage.setItem('hpx:active-department', 'd1');
+    const logoutSpy = vi.fn();
+    authEventBus.subscribe(AUTH_EVENTS.LOGOUT, logoutSpy);
+    vi.mocked(api.post).mockResolvedValueOnce({ data: { success: true, count: 2 } });
+
+    act(() => { screen.getByTestId('logout-all').click(); });
+
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('UNAUTHENTICATED'));
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.post).toHaveBeenCalledWith('/api/v1/auth/logout-all');
+    expect(tokenStorage.get()).toBeNull();
+    expect(localStorage.getItem('hpx:active-department')).toBeNull();
+    expect(logoutSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('user').textContent).toBe('none');
+  });
+
+  it('logoutAll failure: rethrows, keeps tokens, no LOGOUT event, still authenticated', async () => {
+    let captured: any;
+    const Probe = () => {
+      const { logoutAll } = useAuth();
+      return <button data-testid="probe" onClick={() => logoutAll().catch(e => { captured = e; })}>x</button>;
+    };
+    tokenStorage.set({ accessToken: 'a', refreshToken: 'r', sessionId: 's', userId: 'u' });
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { id: 'user1' } });
+    render(<AuthProvider><TestComponent /><Probe /></AuthProvider>);
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('AUTHENTICATED'));
+    const logoutSpy = vi.fn();
+    authEventBus.subscribe(AUTH_EVENTS.LOGOUT, logoutSpy);
+    const boom = new Error('server down');
+    vi.mocked(api.post).mockRejectedValueOnce(boom);
+
+    await act(async () => { screen.getByTestId('probe').click(); });
+
+    expect(captured).toBe(boom);
+    expect(tokenStorage.get()?.accessToken).toBe('a');
+    expect(logoutSpy).not.toHaveBeenCalled();
+    expect(screen.getByTestId('status').textContent).toBe('AUTHENTICATED');
+    expect(screen.getByTestId('user').textContent).toBe('user1');
+  });
+
+  it('single-device logout is unchanged: logout endpoint, teardown, swallows transport errors', async () => {
+    await renderAuthenticated();
+    const logoutSpy = vi.fn();
+    authEventBus.subscribe(AUTH_EVENTS.LOGOUT, logoutSpy);
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('network'));
+
+    act(() => { screen.getByTestId('logout').click(); });
+
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('UNAUTHENTICATED'));
+    expect(api.post).toHaveBeenCalledWith('/api/v1/auth/logout');
+    expect(tokenStorage.get()).toBeNull();
+    expect(logoutSpy).toHaveBeenCalledTimes(1);
   });
 
   it('Storage event triggers logout (Cross-tab sync)', async () => {

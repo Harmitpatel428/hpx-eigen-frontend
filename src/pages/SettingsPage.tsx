@@ -1,6 +1,6 @@
-import { useState, lazy, Suspense } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { User, Building2, Bell, Shield, Key, CreditCard, Users, Loader2, Check, Lock, FileText, BarChart3, SlidersHorizontal, Folder, ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react';
+import { User, Building2, Bell, Shield, LogOut, Key, CreditCard, Users, Loader2, Check, Lock, FileText, BarChart3, SlidersHorizontal, Folder, ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react';
 import { useCollapsed } from '../hooks/useCollapsed';
 import { LeadIdentitySettings } from './settings/LeadIdentitySettings';
 import { MembersSettings } from './settings/MembersSettings';
@@ -406,7 +406,39 @@ function SalesDashboardSettings() {
 
 // ─── Security Tab ─────────────────────────────────────────────────
 
+function LogoutAllDialog({ busy, onConfirm, onCancel }: { busy: boolean; onConfirm: () => void; onCancel: () => void }) {
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [onCancel]);
+
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="logout-all-title"
+      style={{ position: 'fixed', inset: 0, zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
+      <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(15,23,42,0.5)', backdropFilter: 'blur(4px)' }} />
+      <div style={{ position: 'relative', background: 'var(--bg-surface, #fff)', borderRadius: '0.875rem', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.35)', padding: 'var(--space-6)', width: '100%', maxWidth: 400 }}>
+        <h3 id="logout-all-title" className="type-h1" style={{ marginBottom: 'var(--space-2)' }}>Log out from all devices?</h3>
+        <p className="type-body" style={{ marginBottom: 'var(--space-6)' }}>
+          You will be signed out everywhere, including this device, and will need to sign in again.
+        </p>
+        <div style={{ display: 'flex', gap: 'var(--space-2)', justifyContent: 'flex-end' }}>
+          <button className="btn" onClick={onCancel} disabled={busy} style={{ border: '1px solid var(--border-medium)' }}>Cancel</button>
+          <button className="btn btn-primary" onClick={onConfirm} disabled={busy}
+            style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+            {busy && <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} />}
+            {busy ? 'Logging out…' : 'Log out everywhere'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function SecurityTab() {
+  const { logoutAll } = useAuth();
+  const [confirmingLogoutAll, setConfirmingLogoutAll] = useState(false);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -434,6 +466,19 @@ function SecurityTab() {
       toast.error(msg);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleLogoutAll = async () => {
+    setLoggingOutAll(true);
+    try {
+      await logoutAll();
+      // Local state is already torn down; the auth FSM redirects to login.
+      toast.success('Signed out of all devices');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to log out from all devices');
+      setLoggingOutAll(false);
+      setConfirmingLogoutAll(false);
     }
   };
 
@@ -472,6 +517,22 @@ function SecurityTab() {
           </button>
         </div>
       </section>
+
+      <section>
+        <h2 className="type-h1" style={{ marginBottom: 'var(--space-2)' }}>Sessions</h2>
+        <p className="type-body" style={{ marginBottom: 'var(--space-6)' }}>
+          Sign out of every device where you are logged in, including this one.
+        </p>
+        <button className="btn" onClick={() => setConfirmingLogoutAll(true)}
+          style={{ padding: '0 var(--space-8)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', width: 'fit-content', border: '1px solid var(--border-medium)' }}>
+          <LogOut size={14} />
+          Log out from all devices
+        </button>
+      </section>
+
+      {confirmingLogoutAll && (
+        <LogoutAllDialog busy={loggingOutAll} onConfirm={handleLogoutAll} onCancel={() => { if (!loggingOutAll) setConfirmingLogoutAll(false); }} />
+      )}
     </div>
   );
 }

@@ -235,20 +235,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
+  const clearLocalAuthState = useCallback(() => {
+    tokenStorage.clear();
+    localStorage.removeItem('hpx:active-department');
+    localStorage.removeItem('activeDepartmentId');
+    clearStageFilter(); // fresh session starts the Sales Dashboard on "New"
+    permissionService.current.clear();
+    authEventBus.dispatch(AUTH_EVENTS.LOGOUT);
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await api.post('/api/v1/auth/logout');
     } catch (e) {
       // Ignore transport errors on logout
     } finally {
-      tokenStorage.clear();
-      localStorage.removeItem('hpx:active-department');
-      localStorage.removeItem('activeDepartmentId');
-      clearStageFilter(); // fresh session starts the Sales Dashboard on "New"
-      permissionService.current.clear();
-      authEventBus.dispatch(AUTH_EVENTS.LOGOUT);
+      clearLocalAuthState();
     }
-  }, []);
+  }, [clearLocalAuthState]);
+
+  // Deliberately NOT swallowing errors (unlike logout): this makes a claim about
+  // OTHER devices, so a failed call must leave the user signed in and report it.
+  const logoutAll = useCallback(async () => {
+    await api.post('/api/v1/auth/logout-all');
+    clearLocalAuthState();
+  }, [clearLocalAuthState]);
 
   const value = useMemo<AuthContextValue>(() => ({
     status,
@@ -256,8 +267,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     permissions: permissionService.current,
     login,
     logout,
+    logoutAll,
     refreshUser,
-  }), [status, user, login, logout, refreshUser]);
+  }), [status, user, login, logout, logoutAll, refreshUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
