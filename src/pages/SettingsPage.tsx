@@ -444,7 +444,7 @@ function LogoutAllDialog({ busy, onConfirm, onCancel }: { busy: boolean; onConfi
 }
 
 function SecurityTab() {
-  const { logoutAll } = useAuth();
+  const { logout, logoutAll } = useAuth();
   const [confirmingLogoutAll, setConfirmingLogoutAll] = useState(false);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -465,10 +465,14 @@ function SecurityTab() {
     setSaving(true);
     try {
       await api.post('/api/v1/auth/change-password', { currentPassword, newPassword });
-      toast.success('Password changed successfully');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      toast.success('Password changed. Please sign in again.');
+      // The server revoked every session, this one included, so the access token we still
+      // hold is already dead. Reuse logout() for the teardown + redirect: its /auth/logout
+      // call 401s now, which it already swallows by design.
+      await logout();
     } catch (err: any) {
       const msg = err?.response?.data?.message || 'Failed to change password';
       toast.error(msg);
@@ -503,21 +507,21 @@ function SecurityTab() {
 
         <div style={{ maxWidth: 400, display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-            <label className="type-ui" style={{ fontWeight: 500 }}>Current Password</label>
-            <input className="input" type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)}
+            <label className="type-ui" htmlFor="pw-current" style={{ fontWeight: 500 }}>Current Password</label>
+            <input className="input" id="pw-current" type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)}
               autoComplete="current-password"
               style={{ backgroundColor: 'transparent', border: '1px solid var(--border-medium)' }} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-            <label className="type-ui" style={{ fontWeight: 500 }}>New Password</label>
-            <input className="input" type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)}
+            <label className="type-ui" htmlFor="pw-new" style={{ fontWeight: 500 }}>New Password</label>
+            <input className="input" id="pw-new" type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)}
               autoComplete="new-password"
               style={{ backgroundColor: 'transparent', border: '1px solid var(--border-medium)' }} />
             <span className="type-micro" style={{ textTransform: 'none', letterSpacing: 0 }}>Minimum 8 characters</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-            <label className="type-ui" style={{ fontWeight: 500 }}>Confirm New Password</label>
-            <input className="input" type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
+            <label className="type-ui" htmlFor="pw-confirm" style={{ fontWeight: 500 }}>Confirm New Password</label>
+            <input className="input" id="pw-confirm" type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
               autoComplete="new-password"
               style={{ backgroundColor: 'transparent', border: '1px solid var(--border-medium)' }} />
           </div>

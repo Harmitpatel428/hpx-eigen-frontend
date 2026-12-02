@@ -1,0 +1,97 @@
+/**
+ * Security tab: changing the password now revokes every session server-side, the current
+ * one included — so the UI must sign the user out instead of leaving them holding a dead
+ * access token and silently 401ing on the next click.
+ *
+ * Harness mirrors SettingsPage.logoutAll.test.tsx.
+ */
+import '@testing-library/jest-dom/vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AuthProvider } from '../auth/context/AuthContext';
+import { tokenStorage } from '../auth/storage/tokenStorage';
+import { authEventBus, AUTH_EVENTS } from '../auth/events/authEvents';
+import { api } from '../services/http';
+import { toast } from '../components/notifications/notify';
+import { SettingsPage } from './SettingsPage';
+
+vi.mock('../services/http', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
+vi.mock('../components/notifications/notify', () => ({
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}));
+
+const post = vi.mocked(api.post);
+
+async function openSecurity() {
+  tokenStorage.set({ accessToken: 'a', refreshToken: 'r', sessionId: 's', userId: 'u' });
+  vi.mocked(api.get).mockResolvedValue({ data: { id: 'user1' } });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AuthProvider>
+        <SettingsPage />
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+  await userEvent.click(await screen.findByRole('button', { name: /Security/ }));
+}
+
+async function fillAndSubmit(pw = 'NewPassword123!') {
+  const boxes = screen.getAllByLabelText(/Password/i);
+  await userEvent.type(boxes[0], 'OldPassword123!');
+  await userEvent.type(boxes[1], pw);
+  await userEvent.type(boxes[2], pw);
+  await userEvent.click(screen.getByRole('button', { name: /Change Password/ }));
+}
+
+beforeEach(() => { tokenStorage.clear(); vi.clearAllMocks(); });
+afterEach(() => cleanup());
+
+describe('Security tab: changing the password signs you out', () => {
+  it('on success it calls change-password then logout, and clears local auth state', async () => {
+    const logoutEvent = vi.fn();
+    const unsub = authEventBus.subscribe(AUTH_EVENTS.LOGOUT, logoutEvent);
+    post.mockResolvedValue({ data: { success: true, sessionsInvalidated: 3 } });
+
+    await openSecurity();
+    await fillAndSubmit();
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/auth/change-password', expect.anything()));
+    // logout() is how the teardown + redirect is reused, so its endpoint must be hit too.
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/auth/logout'));
+    await waitFor(() => expect(tokenStorage.get()).toBeNull());
+    expect(logoutEvent).toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith('Password changed. Please sign in again.');
+    unsub();
+  });
+
+  it('a dead /auth/logout (401) still tears down — logout swallows it by design', async () => {
+    post.mockImplementation((url: string) =>
+      url === '/api/v1/auth/logout'
+        ? Promise.reject({ response: { status: 401 } })
+        : Promise.resolve({ data: { success: true } })
+    );
+
+    await openSecurity();
+    await fillAndSubmit();
+
+    await waitFor(() => expect(tokenStorage.get()).toBeNull());
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('on failure it does NOT sign the user out', async () => {
+    const logoutEvent = vi.fn();
+    const unsub = authEventBus.subscribe(AUTH_EVENTS.LOGOUT, logoutEvent);
+    post.mockRejectedValue({ response: { status: 401, data: { message: 'Current password is incorrect.' } } });
+
+    await openSecurity();
+    await fillAndSubmit();
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Current password is incorrect.'));
+    expect(post).not.toHaveBeenCalledWith('/api/v1/auth/logout');
+    expect(tokenStorage.get()).not.toBeNull();
+    expect(logoutEvent).not.toHaveBeenCalled();
+    unsub();
+  });
+});
