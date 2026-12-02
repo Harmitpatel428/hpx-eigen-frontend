@@ -23,7 +23,7 @@ async function openSecurity() {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AuthProvider><SettingsPage /></AuthProvider></QueryClientProvider>);
   await userEvent.click(await screen.findByRole('button', { name: /Security/ }));
 }
-const trigger = () => screen.getByRole('button', { name: 'Log out from all devices' });
+const trigger = () => screen.getByRole('button', { name: 'Log Out from All Devices' });
 const confirmBtn = () => screen.getByRole('button', { name: /Log out everywhere|Logging out/ });
 
 beforeEach(() => { tokenStorage.clear(); vi.clearAllMocks(); });
@@ -72,7 +72,7 @@ describe('Security tab: log out from all devices', () => {
     await userEvent.click(trigger());
     await userEvent.click(confirmBtn());
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Signed out of all devices'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Signed out of all devices.'));
     expect(tokenStorage.get()).toBeNull();
     expect(logoutSpy).toHaveBeenCalledTimes(1);
     // The FSM -> UNAUTHENTICATED transition is asserted in AuthContext.test.tsx.
