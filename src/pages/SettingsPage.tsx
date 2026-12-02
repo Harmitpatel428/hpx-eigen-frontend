@@ -433,7 +433,7 @@ function LogoutAllDialog({ busy, onConfirm, onCancel }: { busy: boolean; onConfi
         <div style={{ display: 'flex', gap: 'var(--space-2)', justifyContent: 'flex-end' }}>
           <button ref={cancelRef} className="btn" onClick={onCancel} disabled={busy} style={{ border: '1px solid var(--border-medium)' }}>Cancel</button>
           <button className="btn btn-primary" onClick={onConfirm} disabled={busy}
-            style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+            style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', background: '#dc2626', borderColor: '#dc2626', color: '#fff' }}>
             {busy && <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} />}
             {busy ? 'Logging out…' : 'Log out everywhere'}
           </button>
@@ -486,7 +486,10 @@ function SecurityTab() {
       // Local state is already torn down; the auth FSM redirects to login.
       toast.success('Signed out of all devices.');
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to sign out of all devices.');
+      // 401: the http interceptor already tore the session down and is redirecting to login.
+      if (err?.response?.status !== 401) {
+        toast.error(err?.response?.data?.message || 'Failed to sign out of all devices.');
+      }
       setLoggingOutAll(false);
       setConfirmingLogoutAll(false);
     }
@@ -534,7 +537,7 @@ function SecurityTab() {
           Sign out of every device where you are logged in, including this one.
         </p>
         <button className="btn" onClick={() => setConfirmingLogoutAll(true)}
-          style={{ padding: '0 var(--space-8)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', width: 'fit-content', border: '1px solid var(--border-medium)' }}>
+          style={{ padding: '0 var(--space-8)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', width: 'fit-content', border: '1px solid #dc2626', color: '#dc2626' }}>
           <LogOut size={14} />
           Log Out from All Devices
         </button>

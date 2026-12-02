@@ -101,4 +101,24 @@ describe('Security tab: log out from all devices', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(trigger()).toBeEnabled();
   });
+
+  it('401 rejection shows no error toast; 500 and response-less errors still do', async () => {
+    await openSecurity();
+    post.mockRejectedValueOnce({ response: { status: 401, data: { message: 'Unauthorized' } } });
+    await userEvent.click(trigger());
+    await userEvent.click(confirmBtn());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(toast.error).not.toHaveBeenCalled();
+
+    post.mockRejectedValueOnce({ response: { status: 500, data: {} } });
+    await userEvent.click(trigger());
+    await userEvent.click(confirmBtn());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to sign out of all devices.'));
+
+    vi.mocked(toast.error).mockClear();
+    post.mockRejectedValueOnce(new Error('Network Error'));
+    await userEvent.click(trigger());
+    await userEvent.click(confirmBtn());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to sign out of all devices.'));
+  });
 });
