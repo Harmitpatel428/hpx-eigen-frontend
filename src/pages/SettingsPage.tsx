@@ -1,4 +1,4 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { User, Building2, Bell, Shield, LogOut, Key, CreditCard, Users, Loader2, Check, Lock, FileText, BarChart3, SlidersHorizontal, Folder, ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react';
 import { useCollapsed } from '../hooks/useCollapsed';
@@ -407,6 +407,14 @@ function SalesDashboardSettings() {
 // ─── Security Tab ─────────────────────────────────────────────────
 
 function LogoutAllDialog({ busy, onConfirm, onCancel }: { busy: boolean; onConfirm: () => void; onCancel: () => void }) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  // Focus Cancel (safe default for a destructive dialog); restore focus to the opener on close.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    cancelRef.current?.focus();
+    return () => opener?.focus?.();
+  }, []);
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
     window.addEventListener('keydown', handler);
@@ -423,7 +431,7 @@ function LogoutAllDialog({ busy, onConfirm, onCancel }: { busy: boolean; onConfi
           You will be signed out everywhere, including this device, and will need to sign in again.
         </p>
         <div style={{ display: 'flex', gap: 'var(--space-2)', justifyContent: 'flex-end' }}>
-          <button className="btn" onClick={onCancel} disabled={busy} style={{ border: '1px solid var(--border-medium)' }}>Cancel</button>
+          <button ref={cancelRef} className="btn" onClick={onCancel} disabled={busy} style={{ border: '1px solid var(--border-medium)' }}>Cancel</button>
           <button className="btn btn-primary" onClick={onConfirm} disabled={busy}
             style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
             {busy && <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} />}
@@ -468,6 +476,8 @@ function SecurityTab() {
       setSaving(false);
     }
   };
+
+  const cancelLogoutAll = useCallback(() => { if (!loggingOutAll) setConfirmingLogoutAll(false); }, [loggingOutAll]);
 
   const handleLogoutAll = async () => {
     setLoggingOutAll(true);
@@ -531,7 +541,7 @@ function SecurityTab() {
       </section>
 
       {confirmingLogoutAll && (
-        <LogoutAllDialog busy={loggingOutAll} onConfirm={handleLogoutAll} onCancel={() => { if (!loggingOutAll) setConfirmingLogoutAll(false); }} />
+        <LogoutAllDialog busy={loggingOutAll} onConfirm={handleLogoutAll} onCancel={cancelLogoutAll} />
       )}
     </div>
   );

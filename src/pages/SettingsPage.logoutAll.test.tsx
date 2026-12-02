@@ -37,6 +37,14 @@ describe('Security tab: log out from all devices', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it('opening the dialog focuses Cancel; closing restores focus to the trigger', async () => {
+    await openSecurity();
+    await userEvent.click(trigger());
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(trigger()).toHaveFocus();
+  });
+
   it('Cancel and Escape close the dialog without an API call', async () => {
     await openSecurity();
     await userEvent.click(trigger());
