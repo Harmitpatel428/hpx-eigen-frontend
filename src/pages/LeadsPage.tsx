@@ -29,7 +29,7 @@ import { StageFilterPills, STAGE_COLORS } from '../components/leads/StageFilterP
 import { ActivitiesPage } from './ActivitiesPage';
 import { WaitingAuthorityBadge } from '../components/leads/WaitingAuthorityBadge';
 import { exportCSV } from '../utils/csv';
-import { mergeLeadOwner } from '../utils/crm';
+import { mergeLeadOwner, displayName } from '../utils/crm';
 import { loadColourfulFilters, loadStageFilter, saveStageFilter } from '../utils/salesDashboardPrefs';
 import type { AssignmentSummary } from '../services/lead.service';
 import { normaliseCaseIdInput, isValidCaseId } from '../domain/caseId';
@@ -178,7 +178,7 @@ export function LeadsPage() {
     for (const g of assignmentSummary?.roleGroups ?? []) {
       if (assigneeFilter === `role:${g.roleId}`) return `All ${g.roleName}`;
       for (const u of g.users) {
-        if (assigneeFilter === `user:${u.userId}`) return [u.firstName, u.lastName].filter(Boolean).join(' ') || 'Unnamed';
+        if (assigneeFilter === `user:${u.userId}`) return displayName({ ...u, id: u.userId });
       }
     }
     return 'Role / Assignee';
@@ -505,7 +505,7 @@ export function LeadsPage() {
                           </button>
                           {g.users.map(u => {
                             const uVal = `user:${u.userId}`;
-                            const name = [u.firstName, u.lastName].filter(Boolean).join(' ') || 'Unnamed';
+                            const name = displayName({ ...u, id: u.userId });
                             return (
                               <button key={u.userId} role="option" aria-selected={assigneeFilter === uVal} onClick={() => { setAssigneeFilter(uVal); setShowAssigneeDropdown(false); }}
                                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '7px 12px 7px 24px', fontSize: 13, background: assigneeFilter === uVal ? 'var(--bg-subtle)' : 'transparent', color: 'var(--text-primary)', border: 'none', cursor: 'pointer', textAlign: 'left' }}

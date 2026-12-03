@@ -70,10 +70,12 @@ export function initialsOf(name: string): string {
   return (words[0][0] + words[words.length - 1][0]).toUpperCase();
 }
 
-// Display name for a user: "First Last" > email > "Unknown"
-export function displayName(person: { firstName?: string | null; lastName?: string | null; email?: string | null }): string {
-  const name = [person.firstName, person.lastName].filter(Boolean).join(' ');
-  return name || person.email || 'Unknown';
+// Display name for a user: trimmed "First Last" > email > "User <id-prefix>" > "Unknown".
+// Trimming matters: a whitespace-only name part must fall through to email, not render blank.
+// The id-prefix tier keeps two name-less, email-less users distinguishable in a list.
+export function displayName(person: { firstName?: string | null; lastName?: string | null; email?: string | null; id?: string | null }): string {
+  const name = [person.firstName, person.lastName].map(s => s?.trim()).filter(Boolean).join(' ');
+  return name || person.email?.trim() || (person.id ? `User ${person.id.slice(0, 8)}` : 'Unknown');
 }
 
 // Currency formatting (INR) — UI display (no decimal)

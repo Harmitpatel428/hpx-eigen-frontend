@@ -24,6 +24,20 @@ describe('displayName', () => {
   it('uses only firstName when lastName is null', () => {
     expect(displayName({ firstName: 'Anil', lastName: null, email: 'anil@test.com' })).toBe('Anil');
   });
+
+  it('falls through whitespace-only names to email (not a blank label)', () => {
+    expect(displayName({ firstName: '  ', lastName: '\t', email: 'ws@test.com' })).toBe('ws@test.com');
+  });
+
+  it('falls to "User <id-prefix>" when name and email are empty but an id is present', () => {
+    expect(displayName({ firstName: null, lastName: null, email: null, id: 'ea2578d5-1111-2222-3333-444455556666' })).toBe('User ea2578d5');
+  });
+
+  it('two distinct name-less, email-less users get distinct labels via id', () => {
+    const a = displayName({ email: null, id: 'aaaaaaaa-0000' });
+    const b = displayName({ email: null, id: 'bbbbbbbb-0000' });
+    expect(a).not.toBe(b);
+  });
 });
 
 // ── mergeLeadOwner ─────────────────────────────────────────────────────────────

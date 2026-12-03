@@ -81,7 +81,7 @@ export interface AssignmentSummary {
   unassigned: number;
   assignedByMe: number;
   perOwner: { userId: string; firstName: string | null; lastName: string | null; count: number }[];
-  roleGroups?: { roleId: string; roleName: string; users: { userId: string; firstName: string | null; lastName: string | null; count: number }[] }[];
+  roleGroups?: { roleId: string; roleName: string; users: { userId: string; firstName: string | null; lastName: string | null; email: string | null; count: number }[] }[];
 }
 
 /** Full-fidelity export rows from GET /leads/export */
