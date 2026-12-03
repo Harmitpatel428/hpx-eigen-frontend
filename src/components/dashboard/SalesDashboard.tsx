@@ -1,7 +1,7 @@
 import React from 'react';
 import { useDashboardMetrics } from '../../hooks/useDashboardMetrics';
 import { KpiCard } from './KpiCard';
-import { LeadStageChart } from './LeadStageChart';
+import { LeadStageChart, useLeadStageCounts } from './LeadStageChart';
 import { formatCurrency } from '../../utils/crm';
 import { ArrowRight } from 'lucide-react';
 import type { SalesMetrics } from '../../hooks/useDashboardMetrics';
@@ -29,6 +29,14 @@ const PIPELINE_STAGES = ['PROSPECTING', 'QUALIFICATION', 'PROPOSAL', 'NEGOTIATIO
 
 export const SalesDashboard: React.FC = () => {
   const { data: metrics, isLoading, error } = useDashboardMetrics<SalesMetrics>();
+
+  // Start the chart's request NOW, not after `metrics` resolves. <LeadStageChart />
+  // sits below the `isLoading` early return, so it could not mount until metrics
+  // came back -- measured on production as stage-counts starting 6ms AFTER metrics
+  // ended, serialising two independent queries (~590ms of dead wall time).
+  // Same queryKey, so React Query dedupes: the chart's own call is a cache hit.
+  // MUST stay above the early return below, or the serialisation comes back.
+  useLeadStageCounts();
 
   // Per-stage pipeline comes from the metrics endpoint — no full opportunity fetch
   const stageMap = new Map((metrics?.pipelineByStage ?? []).map(s => [s.stage, s]));
