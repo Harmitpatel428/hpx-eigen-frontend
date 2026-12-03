@@ -137,7 +137,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
+  // Throttle floor for the tab-focus refresh below. The 5-minute interval and the
+  // boot restore are NOT throttled — only the visibilitychange path, which otherwise
+  // fires a full /users/me (4-level nested include) on every single alt-tab.
+  const lastRefreshAt = useRef(0);
+
   const refreshUser = useCallback(async () => {
+    lastRefreshAt.current = Date.now();
     try {
       const res = await api.get('/api/v1/users/me');
       const userData = (res.data as any)?.data ?? res.data;
@@ -154,6 +160,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === 'visible' && fsm.current.state === 'AUTHENTICATED') {
+        if (Date.now() - lastRefreshAt.current < 60_000) return;
         refreshUser();
       }
     };
