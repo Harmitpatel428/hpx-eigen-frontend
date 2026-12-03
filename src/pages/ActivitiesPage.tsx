@@ -142,7 +142,7 @@ const salesActivitiesAdapter: ActivitiesAdapter = {
       default: return <Clock size={14} />;
     }
   },
-  list: (filter) => leadActivityService.findAll(filter as GlobalFilter),
+  list: (filter, extraParams) => leadActivityService.findAll(filter as GlobalFilter, 1, 50, extraParams),
   toVM: (a: LeadActivityItem): ActivityVM => ({
     id: a.id,
     state: a.state,
@@ -174,14 +174,21 @@ const salesActivitiesAdapter: ActivitiesAdapter = {
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-export function ActivitiesPage({ embedded = false }: { embedded?: boolean } = {}) {
+export function ActivitiesPage({ embedded = false, assigneeParams }: {
+  embedded?: boolean;
+  // Mirrors LeadsPage's `assigneeParams` (Role/Assignee filter) — forwarded
+  // through unchanged so the two tabs share one filter instead of drifting.
+  assigneeParams?: { ownerId?: string; roleId?: string };
+} = {}) {
   const qc = useQueryClient();
   // Embedded in the Sales page's Activities tab → drop the standalone full-page
   // chrome (own <h1> + 100vh) so it sits under the Leads header like Documentation's panel.
-  const adapter = useMemo(
-    () => (embedded ? { ...salesActivitiesAdapter, fullPage: false } : salesActivitiesAdapter),
-    [embedded],
-  );
+  const adapter = useMemo(() => {
+    const base = embedded ? { ...salesActivitiesAdapter, fullPage: false } : salesActivitiesAdapter;
+    return assigneeParams && Object.keys(assigneeParams).length > 0
+      ? { ...base, extraParams: assigneeParams }
+      : base;
+  }, [embedded, assigneeParams]);
   const [selectedLeadId, setSelectedLeadId]     = useState<string | null>(null);
   // Lead edit modal + delete confirm opened from the detail panel — same
   // components LeadsPage uses, so saving goes through the existing update path.

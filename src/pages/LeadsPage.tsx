@@ -588,7 +588,7 @@ export function LeadsPage() {
         ))}
       </div>
 
-      {view === 'activities' ? <ActivitiesPage embedded /> : (
+      {view === 'activities' ? <ActivitiesPage embedded assigneeParams={assigneeParams} /> : (
       <>
       <StageFilterPills
         selectedStage={selectedStage}

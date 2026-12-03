@@ -35,7 +35,10 @@ export interface ActivitiesAdapter {
   emptyStates: Record<string, { icon: React.ReactNode; msg: string }>;
   storage: { tab: string; sticky: string; unlock: string; lastLocation: string; savedLocations: string };
   activityIcon: (type: string) => React.ReactNode;
-  list: (filter: string) => Promise<{ data: unknown[]; total: number }>;
+  list: (filter: string, extraParams?: { ownerId?: string; roleId?: string }) => Promise<{ data: unknown[]; total: number }>;
+  // Folded into the query cache key so a change (e.g. Sales' Role/Assignee
+  // filter) triggers a refetch instead of silently reusing stale cached data.
+  extraParams?: { ownerId?: string; roleId?: string };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   toVM: (raw: any) => ActivityVM;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -712,8 +715,8 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
 
   // staleTime: 0 ensures deleted entities are cleared immediately on re-visit
   const { data, isLoading, isError } = useQuery({
-    queryKey: [adapter.queryKey, filter],
-    queryFn: () => adapter.list(filter),
+    queryKey: [adapter.queryKey, filter, adapter.extraParams ?? null],
+    queryFn: () => adapter.list(filter, adapter.extraParams),
     staleTime: 0,
     refetchOnWindowFocus: true,
   });

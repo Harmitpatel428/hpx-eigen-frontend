@@ -27,8 +27,13 @@ export interface LeadActivityPage {
 }
 
 export const leadActivityService = {
-  async findAll(filter: GlobalFilter = 'DUE_TODAY', page = 1, pageSize = 50): Promise<LeadActivityPage> {
+  async findAll(
+    filter: GlobalFilter = 'DUE_TODAY', page = 1, pageSize = 50,
+    assignee?: { ownerId?: string; roleId?: string },
+  ): Promise<LeadActivityPage> {
     const params = new URLSearchParams({ filter, page: String(page), pageSize: String(pageSize) });
+    if (assignee?.ownerId) params.set('ownerId', assignee.ownerId);
+    if (assignee?.roleId) params.set('roleId', assignee.roleId);
     const { data } = await api.get<LeadActivityPage>(`/api/v1/lead-activities?${params}`);
     return data;
   },
