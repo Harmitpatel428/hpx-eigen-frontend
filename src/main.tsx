@@ -7,8 +7,13 @@ import * as Sentry from '@sentry/react'
 Sentry.init({
   dsn: import.meta.env.VITE_SENTRY_DSN,
   integrations: [
-    Sentry.browserTracingIntegration(),
-    Sentry.httpClientIntegration(),
+    // traceFetch/traceXHR default to true and are NOT gated on tracesSampleRate:
+    // browserTracingIntegration calls instrumentOutgoingRequests() unconditionally
+    // (@sentry/browser tracing/request.js), which wraps window.fetch + XHR on every
+    // request. Lowering the sample rate only drops span recording, not the wrapper.
+    Sentry.browserTracingIntegration({ traceFetch: false, traceXHR: false }),
+    // httpClientIntegration was a second, independent fetch/XHR wrapper. Failed-request
+    // reporting is already covered by the axios interceptors in services/api.ts.
     Sentry.captureConsoleIntegration({ levels: ['error'] })
   ],
   tracesSampleRate: 1.0, // Set to 100% for now to catch everything
