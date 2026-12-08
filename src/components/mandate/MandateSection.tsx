@@ -10,7 +10,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '../notifications/notify';
 import { FileText, ExternalLink, CheckCircle2, XCircle, RefreshCw, Send, Upload, Building2 } from 'lucide-react';
 import { Modal } from '../Modal';
-import { FileDropzone } from '../documents/FileDropzone';
+import { FileDropzone, MANDATE_ALLOWED_TYPES, MANDATE_MAX_BYTES, MANDATE_ACCEPT } from '../documents/FileDropzone';
 import { useAuth } from '../../auth/context/AuthContext';
 import {
   mandateService, mandateErrorMessage, isStorageNotConfigured, uploadToPresigned,
@@ -470,7 +470,8 @@ function FirmMandateUploadDialog({ caseId, canVerify, onClose, onDone }: {
   return (
     <Modal isOpen onClose={busy ? () => {} : onClose} title="Upload Mandate" size="sm">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <FileDropzone file={file} onSelect={setFile} disabled={busy} progress={progress} />
+        <FileDropzone file={file} onSelect={setFile} disabled={busy} progress={progress}
+          allowed={MANDATE_ALLOWED_TYPES} maxBytes={MANDATE_MAX_BYTES} accept={MANDATE_ACCEPT} />
 
         <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
           Received via

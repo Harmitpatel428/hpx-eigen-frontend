@@ -1,9 +1,40 @@
 import { useRef, useState } from 'react';
 import { UploadCloud, FileCheck2, X } from 'lucide-react';
 
-export const DOC_ALLOWED_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
-export const DOC_MAX_BYTES = 5 * 1024 * 1024;
-export const DOC_ACCEPT = '.pdf,.jpg,.jpeg,.png';
+// Documentation-department policy — mirrors backend src/domain/document-upload.ts exactly.
+// 'application/x-zip-compressed' is what Windows Chrome/Edge report for a .zip.
+export const DOC_ALLOWED_TYPES = [
+  'application/pdf', 'image/jpeg', 'image/png',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/zip', 'application/x-zip-compressed',
+];
+export const DOC_MAX_BYTES = 25 * 1024 * 1024;
+export const DOC_ACCEPT = '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.zip';
+
+// Mandate / client-portal policy — deliberately NARROWER and unchanged. MandateSection passes
+// these explicitly, so widening the document policy above can never widen the mandate one.
+export const MANDATE_ALLOWED_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+export const MANDATE_MAX_BYTES = 5 * 1024 * 1024;
+export const MANDATE_ACCEPT = '.pdf,.jpg,.jpeg,.png';
+
+/** Short label for a set of allowed MIME types, so the hint can never drift from the rule. */
+function describeTypes(allowed: string[]): string {
+  const seen: string[] = [];
+  for (const t of allowed) {
+    const label = t === 'application/pdf' ? 'PDF'
+      : t === 'image/jpeg' ? 'JPG'
+      : t === 'image/png' ? 'PNG'
+      : t === 'application/msword' || t.includes('wordprocessingml') ? 'DOC'
+      : t === 'application/vnd.ms-excel' || t.includes('spreadsheetml') ? 'XLS'
+      : t.includes('zip') ? 'ZIP'
+      : t;
+    if (!seen.includes(label)) seen.push(label);
+  }
+  return seen.join(', ');
+}
 
 /**
  * E7: reject an empty or non-allowlisted `file.type` (and oversize) BEFORE any
@@ -13,14 +44,14 @@ export const DOC_ACCEPT = '.pdf,.jpg,.jpeg,.png';
 export function validateFile(file: File, opts: { allowed?: string[]; maxBytes?: number } = {}): string | null {
   const allowed = opts.allowed ?? DOC_ALLOWED_TYPES;
   const maxBytes = opts.maxBytes ?? DOC_MAX_BYTES;
-  if (!file.type || !allowed.includes(file.type)) return 'File type not supported. Please upload a PDF, JPG, or PNG.';
+  if (!file.type || !allowed.includes(file.type)) return `File type not supported. Allowed: ${describeTypes(allowed)}.`;
   if (file.size > maxBytes) return `File is too large. Maximum size is ${Math.round(maxBytes / 1024 / 1024)} MB.`;
   return null;
 }
 
 /** Presentational dropzone. Validates on pick (E7); only emits valid files. */
 export function FileDropzone({
-  file, onSelect, disabled = false, progress, allowed, maxBytes,
+  file, onSelect, disabled = false, progress, allowed, maxBytes, accept,
 }: {
   file: File | null;
   onSelect: (file: File | null) => void;
@@ -28,6 +59,7 @@ export function FileDropzone({
   progress?: number | null;
   allowed?: string[];
   maxBytes?: number;
+  accept?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -69,7 +101,7 @@ export function FileDropzone({
         <input
           ref={inputRef}
           type="file"
-          accept={DOC_ACCEPT}
+          accept={accept ?? DOC_ACCEPT}
           hidden
           disabled={disabled}
           onChange={(e) => pick(e.target.files?.[0] ?? null)}
@@ -90,7 +122,7 @@ export function FileDropzone({
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
             <UploadCloud size={22} style={{ color: 'var(--text-tertiary)' }} />
             <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Drag a file here, or <span style={{ color: 'var(--color-primary)', fontWeight: 600 }}>browse</span></div>
-            <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>PDF, JPG or PNG · max 5 MB</div>
+            <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{describeTypes(allowed ?? DOC_ALLOWED_TYPES)} · max {Math.round((maxBytes ?? DOC_MAX_BYTES) / 1024 / 1024)} MB</div>
           </div>
         )}
       </div>
