@@ -1129,11 +1129,12 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
   // The pending-documents list is per-case and hidden by default: collapse it when the open case changes.
   useEffect(() => { setShowPending(false); }, [caseId]);
 
-  const onViewFile = useCallback(async (fileId: string) => {
-    try {
-      const { viewUrl } = await documentationService.getFileViewUrl(fileId);
-      window.open(viewUrl, '_blank', 'noopener,noreferrer');
-    } catch { toast.error('Could not open the document.'); }
+  // Opens the authenticated viewer route, not a storage URL. The viewer fetches the bytes with the
+  // Bearer header and renders them from a blob, so no credential is ever in the address bar and the
+  // link is useless to anyone else. Synchronous window.open — the URL is known at click time, so
+  // there is no popup-blocker race and no request to await here.
+  const onViewFile = useCallback((fileId: string) => {
+    window.open(`/documents/file/${encodeURIComponent(fileId)}/preview`, '_blank', 'noopener');
   }, []);
 
   const deleteFileMutation = useMutation({

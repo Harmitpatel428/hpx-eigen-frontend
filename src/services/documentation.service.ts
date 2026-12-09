@@ -237,9 +237,6 @@ export const documentationService = {
   fileConfirmUpload: async (caseId: string, body: DocFileConfirmPayload): Promise<{ documentId: string; status: DocFileStatus }> =>
     unwrap(await api.post(`/api/v1/documentation/cases/${caseId}/files/confirm-upload`, body)),
 
-  getFileViewUrl: async (documentId: string): Promise<{ viewUrl: string; fileName: string; contentType: string; sizeBytes: number; expiresAt: string }> =>
-    unwrap(await api.get(`/api/v1/documentation/files/${documentId}/view-url`)),
-
   updateFileStatus: async (documentId: string, body: { status: DocFileStatus; rejectionReason?: string }): Promise<{ documentId: string; status: DocFileStatus }> =>
     unwrap(await api.patch(`/api/v1/documentation/files/${documentId}/status`, body)),
 
