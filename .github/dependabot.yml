@@ -5,3 +5,8 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    ignore:
+      # Kept in step with the backend's deployed node 20 runtime so the two
+      # repos do not drift apart on @types/node majors.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
