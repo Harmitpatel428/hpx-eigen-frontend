@@ -11,6 +11,7 @@ import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { AcceptInvitePage } from './pages/AcceptInvitePage';
 import { ClientPortalPage } from './pages/ClientPortalPage';
 import { MandateUploadPage } from './pages/MandateUploadPage';
+import { DocumentPreviewPage } from './pages/DocumentPreviewPage';
 
 // ─── Error Boundary that wraps EVERYTHING ──────────────────────────
 class GlobalErrorBoundary extends React.Component<
@@ -168,6 +169,11 @@ export const App: React.FC = () => {
               <Route path="/accept-invite" element={<AcceptInvitePage />} />
               <Route path="/client-portal" element={<ClientPortalPage />} />
               <Route path="/mandate/upload" element={<MandateUploadPage />} />
+              {/* Document viewer: NOT behind ProtectedRoute, so the content request starts at once
+                  instead of after the app boots and /users/me returns. Not public either: the page
+                  sends the stored Bearer token, redirects to /login without one or on a 401, and the
+                  server re-authorizes every request. */}
+              <Route path="/documents/:kind/:id/preview" element={<DocumentPreviewPage />} />
               
               {/* Everything else loads the full app shell with providers */}
               <Route path="/*" element={

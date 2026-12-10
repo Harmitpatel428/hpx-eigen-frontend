@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useContext, useEffect, useState } from 'react';
+import { Navigate, useParams } from 'react-router-dom';
+import { tokenStorage } from '../auth/storage/tokenStorage';
+import { AuthContext } from '../auth/context/AuthContext';
 import {
   useDocumentBlob, isDocumentKind, canStreamToDisk, streamToDisk,
   type DocumentKind,
@@ -31,7 +33,17 @@ const fmtMB = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 export function DocumentPreviewPage() {
   const { kind, id } = useParams<{ kind: string; id: string }>();
   const valid = isDocumentKind(kind);
-  const state = useDocumentBlob(valid ? (kind as DocumentKind) : undefined, id);
+  // This route sits OUTSIDE ProtectedRoute on purpose (App.tsx): under it, the fetch could not start
+  // until the app booted and /users/me returned — ~0.6 s on every open, and ~10.7 s when /users/me
+  // stalled (both measured in prod). Nothing is weakened: the server re-checks the Bearer token,
+  // session, doc:view, tenant and case ACL on EVERY request. The client only needs a token to send.
+  // Subscribe to auth state WITHOUT waiting on it (never gate on RESTORING — that was the slowdown).
+  // A logout — here, in another tab, or a failed token refresh — changes this context and re-renders
+  // the page; the token check below then sends the tab to /login and the document is discarded, as the
+  // old guarded route did. Without this, an open document survived logout on a shared machine.
+  useContext(AuthContext);
+  const hasToken = !!tokenStorage.get()?.accessToken;
+  const state = useDocumentBlob(valid ? (kind as DocumentKind) : undefined, id, hasToken);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -66,6 +78,14 @@ export function DocumentPreviewPage() {
       setSaving(false);
     }
   };
+
+  // No session to send, or the server says the session is gone: go sign in, as ProtectedRoute did.
+  // ponytail: 401 -> /login is right while ACCESS_TOKEN_TTL == SESSION_LIFETIME (both 7 d, so a 401
+  // means the session itself has ended). If access tokens become shorter than sessions (planned G3),
+  // add one refresh-and-retry here before redirecting.
+  if (!hasToken || (state.status === 'error' && state.code === 'unauthorized')) {
+    return <Navigate to="/login" replace />;
+  }
 
   if (!valid) {
     return <Centered><strong>This document link is not valid.</strong></Centered>;

@@ -11,8 +11,9 @@ import {
 
 const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46]); // %PDF
 
-let lastBlob: { parts: unknown[]; type: string } | null = null;
+let lastBlob: { type: string; size: number } | null = null;
 let aborted = false;
+const reads = { arrayBuffer: 0, blob: 0 };
 
 function res(opts: {
   status?: number;
@@ -31,7 +32,8 @@ function res(opts: {
     ok: (opts.status ?? 200) < 400,
     status: opts.status ?? 200,
     headers,
-    arrayBuffer: async () => bytes.buffer,
+    arrayBuffer: async () => { reads.arrayBuffer++; return bytes.buffer; },
+    blob: async () => { reads.blob++; return new Blob([bytes], { type: headers.get('Content-Type') ?? '' }); },
     body: null,
   } as unknown as Response;
 }
@@ -39,14 +41,12 @@ function res(opts: {
 beforeEach(() => {
   lastBlob = null;
   aborted = false;
-  (URL as unknown as { createObjectURL: unknown }).createObjectURL = vi.fn(() => 'blob:fake');
+  reads.arrayBuffer = 0; reads.blob = 0;
+  // Capture the Blob that actually becomes the object URL — its TYPE is the security-critical bit,
+  // whichever way the hook builds it.
+  (URL as unknown as { createObjectURL: unknown }).createObjectURL = vi.fn((b: Blob) => {
+    lastBlob = { type: b.type, size: b.size }; return 'blob:fake'; });
   (URL as unknown as { revokeObjectURL: unknown }).revokeObjectURL = vi.fn();
-  // Capture what type the hook actually stamps on the Blob — the security-critical bit.
-  vi.stubGlobal('Blob', class {
-    constructor(parts: unknown[], opts?: { type?: string }) {
-      lastBlob = { parts, type: opts?.type ?? '' };
-    }
-  });
   const RealAbort = AbortController;
   vi.stubGlobal('AbortController', class extends RealAbort {
     abort() { aborted = true; super.abort(); }
@@ -94,6 +94,15 @@ describe('useDocumentBlob', () => {
     }
   });
 
+  it('builds the Blob in a single copy: reads res.blob(), never res.arrayBuffer()', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => res({})));
+    const { result } = renderHook(() => useDocumentBlob('file', 'doc-copy'));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(reads.blob).toBe(1);
+    expect(reads.arrayBuffer).toBe(0);                 // no extra copy into the JS heap
+    expect(lastBlob).toMatchObject({ type: 'application/pdf', size: PDF.length });
+  });
+
   it('honours an attachment disposition even for a whitelisted type', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => res({
       headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="r.pdf"' },
@@ -121,6 +130,7 @@ describe('useDocumentBlob', () => {
     await waitFor(() => expect(result.current.status).toBe('too-large'));
     expect(result.current).toMatchObject({ size: VIEWER_BLOB_MAX_BYTES + 1 });
     expect(arrayBuffer).not.toHaveBeenCalled();
+    expect(reads.blob).toBe(0);
     expect(aborted).toBe(true);
   });
 
@@ -135,6 +145,7 @@ describe('useDocumentBlob', () => {
       const { result } = renderHook(() => useDocumentBlob('file', 'doc-nolen'));
       await waitFor(() => expect(result.current.status).toBe('too-large'));
       expect(arrayBuffer).not.toHaveBeenCalled();
+      expect(reads.blob).toBe(0);
     }
   });
 

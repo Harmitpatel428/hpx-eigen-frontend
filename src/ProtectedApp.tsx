@@ -21,7 +21,6 @@ const PortalPreviewPage = React.lazy(() => import('./pages/ClientPortalPage').th
 const ConfigurationPage = React.lazy(() => import('./pages/ConfigurationPage').then(m => ({ default: m.ConfigurationPage })));
 const ReportsPage = React.lazy(() => import('./pages/ReportsPage').then(m => ({ default: m.ReportsPage })));
 const ProcessQueuePage = React.lazy(() => import('./pages/ProcessQueuePage').then(m => ({ default: m.ProcessQueuePage })));
-const DocumentPreviewPage = React.lazy(() => import('./pages/DocumentPreviewPage').then(m => ({ default: m.DocumentPreviewPage })));
 
 const PageFallback =() => (
   <div className="flex h-full items-center justify-center">
@@ -33,14 +32,6 @@ export default function ProtectedApp() {
   return (
     <DepartmentProvider>
         <Routes>
-          {/* Standalone document viewer: authenticated, but deliberately OUTSIDE AppLayout — it
-              opens in its own tab, so no sidebar or shell. ProtectedRoute still guards it, so an
-              unauthenticated open redirects to login and a refresh re-authorizes. */}
-          <Route path="/documents/:kind/:id/preview" element={
-            <ProtectedRoute requirePermission="doc:view">
-              <React.Suspense fallback={<PageFallback />}><DocumentPreviewPage /></React.Suspense>
-            </ProtectedRoute>
-          } />
           <Route element={
             <ProtectedRoute>
               <AppLayout />
