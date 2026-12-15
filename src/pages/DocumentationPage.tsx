@@ -1094,19 +1094,19 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
   const leadId = docCase?.lead.id;
   const { data: fullLead, isError: leadIsError } = useQuery({
     queryKey: ['lead', leadId],
-    queryFn:  () => leadService.findById(leadId!),
+    queryFn:  () => leadService.findById(leadId!, caseId), // case context: same visibility as the case
     enabled:  !!leadId,
     staleTime: 30_000,
   });
   const { data: caseContacts = [] } = useQuery<LeadContact[]>({
     queryKey: ['lead-contacts', leadId],
-    queryFn:  () => leadContactsService.list(leadId!),
+    queryFn:  () => leadContactsService.list(leadId!, caseId),
     enabled:  !!leadId,
     staleTime: 30_000,
   });
   const { data: waChannels = [] } = useQuery<WaChannel[]>({
     queryKey: ['wa-channels', leadId],
-    queryFn:  () => waChannelsService.list(leadId!),
+    queryFn:  () => waChannelsService.list(leadId!, caseId),
     enabled:  !!leadId,
     staleTime: 30_000,
   });

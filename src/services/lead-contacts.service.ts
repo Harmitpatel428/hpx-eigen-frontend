@@ -27,8 +27,8 @@ export interface UpsertContactPayload {
 }
 
 export const leadContactsService = {
-  async list(leadId: string): Promise<LeadContact[]> {
-    const { data } = await api.get<any>(`/api/v1/leads/${leadId}/contacts`);
+  async list(leadId: string, caseId?: string): Promise<LeadContact[]> {
+    const { data } = await api.get<any>(`/api/v1/leads/${leadId}/contacts`, caseId ? { params: { caseId } } : undefined);
     return data?.data ?? [];
   },
 

@@ -17,8 +17,8 @@ export interface WaChannel {
 }
 
 export const waChannelsService = {
-  async list(leadId: string): Promise<WaChannel[]> {
-    const { data } = await api.get<any>(`/api/v1/leads/${leadId}/wa-channels`);
+  async list(leadId: string, caseId?: string): Promise<WaChannel[]> {
+    const { data } = await api.get<any>(`/api/v1/leads/${leadId}/wa-channels`, caseId ? { params: { caseId } } : undefined);
     return data?.data ?? [];
   },
 

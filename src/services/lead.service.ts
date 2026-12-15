@@ -272,8 +272,9 @@ export const leadService = {
     return data?.data ?? [];
   },
 
-  async findById(id: string): Promise<Lead> {
-    const { data } = await api.get<Lead>(`/api/v1/leads/${id}`);
+  /** caseId: read in the context of a Documentation case the caller can see (case view). */
+  async findById(id: string, caseId?: string): Promise<Lead> {
+    const { data } = await api.get<Lead>(`/api/v1/leads/${id}`, caseId ? { params: { caseId } } : undefined);
     return data;
   },
 };
