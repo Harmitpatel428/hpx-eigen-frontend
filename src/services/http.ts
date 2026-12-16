@@ -14,6 +14,10 @@ import { AuthenticationError, RateLimitError, ServerError, NetworkError } from '
  */
 export const API_BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
+/** Fired on any 403: the server's view of the caller's permissions differs from the UI's (e.g. a role
+ *  changed). AuthContext refetches /users/me so gates follow the server; the server stays authoritative. */
+export const PERMISSIONS_STALE_EVENT = 'hpx:permissions-stale';
+
 // Fail fast in dev/test if the API base URL is missing — a silent '' there means
 // requests hit the vitest/dev origin and fail confusingly. In prod we must NOT
 // throw: vercel.json rewrites /api/* same-origin, so '' is correct and a boot
@@ -101,6 +105,7 @@ function createApiClient(withAuth: boolean): AxiosInstance {
         }
 
         const status = error.response.status;
+        if (status === 403 && typeof window !== 'undefined') window.dispatchEvent(new Event(PERMISSIONS_STALE_EVENT));
 
         // Sentry: 401s that are about to be refreshed are handled noise — skip
         // them. Capture everything else (403/404/5xx/etc).

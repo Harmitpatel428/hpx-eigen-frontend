@@ -174,6 +174,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => clearInterval(id);
   }, [status, refreshUser]);
 
+  // A 403 means the server's permissions differ from ours (a role changed): refetch now, so gates
+  // follow the server on the next interaction. Throttled so a burst of 403s costs one /users/me.
+  useEffect(() => {
+    const onStale = () => {
+      if (fsm.current.state !== 'AUTHENTICATED') return;
+      if (Date.now() - lastRefreshAt.current < 10_000) return;
+      refreshUser();
+    };
+    window.addEventListener('hpx:permissions-stale', onStale);
+    return () => window.removeEventListener('hpx:permissions-stale', onStale);
+  }, [refreshUser]);
+
   // Public API
   const login = useCallback(async (email: string, password: string) => {
     try {
