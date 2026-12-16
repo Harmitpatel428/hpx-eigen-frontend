@@ -473,7 +473,7 @@ export function MembersSettings() {
       ) : (
         <div style={{ border: '1px solid var(--border-light)', borderRadius: 12, overflow: 'hidden' }}>
           {/* Header */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 100px minmax(140px,1fr) 160px', gap: 12, padding: '10px 16px', background: 'var(--bg-muted, #f8fafc)', borderBottom: '1px solid var(--border-light)', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 100px minmax(140px,1fr) 300px', gap: 12, padding: '10px 16px', background: 'var(--bg-muted, #f8fafc)', borderBottom: '1px solid var(--border-light)', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
             <div>Member</div>
             <div>Status</div>
             <div>Roles</div>
@@ -482,7 +482,7 @@ export function MembersSettings() {
 
           {/* Rows */}
           {filtered.map(user => (
-            <div key={user.id} style={{ display: 'grid', gridTemplateColumns: '1fr 100px minmax(140px,1fr) 160px', gap: 12, padding: '12px 16px', borderBottom: '1px solid var(--border-light)', alignItems: 'center', fontSize: 13 }}>
+            <div key={user.id} style={{ display: 'grid', gridTemplateColumns: '1fr 100px minmax(140px,1fr) 300px', gap: 12, padding: '12px 16px', borderBottom: '1px solid var(--border-light)', alignItems: 'center', fontSize: 13 }}>
               <div style={{ overflow: 'hidden' }}>
                 <div style={{ fontWeight: 500, color: 'var(--text-primary)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{user.email}</div>
                 <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>Joined {new Date(user.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
@@ -494,7 +494,7 @@ export function MembersSettings() {
                   : <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>No role</span>
                 }
               </div>
-              <div style={{ textAlign: 'right', display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+              <div style={{ textAlign: 'right', display: 'flex', gap: 6, justifyContent: 'flex-end', whiteSpace: 'nowrap' }}>
                 {canManageRoles && (
                   <button
                     onClick={() => setChangeTarget(user)}
