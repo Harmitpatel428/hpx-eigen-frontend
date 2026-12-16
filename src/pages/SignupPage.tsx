@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from '../components/notifications/notify';
-import axios from 'axios';
+import { publicApi } from '../services/http';
 
 const signupSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -129,7 +129,7 @@ export function SignupPage() {
   const onSubmit = async (data: SignupFormData) => {
     setErrorMsg('');
     try {
-      await axios.post(`${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/api/v1/auth/signup`, {
+      await publicApi.post('/api/v1/auth/signup', {
         email: data.email,
         password: data.password,
         companyName: data.companyName

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { toast } from '../components/notifications/notify';
-import axios from 'axios';
+import { publicApi } from '../services/http';
 
 export function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
@@ -25,7 +25,7 @@ export function VerifyEmailPage() {
 
     const verify = async () => {
       try {
-        const response = await axios.post(`${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/api/v1/auth/verify-email`, { token });
+        const response = await publicApi.post('/api/v1/auth/verify-email', { token });
 
         setStatus('success');
         setMessage('Email verified successfully! Redirecting to workspace...');
