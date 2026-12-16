@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Search, UserPlus, Shield, Loader2, Check, KeyRound } from 'lucide-react';
+import { Search, UserPlus, Shield, Loader2, Check, KeyRound, ArrowLeftRight } from 'lucide-react';
 import { useAuth } from '../../auth/public';
 import { userService, type TenantUser } from '../../services/user.service';
 import { permissionService } from '../../services/permission.service';
@@ -138,10 +138,27 @@ function InviteModal({ roles, onClose }: { roles: Role[]; onClose: () => void })
 }
 
 // ─── Role Assignment Modal ─────────────────────────────────────────────
+const ALL_SCOPES: ScopeType[] = ['OWN', 'TEAM', 'DEPARTMENT', 'ORGANIZATION'];
+const SCOPE_LABEL: Record<ScopeType, string> = {
+  OWN: 'Own — see only own records',
+  TEAM: 'Team — see team records',
+  DEPARTMENT: 'Department — see department records',
+  ORGANIZATION: 'Organization — see all records',
+};
+const FIELD_LABEL = { display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)', marginBottom: 6 } as const;
+const FIELD_SELECT = { width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid var(--border-medium)', fontSize: 14, color: 'var(--text-primary)', background: 'transparent', cursor: 'pointer', marginBottom: 16 } as const;
+
+/** The scopes a role may be assigned at (server-enforced), and the chosen one clamped into them. */
+function useAllowedScope(roles: Role[], roleId: string) {
+  const [scope, setScope] = useState<ScopeType>('OWN');
+  const scopes = roles.find(r => r.id === roleId)?.allowedScopes ?? ALL_SCOPES;
+  return { scopes, scope: scopes.includes(scope) ? scope : scopes[0]!, setScope };
+}
+
 function RoleAssignModal({ user, roles, onClose }: { user: TenantUser; roles: Role[]; onClose: () => void }) {
   const qc = useQueryClient();
   const [roleId, setRoleId] = useState('');
-  const [scope, setScope] = useState<ScopeType>('OWN');
+  const { scopes, scope, setScope } = useAllowedScope(roles, roleId);
 
   const assign = useMutation({
     mutationFn: () => permissionService.assignUserRole(roleId, user.id, scope),
@@ -153,13 +170,14 @@ function RoleAssignModal({ user, roles, onClose }: { user: TenantUser; roles: Ro
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(4px)' }} />
-      <div style={{ position: 'relative', background: 'var(--bg-app, #fff)', borderRadius: 16, padding: 28, width: 420, boxShadow: '0 20px 60px rgba(0,0,0,0.15)', border: '1px solid var(--border-medium)' }}>
+      <div role="dialog" aria-label="Assign role" style={{ position: 'relative', background: 'var(--bg-app, #fff)', borderRadius: 16, padding: 28, width: 420, boxShadow: '0 20px 60px rgba(0,0,0,0.15)', border: '1px solid var(--border-medium)' }}>
         <h2 style={{ fontSize: 17, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>Assign Role</h2>
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20 }}>{user.email}</p>
 
-        <label style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)', marginBottom: 6 }}>Role</label>
+        <label htmlFor="assign-role" style={FIELD_LABEL}>Role</label>
         <select
-          style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid var(--border-medium)', fontSize: 14, color: 'var(--text-primary)', background: 'transparent', cursor: 'pointer', marginBottom: 16 }}
+          id="assign-role"
+          style={FIELD_SELECT}
           value={roleId}
           onChange={e => setRoleId(e.target.value)}
         >
@@ -171,16 +189,14 @@ function RoleAssignModal({ user, roles, onClose }: { user: TenantUser; roles: Ro
           ))}
         </select>
 
-        <label style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)', marginBottom: 6 }}>Access Scope</label>
+        <label htmlFor="assign-scope" style={FIELD_LABEL}>Access Scope</label>
         <select
-          style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid var(--border-medium)', fontSize: 14, color: 'var(--text-primary)', background: 'transparent', cursor: 'pointer', marginBottom: 6 }}
+          id="assign-scope"
+          style={{ ...FIELD_SELECT, marginBottom: 6 }}
           value={scope}
           onChange={e => setScope(e.target.value as ScopeType)}
         >
-          <option value="OWN">Own — see only own records</option>
-          <option value="TEAM">Team — see team records</option>
-          <option value="DEPARTMENT">Department — see department records</option>
-          <option value="ORGANIZATION">Organization — see all records</option>
+          {scopes.map(s => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
         </select>
 
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 20 }}>
@@ -192,6 +208,85 @@ function RoleAssignModal({ user, roles, onClose }: { user: TenantUser; roles: Ro
           >
             {assign.isPending ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Check size={14} />}
             Assign
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Change Role Modal: one atomic transition ──────────────────────────
+// Replaces the member's whole role set (e.g. Sales → Documentation) and optionally their department in
+// one server transition. `from` is the set shown here; if it changed meanwhile the server answers 409
+// and the list is refreshed rather than overwritten.
+function ChangeRoleModal({ user, roles, onClose }: { user: TenantUser; roles: Role[]; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { data: departments = [] } = useQuery({ queryKey: ['departments'], queryFn: () => permissionService.getDepartments() });
+  const [roleId, setRoleId] = useState('');
+  const { scopes, scope, setScope } = useAllowedScope(roles, roleId);
+  const [departmentId, setDepartmentId] = useState(user.departmentId ?? '');
+  const [conflict, setConflict] = useState(false);
+  const current = (user.userRoles ?? []).map(ur => ({ roleId: ur.role.id, scopeType: ur.scopeType as ScopeType }));
+  const departmentChanged = (departmentId || null) !== (user.departmentId ?? null);
+
+  const change = useMutation({
+    mutationFn: () => permissionService.transitionUserRoles(user.id, {
+      from: current,
+      to: [{ roleId, scopeType: scope }],
+      ...(departmentChanged ? { departmentId: departmentId || null } : {}),
+    }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['tenant-users'] }); onClose(); },
+    onError: (err: any) => {
+      if (err?.response?.status === 409) {
+        setConflict(true);
+        qc.invalidateQueries({ queryKey: ['tenant-users'] });
+      }
+    },
+  });
+  const errorText = conflict
+    ? "This member's roles changed meanwhile. The list has been refreshed — close and try again."
+    : change.isError ? ((change.error as any)?.response?.data?.message ?? 'Could not change the role.') : null;
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(4px)' }} />
+      <div role="dialog" aria-label="Change role" style={{ position: 'relative', background: 'var(--bg-app, #fff)', borderRadius: 16, padding: 28, width: 440, boxShadow: '0 20px 60px rgba(0,0,0,0.15)', border: '1px solid var(--border-medium)' }}>
+        <h2 style={{ fontSize: 17, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>Change Role</h2>
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>{user.email}</p>
+        <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 6 }}>Current</p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 2, marginBottom: 16 }}>
+          {current.length ? (user.userRoles ?? []).map(ur => <RoleBadge key={ur.role.id} name={`${ur.role.name} · ${ur.scopeType}`} />)
+            : <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>No role</span>}
+        </div>
+
+        <label htmlFor="change-role" style={FIELD_LABEL}>New role (replaces all current roles)</label>
+        <select id="change-role" style={FIELD_SELECT} value={roleId} onChange={e => setRoleId(e.target.value)}>
+          <option value="">Select a role…</option>
+          {roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+        </select>
+
+        <label htmlFor="change-scope" style={FIELD_LABEL}>Access Scope</label>
+        <select id="change-scope" style={FIELD_SELECT} value={scope} onChange={e => setScope(e.target.value as ScopeType)}>
+          {scopes.map(s => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
+        </select>
+
+        <label htmlFor="change-department" style={FIELD_LABEL}>Department</label>
+        <select id="change-department" style={{ ...FIELD_SELECT, marginBottom: 6 }} value={departmentId} onChange={e => setDepartmentId(e.target.value)}>
+          <option value="">No department</option>
+          {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select>
+
+        {errorText && <p role="alert" style={{ fontSize: 13, color: '#dc2626', marginTop: 10 }}>{errorText}</p>}
+
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 20 }}>
+          <button onClick={onClose} style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>Cancel</button>
+          <button
+            onClick={() => { setConflict(false); change.mutate(); }}
+            disabled={!roleId || change.isPending}
+            style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#0f172a', color: '#fff', fontSize: 13, fontWeight: 500, cursor: change.isPending ? 'not-allowed' : 'pointer', opacity: !roleId ? 0.5 : 1, display: 'flex', alignItems: 'center', gap: 6 }}
+          >
+            {change.isPending ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Check size={14} />}
+            Change role
           </button>
         </div>
       </div>
@@ -299,6 +394,7 @@ export function MembersSettings() {
   const [roleFilter, setRoleFilter] = useState('');
   const [showInvite, setShowInvite] = useState(false);
   const [assignTarget, setAssignTarget] = useState<TenantUser | null>(null);
+  const [changeTarget, setChangeTarget] = useState<TenantUser | null>(null);
   const [pwTarget, setPwTarget] = useState<TenantUser | null>(null);
 
   const { data: users = [], isLoading } = useQuery({
@@ -401,10 +497,20 @@ export function MembersSettings() {
               <div style={{ textAlign: 'right', display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                 {canManageRoles && (
                   <button
-                    onClick={() => setAssignTarget(user)}
+                    onClick={() => setChangeTarget(user)}
+                    title="Replace this member's roles (e.g. move them to another department)"
                     style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 12, fontWeight: 500, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                   >
-                    <Shield size={12} /> Role
+                    <ArrowLeftRight size={12} /> Change role
+                  </button>
+                )}
+                {canManageRoles && (
+                  <button
+                    onClick={() => setAssignTarget(user)}
+                    title="Give this member an additional role"
+                    style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 12, fontWeight: 500, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  >
+                    <Shield size={12} /> Add role
                   </button>
                 )}
                 {/* Strictly-admin (user:password:reset), hidden on self (admins change their own password in account settings). Backend enforces both. */}
@@ -426,6 +532,7 @@ export function MembersSettings() {
       {/* Modals */}
       {showInvite && <InviteModal roles={roles} onClose={() => setShowInvite(false)} />}
       {assignTarget && <RoleAssignModal user={assignTarget} roles={roles} onClose={() => setAssignTarget(null)} />}
+      {changeTarget && <ChangeRoleModal user={changeTarget} roles={roles} onClose={() => setChangeTarget(null)} />}
       {pwTarget && <ChangePasswordModal user={pwTarget} onClose={() => setPwTarget(null)} />}
     </div>
   );
