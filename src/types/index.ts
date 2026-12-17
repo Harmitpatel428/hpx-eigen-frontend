@@ -30,8 +30,6 @@ export interface Role {
   id: string;
   name: string;
   isSystem: boolean;
-  /** Scopes this role may be assigned at (server-enforced). */
-  allowedScopes?: ScopeType[];
   createdAt: string;
   _count?: { users: number };
 }

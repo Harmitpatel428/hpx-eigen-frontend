@@ -68,16 +68,6 @@ export const permissionService = {
     await api.post(`/api/v1/roles/${roleId}/users`, { userId, scopeType });
   },
 
-  /** Replace a user's whole role set (and optionally department) in one atomic transition.
-   *  `from` is the set the admin is looking at; the server answers 409 if it changed meanwhile. */
-  async transitionUserRoles(
-    userId: string,
-    body: { from: { roleId: string; scopeType: ScopeType }[]; to: { roleId: string; scopeType: ScopeType }[]; departmentId?: string | null },
-  ): Promise<{ changed: boolean }> {
-    const { data } = await api.put<{ data: { changed: boolean } }>(`/api/v1/users/${userId}/roles`, body);
-    return data.data;
-  },
-
   /** Remove a role assignment from a user */
   async unassignUserRole(roleId: string, userId: string): Promise<void> {
     await api.delete(`/api/v1/roles/${roleId}/users/${userId}`);
