@@ -35,6 +35,9 @@ export function PermissionTooltip({ label, whenOn, whenOff, example, children }:
   const wrap = useRef<HTMLSpanElement>(null);
   const tip = useRef<HTMLDivElement>(null);
 
+  const hov = useRef(false);
+  const foc = useRef(false);
+
   const clear = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
   const openSoon = useCallback(() => {
     if (open || timer.current) return;
@@ -44,8 +47,8 @@ export function PermissionTooltip({ label, whenOn, whenOff, example, children }:
 
   useEffect(() => clear, []);
 
-  useLayoutEffect(() => {
-    if (!open || !wrap.current) { setPos(null); return; }
+  const place = useCallback(() => {
+    if (!wrap.current) return;
     const r = wrap.current.getBoundingClientRect();
     const w = Math.min(MAX_W, window.innerWidth - 2 * MARGIN);
     const left = Math.max(MARGIN, Math.min(r.left, window.innerWidth - w - MARGIN));
@@ -53,7 +56,18 @@ export function PermissionTooltip({ label, whenOn, whenOff, example, children }:
     const below = r.bottom + 6;
     const top = below + h > window.innerHeight - MARGIN && r.top - 6 - h > MARGIN ? r.top - 6 - h : below;
     setPos({ top, left });
-  }, [open]);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) { setPos(null); return; }
+    place();
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
+  }, [open, place]);
 
   useEffect(() => {
     if (!open) return;
@@ -76,15 +90,18 @@ export function PermissionTooltip({ label, whenOn, whenOff, example, children }:
     <span
       ref={wrap}
       style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}
-      onMouseEnter={openSoon}
-      onMouseLeave={close}
-      onFocus={openSoon}
-      onBlur={close}
+      onMouseEnter={() => { hov.current = true; openSoon(); }}
+      onMouseLeave={() => { hov.current = false; if (!foc.current) close(); }}
+      onFocus={() => { foc.current = true; openSoon(); }}
+      onBlur={e => {
+        if (wrap.current?.contains(e.relatedTarget as Node | null)) return; // focus moving within
+        foc.current = false;
+        if (!hov.current) close();
+      }}
     >
       {cloneElement(children, open ? { 'aria-describedby': id } : {})}
       <button
         type="button"
-        tabIndex={-1}
         aria-label={`About ${label}`}
         aria-expanded={open}
         onClick={() => (open ? close() : (clear(), setOpen(true)))}

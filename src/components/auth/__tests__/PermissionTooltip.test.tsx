@@ -67,4 +67,45 @@ describe('PermissionTooltip', () => {
     fireEvent.pointerDown(screen.getByText('outside'));
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
+
+  it('hover + focus: closes only when neither is active (both orders)', () => {
+    render(<PermissionTooltip label="L" {...full}>{chip}</PermissionTooltip>);
+    const c = screen.getByRole('checkbox'); const w = c.parentElement!;
+    fireEvent.focus(c); fireEvent.mouseEnter(w); adv(300);
+    fireEvent.mouseLeave(w);
+    expect(screen.queryByRole('tooltip')).not.toBeNull();
+    fireEvent.blur(c);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.mouseEnter(w); fireEvent.focus(c); adv(300);
+    fireEvent.blur(c);
+    expect(screen.queryByRole('tooltip')).not.toBeNull();
+    fireEvent.mouseLeave(w);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('info button is keyboard reachable (tabIndex 0)', () => {
+    render(<PermissionTooltip label="L" {...full}>{chip}</PermissionTooltip>);
+    expect(screen.getByRole('button', { name: 'About L' }).tabIndex).toBe(0);
+  });
+
+  it('repositions on scroll/resize while open; cleans up on unmount', () => {
+    const rem = vi.spyOn(window, 'removeEventListener');
+    const remDoc = vi.spyOn(document, 'removeEventListener');
+    const { unmount } = render(<PermissionTooltip label="L" {...full}>{chip}</PermissionTooltip>);
+    const c = screen.getByRole('checkbox');
+    const rect = vi.spyOn(c.parentElement!, 'getBoundingClientRect');
+    fireEvent.focus(c); adv(300);
+    const before = rect.mock.calls.length;
+    fireEvent(window, new Event('scroll'));
+    fireEvent(window, new Event('resize'));
+    expect(rect.mock.calls.length).toBeGreaterThan(before);
+    unmount();
+    expect(rem.mock.calls.map(a => a[0])).toEqual(expect.arrayContaining(['scroll', 'resize']));
+    expect(remDoc.mock.calls.map(a => a[0])).toEqual(expect.arrayContaining(['keydown', 'pointerdown']));
+    // pending timer cleared on unmount
+    const r2 = render(<PermissionTooltip label="L" {...full}>{chip}</PermissionTooltip>);
+    fireEvent.focus(r2.getAllByRole('checkbox')[0]);
+    r2.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

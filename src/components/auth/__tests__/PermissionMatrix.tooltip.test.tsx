@@ -34,4 +34,19 @@ describe('PermissionMatrix tooltip sweep', () => {
     }
     vi.useRealTimers();
   });
+
+  it('system-role chips: tooltip reachable by keyboard via info button, Esc closes, permission untouched', async () => {
+    render(<QueryClientProvider client={new QueryClient()}><PermissionMatrix selectedRoleId="r" /></QueryClientProvider>);
+    const chips = await screen.findAllByRole('checkbox');
+    expect(chips[0].tabIndex).toBe(-1);
+    const info = screen.getAllByRole('button', { name: /^About / })[0];
+    expect(info.tabIndex).toBe(0);
+    vi.useFakeTimers();
+    fireEvent.focus(info);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(screen.getByRole('tooltip').textContent).toContain('ON-A');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    vi.useRealTimers();
+  });
 });
