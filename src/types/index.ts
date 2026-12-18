@@ -24,6 +24,10 @@ export interface Permission {
   slug: string;
   module: string;
   description: string;
+  /** Plain-language tooltip copy; absent on older backends. */
+  when_on?: string | null;
+  when_off?: string | null;
+  example?: string | null;
 }
 
 export interface Role {

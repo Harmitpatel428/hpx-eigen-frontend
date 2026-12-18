@@ -4,6 +4,7 @@ import { Check, Loader2, Shield, ShieldCheck, Search, AlertCircle } from 'lucide
 import { toast } from '../notifications/notify';
 import { permissionService } from '../../services/permission.service';
 import type { Role, Permission } from '../../types';
+import { PermissionTooltip } from './PermissionTooltip';
 
 const S = {
   card: {
@@ -217,9 +218,10 @@ export function PermissionMatrix({ selectedRoleId }: PermissionMatrixProps) {
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {slugs.map(slug => {
                       const checked = assignedSlugs.has(slug);
+                      const p = permBySlug[slug] as Permission | undefined;
                       return (
+                        <PermissionTooltip key={slug} label={slugLabel(slug)} whenOn={p?.when_on} whenOff={p?.when_off} example={p?.example}>
                         <div
-                          key={slug}
                           onClick={() => togglePermission(slug)}
                           role="checkbox"
                           aria-checked={checked}
@@ -243,6 +245,7 @@ export function PermissionMatrix({ selectedRoleId }: PermissionMatrixProps) {
                             {slugLabel(slug)}
                           </span>
                         </div>
+                        </PermissionTooltip>
                       );
                     })}
                   </div>
