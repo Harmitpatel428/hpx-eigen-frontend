@@ -292,7 +292,7 @@ export function LeadsPage() {
         ids
           ? { ids }
           // Match the list: a search spans all stages, so export what the user sees.
-          : { search: debouncedSearch || undefined, stage: (debouncedSearch ? undefined : selectedStage) || undefined, ...assigneeParams }
+          : { search: debouncedSearch || undefined, stage: (debouncedSearch ? undefined : selectedStage) || undefined, source: sourceFilter || undefined, priority: priorityFilter || undefined, ...assigneeParams }
       );
       if (source.length === 0) {
         toast.info('No leads match the current selection.');
@@ -355,7 +355,7 @@ export function LeadsPage() {
     } finally {
       setExporting(false);
     }
-  }, [debouncedSearch, selectedStage, assigneeParams, fieldDefs]);
+  }, [debouncedSearch, selectedStage, sourceFilter, priorityFilter, assigneeParams, fieldDefs]);
 
   const handleExport = useCallback(() => { void exportViaServer(undefined, 'leads-export'); }, [exportViaServer]);
 
@@ -563,7 +563,10 @@ export function LeadsPage() {
               </>
             )}
           </div>
-          <button className="btn-ghost" style={{ height: 28, padding: '0 8px', fontSize: 13, color: 'var(--text-secondary)' }} onClick={() => setShowImportWizard(true)}><ArrowDownToLine size={14} style={{ marginRight: 4 }} /> Import</button>
+          {/* Import creates leads — the server requires lead:create, so don't offer it to roles without it. */}
+          {permissions.can('lead:create') && (
+            <button className="btn-ghost" style={{ height: 28, padding: '0 8px', fontSize: 13, color: 'var(--text-secondary)' }} onClick={() => setShowImportWizard(true)}><ArrowDownToLine size={14} style={{ marginRight: 4 }} /> Import</button>
+          )}
           <button className="btn-ghost" style={{ height: 28, padding: '0 8px', fontSize: 13, color: 'var(--text-secondary)' }} disabled={exporting} onClick={handleExport}><ArrowUpFromLine size={14} style={{ marginRight: 4 }} /> {exporting ? 'Exporting…' : 'Export'}</button>
           <div style={{ width: 1, height: 16, backgroundColor: 'var(--border-medium)', margin: '0 4px' }} />
           <button className="btn btn-primary" style={{ height: 28, padding: '0 12px', fontSize: 13, borderRadius: 'var(--radius-sm)' }} onClick={() => setModal({ mode: 'create' })}>

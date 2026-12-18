@@ -162,6 +162,13 @@ const ALIASES: Record<string, string> = {
   'expected value': 'expectedValue', 'deal value': 'expectedValue', 'value': 'expectedValue',
   'tags': 'tagNames', 'tag': 'tagNames', 'labels': 'tagNames',
   'created date': '__skip__',
+  // camelCase field keys (the shape older templates and the API use) — matching is
+  // lowercase, so these are the keys' lowercase forms.
+  'expectedvalue': 'expectedValue', 'postalcode': 'postalCode', 'expectedclosedate': 'expectedCloseDate',
+  'freeformaddress': 'freeformAddress', 'ownerid': 'ownerId', 'tagnames': 'tagNames',
+  // Common headings in Indian business spreadsheets.
+  'mobile no': 'phone', 'mobile no.': 'phone', 'mobile number': 'phone', 'phone no': 'phone', 'phone no.': 'phone',
+  'email id': 'email', 'e-mail id': 'email', 'company name': 'company', 'pin code': 'postalCode',
 };
 
 export function detectFieldKey(header: string): string | null {

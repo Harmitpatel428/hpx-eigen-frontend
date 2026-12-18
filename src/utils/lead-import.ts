@@ -12,11 +12,19 @@ const VALID_STAGES   = new Set(['NEW','QUALIFIED','INTERESTED','FOLLOW_UP','CALL
 const LEGACY_STAGES  = new Set(['CONTACTED','CONVERTED']);
 const VALID_SOURCES  = new Set(['WEBSITE','REFERRAL','COLD_CALL','EMAIL_CAMPAIGN','SOCIAL_MEDIA','TRADE_SHOW','OTHER']);
 const VALID_PRIOS    = new Set(['CRITICAL','HIGH','MEDIUM','LOW']);
+// Mirrors the backend's FOLLOW_UP_REQUIRED_STAGES: these rows must carry a Follow-Up Date.
+const FOLLOW_UP_STAGES = new Set(['INTERESTED','FOLLOW_UP','CALL_BACK_REQUESTED','CALL_NOT_RECEIVED']);
+const STAGE_LABEL: Record<string, string> = {
+  INTERESTED: 'Interested', FOLLOW_UP: 'Follow-Up', CALL_BACK_REQUESTED: 'Call Back Requested', CALL_NOT_RECEIVED: 'Call Not Received',
+};
+/** Notes longer than this are not shown in the lead's Notes history (backend routeImportNote). */
+export const MAX_IMPORT_NOTE_CHARS = 500;
 
+// Keys are post-normalization (spaces/hyphens → '_'), so the on-screen labels
+// ("Follow-Up", "Call Back Requested", "Call Not Received") all resolve. Same table as the backend.
 const STAGE_ALIASES: Record<string, string> = {
-  'FOLLOW UP': 'FOLLOW_UP', 'FOLLOW-UP': 'FOLLOW_UP',
-  'CALLBACK': 'CALL_BACK_REQUESTED', 'CALL BACK': 'CALL_BACK_REQUESTED', 'CALL-BACK': 'CALL_BACK_REQUESTED',
-  'NOT RECEIVED': 'CALL_NOT_RECEIVED', 'CALL NOT RECEIVED': 'CALL_NOT_RECEIVED',
+  CALLBACK: 'CALL_BACK_REQUESTED', CALL_BACK: 'CALL_BACK_REQUESTED',
+  NOT_RECEIVED: 'CALL_NOT_RECEIVED',
 };
 const SOURCE_ALIASES: Record<string, string> = {
   LINKEDIN: 'SOCIAL_MEDIA', FACEBOOK: 'SOCIAL_MEDIA', TWITTER: 'SOCIAL_MEDIA',
@@ -26,7 +34,7 @@ const SOURCE_ALIASES: Record<string, string> = {
 };
 
 export function normalizeStageValue(raw: string): string {
-  const up = raw.trim().toUpperCase();
+  const up = raw.trim().toUpperCase().replace(/[\s-]+/g, '_');
   return STAGE_ALIASES[up] ?? up;
 }
 export function normalizeSourceValue(raw: string): string {
@@ -91,9 +99,21 @@ function validateRow(row: Record<string, string>, map: Record<string, string>, n
       errors.push({ row: n, column: 'stage', message: `Stage "${stage}" is a legacy stage and is no longer importable.`, suggestedFix: 'Remove this value or use a current stage. The record remains readable in the system.' });
     } else if (!VALID_STAGES.has(normalized)) {
       errors.push({ row: n, column: 'stage', message: `Unknown stage: "${stage}".`, suggestedFix: `Use one of: ${[...VALID_STAGES].join(', ')}.` });
-    } else if (normalized === 'INTERESTED' && !parseDateValue(get('followUpDate'))) {
-      errors.push({ row: n, column: 'followUpDate', message: 'Follow-up Date is required for Interested leads.', suggestedFix: 'Add a valid Follow-Up Date for this row.' });
+    } else if (FOLLOW_UP_STAGES.has(normalized) && !get('followUpDate')) {
+      errors.push({ row: n, column: 'followUpDate', message: `Follow-up Date is required for ${STAGE_LABEL[normalized]} leads.`, suggestedFix: 'Add a Follow-Up Date for this row (DD/MM/YYYY).' });
     }
+  }
+
+  for (const [key, label] of [['followUpDate', 'Follow-Up Date'], ['expectedCloseDate', 'Expected Close Date']] as const) {
+    const raw = get(key);
+    if (raw && !parseDateValue(raw)) {
+      errors.push({ row: n, column: key, message: `${label} "${raw}" is not a valid date.`, suggestedFix: 'Use day/month/year, e.g. 31/01/2027.' });
+    }
+  }
+
+  const notes = get('notes');
+  if (notes.length > MAX_IMPORT_NOTE_CHARS) {
+    errors.push({ row: n, column: 'notes', message: `Notes are too long (${notes.length} characters; maximum ${MAX_IMPORT_NOTE_CHARS}).`, suggestedFix: 'Shorten the note, or add the rest as a separate note after importing.' });
   }
 
   const source = get('source');
@@ -128,18 +148,30 @@ export function validateImportRows(parsed: ParseResult, map: Record<string, stri
     const n = idx + 1;
     if (!broken.has(n)) errors.push(...validateRow(row, map, n));
   });
-  return errors;
+  return errors.sort((a, b) => a.row - b.row); // stable: per-row field order is kept
+}
+
+/** A real calendar date as YYYY-MM-DD, or undefined (31/02 is rejected, never rolled into March). */
+function ymd(y: number, m: number, d: number): string | undefined {
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return undefined;
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
 export function parseDateValue(raw: string): string | undefined {
-  if (!raw) return undefined;
-  // DD/MM/YYYY → YYYY-MM-DD (the format our own exporter writes)
-  const slashMatch = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (slashMatch) return `${slashMatch[3]}-${slashMatch[2].padStart(2, '0')}-${slashMatch[1].padStart(2, '0')}`;
-  // already ISO or other parseable format
-  const d = new Date(raw);
-  if (!isNaN(d.getTime())) return d.toISOString().split('T')[0];
-  return undefined;
+  const s = raw?.trim();
+  if (!s) return undefined;
+  // DD/MM/YYYY (the format our own exporter writes), also DD-MM-YYYY and DD.MM.YYYY
+  const dmy = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+  if (dmy) return ymd(+dmy[3], +dmy[2], +dmy[1]);
+  // ISO YYYY-MM-DD (optionally with a time part)
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})(T.*)?$/);
+  if (iso) return ymd(+iso[1], +iso[2], +iso[3]);
+  // Other text such as "29 Dec 2026". Read the LOCAL calendar day — toISOString() would
+  // shift it a day back in IST.
+  if (/^\d+$/.test(s)) return undefined; // bare numbers are not dates
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? undefined : ymd(d.getFullYear(), d.getMonth() + 1, d.getDate());
 }
 
 export function rowToPayload(row: Record<string, string>, map: Record<string, string>): CreateLeadPayload | null {

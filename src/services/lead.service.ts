@@ -142,6 +142,8 @@ export const leadService = {
   async exportLeads(filters?: {
     search?: string;
     stage?: string;
+    source?: string;
+    priority?: string;
     ownerId?: string;
     roleId?: string;
     ids?: string[];
@@ -153,6 +155,8 @@ export const leadService = {
     const params = new URLSearchParams();
     if (filters?.search) params.set('search', filters.search);
     if (filters?.stage) params.set('stage', filters.stage);
+    if (filters?.source) params.set('source', filters.source);
+    if (filters?.priority) params.set('priority', filters.priority);
     if (filters?.ownerId) params.set('ownerId', filters.ownerId);
     if (filters?.roleId) params.set('roleId', filters.roleId);
     const { data } = await api.get<any>(`/api/v1/leads/export${params.size ? `?${params}` : ''}`);
@@ -183,7 +187,13 @@ export const leadService = {
     rows: CreateLeadPayload[],
     onProgress?: (done: number, total: number) => void,
     onDuplicates: 'skip' | 'overwrite' = 'skip',
-  ): Promise<{ imported: number; skipped: number; errors: { row: number; message: string }[] }> {
+  ): Promise<{
+    imported: number;
+    skipped: number;
+    errors: { row: number; message: string }[];
+    /** Rows skipped as already existing; inFile = repeats an earlier row of the same file. Row = position in `rows` (1-based). */
+    duplicates: { row: number; inFile?: boolean }[];
+  }> {
     const { data } = await api.post<any>('/api/v1/leads/import', { rows, onDuplicates });
     const result = data?.data ?? data;
     onProgress?.(rows.length, rows.length);
@@ -191,6 +201,7 @@ export const leadService = {
       imported: result.imported ?? 0,
       skipped: result.skipped ?? 0,
       errors: result.errors ?? [],
+      duplicates: result.duplicates ?? [],
     };
   },
 

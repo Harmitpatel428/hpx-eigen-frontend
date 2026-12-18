@@ -17,6 +17,21 @@ const inp: React.CSSProperties = {
 const STEPS = ['Upload', 'Map Columns', 'Preview & Validate', 'Importing', 'Done'] as const;
 type Step = 0 | 1 | 2 | 3 | 4;
 
+/** One row's fate after import, numbered like the preview (Row 1 = first row under the headings). */
+type Outcome = { row: number; kind: 'error' | 'duplicate'; message: string };
+interface ImportSummary {
+  total: number; imported: number; skipped: number;
+  /** Rows not imported because of an error — preview rejections plus server rejections. */
+  errorRows: number;
+  outcomes: Outcome[];
+  /** Whole request failed (permission, rate limit, network) — nothing was imported. */
+  fatal?: string;
+}
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** The headings our own export writes — every one is recognised on import. */
+const RECOGNISED_HEADINGS = 'First Name, Last Name, Email, Phone, Company, Source, Stage, Priority, Score, Expected Value, Expected Close Date, Follow-Up Date, Country, State, City, Area, Postal Code, Full Address, Owner ID, Tags, Notes';
+
 // ── main component ────────────────────────────────────────────────────────────
 
 interface Props { onClose: () => void; fieldDefs: CustomFieldDef[] }
@@ -38,8 +53,7 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
   const [parseError, setParseError] = useState<string | null>(null);
   const [columnMap, setColumnMap] = useState<Record<string, string>>({});
   const [validationErrors, setValidationErrors] = useState<RowError[]>([]);
-  const [importErrors, setImportErrors]         = useState<{ row: number; message: string }[]>([]);
-  const [importResult, setImportResult]         = useState<{ imported: number; skipped: number } | null>(null);
+  const [summary, setSummary]     = useState<ImportSummary | null>(null);
   const [progress, setProgress]   = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [pasteMode, setPasteMode] = useState(false);
@@ -86,30 +100,69 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
     setStep(3);
     setProgress(0);
     const invalidRowNums = new Set(validationErrors.map(e => e.row));
-    const payloads = parsed.rows
-      .map((r, i) => invalidRowNums.has(i + 1) ? null : rowToPayload(r, columnMap))
-      .filter(Boolean) as CreateLeadPayload[];
+    // Only valid rows are sent, so the server numbers them 1..payloads.length.
+    // sentRows maps that position back to the row number the user sees in the preview.
+    const payloads: CreateLeadPayload[] = [];
+    const sentRows: number[] = [];
+    parsed.rows.forEach((r, i) => {
+      if (invalidRowNums.has(i + 1)) return;
+      const p = rowToPayload(r, columnMap);
+      if (p) { payloads.push(p); sentRows.push(i + 1); }
+    });
+    const toFileRow = (serverRow: number) => sentRows[serverRow - 1] ?? serverRow;
+    const previewOutcomes: Outcome[] = [...invalidRowNums].map(row => ({
+      row, kind: 'error',
+      message: validationErrors.filter(e => e.row === row).map(e => e.message).join(' '),
+    }));
+    const serverErrors = (errs: { row: number; message: string }[]): Outcome[] =>
+      errs.map(e => ({ row: toFileRow(e.row), kind: 'error', message: e.message }));
+    const base = { total: parsed.rows.length };
     try {
       const result = await leadService.importBatch(payloads, (done, total) => {
         setProgress(Math.round((done / total) * 100));
       });
-      setImportResult({ imported: result.imported, skipped: result.skipped });
-      setImportErrors(result.errors);
+      const errs = serverErrors(result.errors);
+      const dupes: Outcome[] = result.duplicates.map(d => ({
+        row: toFileRow(d.row), kind: 'duplicate',
+        message: d.inFile
+          ? 'Skipped — repeats the email or phone of an earlier row in this file.'
+          : 'Skipped — a lead with this email or phone already exists.',
+      }));
+      setSummary({
+        ...base, imported: result.imported, skipped: result.skipped,
+        errorRows: invalidRowNums.size + new Set(errs.map(e => e.row)).size,
+        outcomes: [...previewOutcomes, ...errs, ...dupes].sort((a, b) => a.row - b.row),
+      });
       queryClient.invalidateQueries({ queryKey: ['leads'] });
     } catch (err: any) {
-      const msg = err?.response?.data?.error?.message ?? 'Import failed. Please try again.';
-      setImportErrors([{ row: 0, message: msg }]);
-      setImportResult({ imported: 0, skipped: 0 });
+      const body = err?.response?.data?.error;
+      if (Array.isArray(body?.errors)) {
+        // Every sent row failed server validation — still a per-row report, nothing written.
+        const errs = serverErrors(body.errors);
+        setSummary({ ...base, imported: 0, skipped: 0, errorRows: invalidRowNums.size + new Set(errs.map(e => e.row)).size, outcomes: [...previewOutcomes, ...errs].sort((a, b) => a.row - b.row) });
+      } else {
+        setSummary({ ...base, imported: 0, skipped: 0, errorRows: 0, outcomes: [], fatal: body?.message ?? 'Import failed. Please try again.' });
+      }
     }
     setStep(4);
   };
 
   const reset = () => {
     setParsed(null); setParseError(null); setColumnMap({});
-    setValidationErrors([]); setImportErrors([]);
-    setImportResult(null); setProgress(0); setPasteText(''); setPasteMode(false);
+    setValidationErrors([]); setSummary(null);
+    setProgress(0); setPasteText(''); setPasteMode(false);
     setStep(0);
   };
+
+  /** Pick a field for a column; a field can feed from one column only. */
+  const mapColumn = (header: string, key: string) => setColumnMap(prev => {
+    const next = { ...prev };
+    if (key !== '__skip__') for (const h of Object.keys(next)) if (next[h] === key) next[h] = '__skip__';
+    next[header] = key;
+    return next;
+  });
+  const fieldLabel = (key: string) =>
+    key === '__structure__' ? 'Whole row' : allFields.find(f => f.key === key)?.label ?? key;
 
   const validRows   = parsed ? parsed.rows.length - new Set(validationErrors.map(e => e.row)).size : 0;
   const invalidRows = new Set(validationErrors.map(e => e.row)).size;
@@ -216,9 +269,12 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
 
               {/* Template hint */}
               <div style={{ marginTop: '1.5rem', padding: '0.75rem', background: '#f8fafc', borderRadius: '0.5rem', border: '1px solid #cbd5e1' }}>
-                <p style={{ fontSize: 11, fontWeight: 600, color: '#64748b', marginBottom: 4 }}>Expected columns (in any order, any capitalization):</p>
+                <p style={{ fontSize: 11, fontWeight: 600, color: '#64748b', marginBottom: 4 }}>Recognised column headings (in any order, any capitalization):</p>
                 <p style={{ fontSize: 11, color: '#94a3b8', fontFamily: 'monospace', lineHeight: 1.6 }}>
-                  firstName, lastName, email, phone, company, stage, source, priority, score, expectedValue, followUpDate, tags, country, state, city, area, postalCode, notes, expectedCloseDate
+                  {RECOGNISED_HEADINGS}
+                </p>
+                <p style={{ fontSize: 11, color: '#64748b', lineHeight: 1.6, marginTop: 4 }}>
+                  Tip: click <strong>Export</strong> on the Leads page and reuse that file — its headings already match. Only First Name and Last Name are required.
                 </p>
                 {fieldDefs.length > 0 && (
                   <p style={{ fontSize: 11, color: '#94a3b8', fontFamily: 'monospace', lineHeight: 1.6, marginTop: 4 }}>
@@ -233,34 +289,39 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
           {step === 1 && parsed && (
             <div>
               <p style={{ fontSize: 13, color: '#475569', marginBottom: '1rem' }}>
-                Found <strong style={{ color: '#0f172a' }}>{parsed.rows.length} rows</strong> and <strong style={{ color: '#0f172a' }}>{parsed.headers.length} columns</strong>. Columns are mapped automatically. Toggle <em>Skip</em> for any column you want to exclude.
+                Found <strong style={{ color: '#0f172a' }}>{plural(parsed.rows.length, 'row')}</strong> and <strong style={{ color: '#0f172a' }}>{plural(parsed.headers.length, 'column')}</strong>. Columns are mapped automatically — check each one, pick a different field from the list if needed, or tick <em>Skip</em> to leave a column out.
               </p>
 
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '0.625rem', overflow: 'hidden', marginBottom: '1rem' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 0, background: '#f8fafc', padding: '7px 12px', borderBottom: '1px solid #e2e8f0', fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                  <span>CSV Column</span><span>Detected As</span><span>Skip</span>
+                  <span>CSV Column</span><span>Import As</span><span>Skip</span>
                 </div>
                 {parsed.headers.map(h => {
                   const mapped = columnMap[h] ?? '__skip__';
                   const isSkipped = mapped === '__skip__';
-                  const detectedLabel = allFields.find(f => f.key === mapped && f.key !== '__skip__')?.label;
                   return (
                     <div key={h} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, padding: '8px 12px', borderBottom: '1px solid #f8fafc', alignItems: 'center' }}>
                       <span style={{ fontSize: 13, fontWeight: 500, color: '#0f172a', fontFamily: 'monospace', background: '#f1f5f9', padding: '2px 6px', borderRadius: 3, display: 'inline-block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{h}</span>
                       <span style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 5, color: isSkipped ? '#94a3b8' : '#059669' }}>
                         {isSkipped
-                          ? <><EyeOff size={13} style={{ flexShrink: 0 }} /> <em style={{ fontStyle: 'normal' }}>Skip column</em></>
-                          : <><Check size={13} strokeWidth={2.5} style={{ flexShrink: 0 }} /> {detectedLabel}</>
-                        }
+                          ? <EyeOff size={13} style={{ flexShrink: 0 }} />
+                          : <Check size={13} strokeWidth={2.5} style={{ flexShrink: 0 }} />}
+                        <select
+                          aria-label={`Import column ${h} as`}
+                          value={mapped}
+                          onChange={e => mapColumn(h, e.target.value)}
+                          style={{ ...inp, padding: '3px 6px', fontSize: 12, width: '100%', color: isSkipped ? '#94a3b8' : '#059669', fontWeight: isSkipped ? 400 : 500 }}
+                        >
+                          <option value="__skip__">Skip column</option>
+                          {allFields.filter(f => f.key !== '__skip__').map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
+                        </select>
                       </span>
                       <label title={isSkipped ? 'Include this column' : 'Skip this column'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
                         <input
                           type="checkbox"
+                          aria-label={`Skip column ${h}`}
                           checked={isSkipped}
-                          onChange={e => setColumnMap(prev => ({
-                            ...prev,
-                            [h]: e.target.checked ? '__skip__' : (autoMapRef.current[h] ?? '__skip__'),
-                          }))}
+                          onChange={e => mapColumn(h, e.target.checked ? '__skip__' : (autoMapRef.current[h] ?? '__skip__'))}
                           style={{ accentColor: '#0f172a', cursor: 'pointer' }}
                         />
                       </label>
@@ -338,11 +399,12 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
                   <p style={{ fontSize: 11, fontWeight: 700, color: '#dc2626', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
                     Validation Errors ({validationErrors.length})
                   </p>
+                  <p style={{ fontSize: 11, color: '#94a3b8', marginBottom: 6 }}>Row 1 is the first row under the headings in your file.</p>
                   <div style={{ maxHeight: 180, overflowY: 'auto', border: '1px solid rgba(220,38,38,0.15)', borderRadius: '0.5rem' }}>
                     {validationErrors.map((e, i) => (
-                      <div key={i} style={{ display: 'grid', gridTemplateColumns: '60px 100px 1fr auto', gap: 8, padding: '6px 10px', borderBottom: '1px solid rgba(220,38,38,0.08)', fontSize: 12, alignItems: 'start' }}>
+                      <div key={i} style={{ display: 'grid', gridTemplateColumns: '60px 120px 1fr auto', gap: 8, padding: '6px 10px', borderBottom: '1px solid rgba(220,38,38,0.08)', fontSize: 12, alignItems: 'start' }}>
                         <span style={{ color: '#94a3b8' }}>Row {e.row}</span>
-                        <span style={{ color: '#64748b', fontWeight: 500 }}>{e.column}</span>
+                        <span style={{ color: '#64748b', fontWeight: 500 }}>{fieldLabel(e.column)}</span>
                         <span style={{ color: '#dc2626' }}>{e.message}</span>
                         {e.suggestedFix && <span style={{ color: '#64748b', fontSize: 11 }}>{e.suggestedFix}</span>}
                       </div>
@@ -379,21 +441,30 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
           )}
 
           {/* ── STEP 4: Done ── */}
-          {step === 4 && importResult && (
+          {step === 4 && summary && (() => {
+            const allIn = !summary.fatal && summary.imported === summary.total;
+            const tone = summary.fatal ? '#dc2626' : allIn ? '#059669' : '#d97706';
+            const toneBg = summary.fatal ? 'rgba(220,38,38,0.08)' : allIn ? 'rgba(5,150,105,0.1)' : 'rgba(245,158,11,0.1)';
+            const message = summary.fatal
+              ? summary.fatal
+              : allIn ? 'All leads imported successfully.'
+              : summary.errorRows > 0 ? `${plural(summary.imported, 'lead')} imported. The rows listed below were not imported.`
+              : summary.imported === 0 ? 'No new leads were imported — every row matches a lead that already exists.'
+              : `${plural(summary.imported, 'lead')} imported. Rows that match an existing lead were skipped.`;
+            return (
             <div style={{ textAlign: 'center', padding: '1.5rem 0' }}>
-              <div style={{ width: 52, height: 52, borderRadius: '50%', background: importErrors.length === 0 ? 'rgba(5,150,105,0.1)' : 'rgba(245,158,11,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.25rem' }}>
-                <Check size={24} color={importErrors.length === 0 ? '#059669' : '#d97706'} strokeWidth={2.5} />
+              <div style={{ width: 52, height: 52, borderRadius: '50%', background: toneBg, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.25rem' }}>
+                {summary.fatal ? <AlertTriangle size={24} color={tone} strokeWidth={2.5} /> : <Check size={24} color={tone} strokeWidth={2.5} />}
               </div>
-              <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>Import Complete</h3>
-              <p style={{ fontSize: 13, color: '#64748b', marginBottom: '1.5rem' }}>
-                {importErrors.length === 0 ? 'All leads imported successfully.' : 'Import finished with some errors.'}
-              </p>
+              <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>{summary.fatal ? 'Import Failed' : 'Import Complete'}</h3>
+              <p style={{ fontSize: 13, color: '#64748b', marginBottom: '1.5rem' }}>{message}</p>
 
+              {!summary.fatal && (
               <div style={{ display: 'inline-grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: '1.5rem' }}>
                 {[
-                  { label: 'Imported', value: importResult.imported, color: '#059669', bg: 'rgba(5,150,105,0.08)' },
-                  { label: 'Skipped', value: importResult.skipped, color: '#d97706', bg: 'rgba(245,158,11,0.08)' },
-                  { label: 'Errors', value: importErrors.length, color: importErrors.length > 0 ? '#dc2626' : '#059669', bg: importErrors.length > 0 ? 'rgba(220,38,38,0.06)' : 'rgba(5,150,105,0.06)' },
+                  { label: 'Imported', value: summary.imported, color: '#059669', bg: 'rgba(5,150,105,0.08)' },
+                  { label: 'Skipped', value: summary.skipped, color: '#d97706', bg: 'rgba(245,158,11,0.08)' },
+                  { label: 'Errors', value: summary.errorRows, color: summary.errorRows > 0 ? '#dc2626' : '#059669', bg: summary.errorRows > 0 ? 'rgba(220,38,38,0.06)' : 'rgba(5,150,105,0.06)' },
                 ].map(s => (
                   <div key={s.label} style={{ background: s.bg, borderRadius: '0.5rem', padding: '1rem 1.25rem', minWidth: 100 }}>
                     <div style={{ fontSize: 24, fontWeight: 700, color: s.color }}>{s.value}</div>
@@ -401,16 +472,22 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
                   </div>
                 ))}
               </div>
+              )}
 
-              {importErrors.length > 0 && (
-                <div style={{ textAlign: 'left', marginBottom: '1.25rem', maxHeight: 150, overflowY: 'auto', border: '1px solid rgba(220,38,38,0.15)', borderRadius: '0.5rem' }}>
-                  {importErrors.map((e, i) => (
-                    <div key={i} style={{ padding: '5px 10px', borderBottom: '1px solid rgba(220,38,38,0.08)', fontSize: 12 }}>
-                      <span style={{ color: '#94a3b8', marginRight: 8 }}>Row {e.row}</span>
-                      <span style={{ color: '#dc2626' }}>{e.message}</span>
-                    </div>
-                  ))}
-                </div>
+              {summary.outcomes.length > 0 && (
+                <>
+                  <p style={{ textAlign: 'left', fontSize: 11, color: '#94a3b8', marginBottom: 6 }}>
+                    Rows not imported — Row 1 is the first row under the headings in your file.
+                  </p>
+                  <div style={{ textAlign: 'left', marginBottom: '1.25rem', maxHeight: 180, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '0.5rem' }}>
+                    {summary.outcomes.map((e, i) => (
+                      <div key={i} style={{ padding: '5px 10px', borderBottom: '1px solid #f1f5f9', fontSize: 12 }}>
+                        <span style={{ color: '#94a3b8', marginRight: 8 }}>Row {e.row}</span>
+                        <span style={{ color: e.kind === 'error' ? '#dc2626' : '#b45309' }}>{e.message}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
 
               <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
@@ -422,7 +499,8 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
                 </button>
               </div>
             </div>
-          )}
+            );
+          })()}
         </div>
       </div>
     </div>
