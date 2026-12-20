@@ -34,7 +34,7 @@ export function DocFollowUpControl({ caseId, canEdit, activities }: {
     .sort((a, b) => new Date(a.scheduledAt!).getTime() - new Date(b.scheduledAt!).getTime())[0];
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const overdue = !!next && new Date(next.scheduledAt!) < today;
-  const fmt = (iso: string) => formatDateDMY(iso);
+  const fmt = (iso: string) => formatDateDMY(iso, { utc: true });
 
   const save = useMutation({
     // Edit the existing follow-up in place when one exists; otherwise create.

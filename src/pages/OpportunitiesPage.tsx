@@ -1,5 +1,5 @@
-import { formatDateDMY } from '../utils/crm';
 import { useState } from 'react';
+import { formatDateDMY } from '../utils/crm';
 import { useQuery } from '@tanstack/react-query';
 import { Search, Plus, Filter, ArrowRight } from 'lucide-react';
 import type { Opportunity } from '../types';
