@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -123,6 +123,29 @@ describe('DocumentationPage - Document date echo and DD/MM/YYYY', () => {
 
     await user.clear(input);
     expect(screen.queryByText('01/02/2026')).toBeNull();
+  });
+
+  it('echoes a picker-style atomic value commit (native setter + input/change) before Approve, and clears', async () => {
+    await openRequirement({ requireDate: true, status: 'UNDER_VERIFICATION' });
+    const input = (await screen.findByLabelText('Document date')) as HTMLInputElement;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+
+    expect(screen.queryByText('20/12/2026')).toBeNull();
+    act(() => {
+      setValue.call(input, '2026-12-20');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(screen.getByText('20/12/2026')).toBeTruthy();
+    expect(documentationService.verifyDocument).not.toHaveBeenCalled();
+    expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(false);
+
+    act(() => {
+      setValue.call(input, '');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(screen.queryByText('20/12/2026')).toBeNull();
   });
 
   it('sends the ISO date unchanged when Approve is clicked', async () => {
