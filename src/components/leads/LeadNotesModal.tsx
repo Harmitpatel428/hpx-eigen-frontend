@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, Plus } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { leadNotesService, invalidateLeadNotes, leadNotesKeys, type LeadNote } from '../../services/lead-notes.service';
+import { formatDateDMY } from '../../utils/crm';
 import { LeadNoteItem } from './LeadNoteItem';
 import { EditLeadNote } from './EditLeadNote';
 import { NoteCharacterCounter } from './NoteCharacterCounter';
@@ -30,7 +31,7 @@ function dayLabel(dateStr: string): string {
   yesterday.setDate(today.getDate() - 1);
   if (d.toDateString() === today.toDateString()) return 'Today';
   if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+  return formatDateDMY(d);
 }
 
 function fmtTime(dateStr: string): string {

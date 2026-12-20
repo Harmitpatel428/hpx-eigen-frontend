@@ -1,6 +1,6 @@
 import React from 'react';
 import { Document, Page, View, Text, StyleSheet } from '@react-pdf/renderer';
-import { formatINRFull } from '../../utils/crm';
+import { formatINRFull, formatDateDMY } from '../../utils/crm';
 import { Invoice } from '../../types';
 
 interface InvoicePdfProps {
@@ -220,15 +220,7 @@ function safeNumber(value: number | string | undefined | null): number {
 
 function formatLocalDate(isoDate: string | null | undefined): string {
   if (!isoDate) return '-';
-  try {
-    return new Date(isoDate).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return '-';
-  }
+  return formatDateDMY(isoDate, { utc: true }) || '-';
 }
 
 export function InvoicePdfDocument({ invoice }: InvoicePdfProps) {

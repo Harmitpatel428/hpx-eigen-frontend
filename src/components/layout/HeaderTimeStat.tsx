@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { formatDateDMY } from '../../utils/crm';
 
 // Formatters are expensive to construct — reuse them across renders.
 const timeFmt = new Intl.DateTimeFormat(undefined, {
   hour: '2-digit', minute: '2-digit', hour12: true,
 });
 const dayFmt = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short', month: 'short', day: 'numeric',
+  weekday: 'short',
 });
 const tzFmt = new Intl.DateTimeFormat(undefined, {
   timeZoneName: 'short',
@@ -23,7 +24,7 @@ function formatTime(d: Date): string {
 }
 
 function formatDay(d: Date): string {
-  return dayFmt.format(d);
+  return `${dayFmt.format(d)}, ${formatDateDMY(d)}`;
 }
 
 export function HeaderTimeStat() {

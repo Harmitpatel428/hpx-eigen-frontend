@@ -99,7 +99,7 @@ export function PaymentsPage() {
         );
       }
     },
-    { key: 'paidAt', label: 'Date', render: (val) => val ? formatDate(String(val)) : '-' },
+    { key: 'paidAt', label: 'Date', render: (val) => val ? formatDate(String(val), { utc: true }) : '-' },
   ];
 
   return (

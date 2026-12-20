@@ -16,6 +16,7 @@ import {
   mandateService, mandateErrorMessage, isStorageNotConfigured, uploadToPresigned,
   type MandateRequestStatus, type MandateRequestSummary, type FirmSourceChannel,
 } from '../../services/mandate.service';
+import { formatDateDMY } from '../../utils/crm';
 
 const FIRM_CHANNEL_LABELS: Record<FirmSourceChannel, string> = {
   WHATSAPP: 'WhatsApp', EMAIL: 'Email', PHYSICAL: 'Physical', FIRM_UPLOAD: 'Firm upload', OTHER: 'Other',
@@ -30,7 +31,7 @@ const STATUS_META: Record<MandateRequestStatus, { label: string; bg: string; col
   SUPERSEDED:     { label: 'Superseded',      bg: 'rgba(107,114,128,0.14)', color: '#4b5563' },
 };
 
-const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString() : '—');
+const fmtDate = (s: string | null) => (s ? formatDateDMY(s) || '—' : '—');
 
 function apiError(e: unknown): string {
   const status = (e as { response?: { status?: number } })?.response?.status;

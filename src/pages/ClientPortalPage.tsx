@@ -6,6 +6,7 @@ import type { PortalCaseView, DocCaseStatus } from '../types';
 import { normaliseCaseIdInput, isValidCaseId, CASE_ID_FORMAT_HINT, phoneLast4 } from '../domain/caseId';
 import { PORTAL_ERROR_MESSAGES, groupPortalDocuments, DOC_CATEGORY_META, ACTION_REQUIRED_GUIDANCE } from '../domain/portal';
 import { HpxMark } from '../components/brand/HpxLogo';
+import { formatDateDMY } from '../utils/crm';
 
 // ── Design tokens (portal uses same type scale at 390pt / mobile-first) ───────
 
@@ -555,7 +556,7 @@ export function CaseViewScreen({ sessionToken, caseId, previewData }: { sessionT
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '7px 0 0', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 7 }}>
             {data.company && <span>{data.clientName}</span>}
             {data.company && <span aria-hidden="true" style={{ color: 'var(--text-tertiary)' }}>·</span>}
-            <span>Opened {new Date(data.portalActivatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+            <span>Opened {formatDateDMY(data.portalActivatedAt)}</span>
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
             <span className="portal-chip" style={{ background: 'var(--color-neutral-tint)', color: 'var(--text-secondary)' }}>
@@ -607,7 +608,7 @@ export function CaseViewScreen({ sessionToken, caseId, previewData }: { sessionT
                   </div>
                   {stage.completedAt && (
                     <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>
-                      {new Date(stage.completedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                      {formatDateDMY(stage.completedAt)}
                     </div>
                   )}
                   {isCurrent && (
@@ -652,7 +653,7 @@ export function CaseViewScreen({ sessionToken, caseId, previewData }: { sessionT
                       </div>
                       {doc.receivedAt && (
                         <div style={{ fontSize: 11, color: 'var(--portal-text-3)', marginTop: 6 }}>
-                          Received {new Date(doc.receivedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          Received {formatDateDMY(doc.receivedAt)}
                         </div>
                       )}
                       {g.category === 'ACTION_REQUIRED' && (

@@ -1,3 +1,4 @@
+import { formatDateDMY } from '../utils/crm';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search, Plus, Filter, ArrowRight } from 'lucide-react';
@@ -80,7 +81,7 @@ export function OpportunitiesPage() {
                         <span className="type-ui" style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{formatCurrency(opp.value)}</span>
                         {opp.expectedCloseDate && (
                            <span className="type-micro" style={{ color: 'var(--text-tertiary)' }}>
-                             {new Date(opp.expectedCloseDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                             {formatDateDMY(opp.expectedCloseDate, { utc: true })}
                            </span>
                         )}
                       </div>

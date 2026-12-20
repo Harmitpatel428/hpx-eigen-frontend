@@ -11,7 +11,7 @@ import { ContextPanel } from '../components/layout/ContextPanel';
 import { ProcessActivitiesPanel } from '../components/process/ProcessActivitiesPanel';
 import { processService, processKeys, type ProcessActivity, type StageAction } from '../services/process.service';
 import { extractApiError } from '../utils/extractApiError';
-import { resolveDisplayContact, displayName } from '../utils/crm';
+import { resolveDisplayContact, displayName, formatDateTime } from '../utils/crm';
 import { PROCESS_RETURN_REASON_LABELS } from '../types';
 import type { DocCase, DocCaseDocument, ProcessReturnReason, DocDocumentStatus } from '../types';
 
@@ -248,7 +248,7 @@ function ProcessActivitiesTab({ caseId }: { caseId: string }) {
   });
 
   const actorName = (a: ProcessActivity) => a.actor ? `${a.actor.firstName ?? ''} ${a.actor.lastName ?? ''}`.trim() : '';
-  const fmt = (s: string | null) => s ? new Date(s).toLocaleString() : '';
+  const fmt = (s: string | null) => s ? formatDateTime(s) : '';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -548,7 +548,7 @@ function ProcessCaseDetailPanel({ caseId, onClose }: { caseId: string; onClose: 
             <h3 className="type-ui" style={{ fontWeight: 600, marginBottom: 'var(--space-3)' }}>Process handoff</h3>
             <div className="surface" style={{ padding: 'var(--space-4) var(--space-6)', borderRadius: 'var(--radius-md)' }}>
               {infoRow(<ArrowRight size={14} />, 'Status', <CaseBadge status={docCase.status} />)}
-              {infoRow(<Clock size={14} />, 'Transferred', docCase.processHandoffAt ? new Date(docCase.processHandoffAt).toLocaleString() : '—')}
+              {infoRow(<Clock size={14} />, 'Transferred', docCase.processHandoffAt ? formatDateTime(docCase.processHandoffAt) : '—')}
               {infoRow(<User size={14} />, 'Handed off by', docCase.processHandoffByName ?? docCase.processHandoffBy ?? '—')}
               {docCase.handoverRemarks && infoRow(<FileText size={14} />, 'Remarks', docCase.handoverRemarks)}
               {docCase.processReturnReasonCode && infoRow(<ArrowRight size={14} />, 'Return reason',

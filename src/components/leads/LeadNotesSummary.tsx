@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileText } from 'lucide-react';
+import { formatDateTime } from '../../utils/crm';
 import { leadNotesService, leadNotesKeys } from '../../services/lead-notes.service';
 
 interface LeadNotesSummaryProps {
@@ -9,10 +10,7 @@ interface LeadNotesSummaryProps {
 }
 
 function fmtDateTime(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('en-IN', {
-    day: '2-digit', month: 'short', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-  });
+  return formatDateTime(dateStr);
 }
 
 export const LeadNotesSummary = memo(function LeadNotesSummary({

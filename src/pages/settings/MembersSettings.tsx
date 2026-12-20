@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/public';
 import { userService, type TenantUser } from '../../services/user.service';
 import { permissionService } from '../../services/permission.service';
 import type { Role, ScopeType } from '../../types';
+import { formatDateDMY } from '../../utils/crm';
 
 const STATUS_STYLE: Record<string, { bg: string; color: string }> = {
   ACTIVE:     { bg: 'rgba(16,185,129,0.1)',  color: '#059669' },
@@ -389,7 +390,7 @@ export function MembersSettings() {
             <div key={user.id} style={{ display: 'grid', gridTemplateColumns: '1fr 100px minmax(140px,1fr) 160px', gap: 12, padding: '12px 16px', borderBottom: '1px solid var(--border-light)', alignItems: 'center', fontSize: 13 }}>
               <div style={{ overflow: 'hidden' }}>
                 <div style={{ fontWeight: 500, color: 'var(--text-primary)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{user.email}</div>
-                <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>Joined {new Date(user.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>Joined {formatDateDMY(user.createdAt)}</div>
               </div>
               <div><StatusBadge status={user.status} /></div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>

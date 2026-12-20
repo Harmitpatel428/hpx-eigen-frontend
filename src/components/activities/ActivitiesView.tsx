@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Check, Plus, X, ChevronDown, MapPin, Keyboard, Lock, Settings } from 'lucide-react';
+import { formatDateDMY } from '../../utils/crm';
 
 // Department-agnostic Activities UI. Sales (ActivitiesPage) and Documentation
 // (DocActivitiesPanel) each supply an ActivitiesAdapter; all markup lives here.
@@ -124,14 +125,14 @@ function formatScheduled(iso: string | null, eventIso?: string | null): string {
       : '';
   if (dDay.getTime() === today.getTime())    return `Today${time}`;
   if (dDay.getTime() === tomorrow.getTime()) return `Tomorrow${time}`;
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + time;
+  return formatDateDMY(d) + time;
 }
 
 // Completed history: the activity's own completion/creation timestamp, not the scheduled one
 function formatCompleted(iso: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' · ' +
+  return formatDateDMY(d) + ' · ' +
     d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 

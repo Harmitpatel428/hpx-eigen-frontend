@@ -29,7 +29,7 @@ import { StageFilterPills, STAGE_COLORS } from '../components/leads/StageFilterP
 import { ActivitiesPage } from './ActivitiesPage';
 import { WaitingAuthorityBadge } from '../components/leads/WaitingAuthorityBadge';
 import { exportCSV } from '../utils/csv';
-import { mergeLeadOwner, displayName } from '../utils/crm';
+import { mergeLeadOwner, displayName, formatDateDMY } from '../utils/crm';
 import { loadColourfulFilters, loadStageFilter, saveStageFilter } from '../utils/salesDashboardPrefs';
 import type { AssignmentSummary } from '../services/lead.service';
 import { normaliseCaseIdInput, isValidCaseId } from '../domain/caseId';
@@ -272,14 +272,7 @@ export function LeadsPage() {
 
   const handleClosePanel = useCallback(() => setSelectedLead(null), []);
 
-  const fmtExportDate = (v: string | null | undefined): string => {
-    if (!v) return '';
-    const d = new Date(v);
-    if (isNaN(d.getTime())) return '';
-    const dd = String(d.getDate()).padStart(2, '0');
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    return `${dd}/${mm}/${d.getFullYear()}`;
-  };
+  const fmtExportDate = (v: string | null | undefined, utc = false): string => formatDateDMY(v, { utc });
 
   // Export pulls full-fidelity rows from GET /leads/export (server-side), so
   // every stored field is included regardless of pagination or page filters.
@@ -322,8 +315,8 @@ export function LeadsPage() {
           'Source': l.source ?? '', 'Status': l.status ?? '', 'Stage': l.stage ?? '',
           'Priority': l.priority ?? '',
           'Score': l.score ?? '', 'Expected Value': l.expectedValue ?? '',
-          'Expected Close Date': fmtExportDate(l.expectedCloseDate),
-          'Follow-Up Date': fmtExportDate(l.followUpDate),
+          'Expected Close Date': fmtExportDate(l.expectedCloseDate, true),
+          'Follow-Up Date': fmtExportDate(l.followUpDate, true),
           'Country': l.country ?? '', 'State': l.state ?? '', 'City': l.city ?? '',
           'Area': l.area ?? '', 'Postal Code': l.postalCode ?? '',
           'Full Address': (l as any).freeformAddress ?? '',

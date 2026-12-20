@@ -4,6 +4,7 @@ import { Calendar, ChevronDown } from 'lucide-react';
 import { documentationService } from '../../services/documentation.service';
 import { toast } from '../notifications/notify';
 import type { DocActivity } from '../../types';
+import { formatDateDMY } from '../../utils/crm';
 
 /**
  * Documentation follow-up control — the same popover interaction as the Sales
@@ -33,7 +34,7 @@ export function DocFollowUpControl({ caseId, canEdit, activities }: {
     .sort((a, b) => new Date(a.scheduledAt!).getTime() - new Date(b.scheduledAt!).getTime())[0];
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const overdue = !!next && new Date(next.scheduledAt!) < today;
-  const fmt = (iso: string) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const fmt = (iso: string) => formatDateDMY(iso);
 
   const save = useMutation({
     // Edit the existing follow-up in place when one exists; otherwise create.

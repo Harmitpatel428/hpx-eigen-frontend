@@ -4,6 +4,7 @@ import { Trash2, RotateCcw, AlertTriangle, X, Search } from 'lucide-react';
 import { toast } from '../components/notifications/notify';
 import type { Lead } from '../types';
 import { leadService } from '../services/lead.service';
+import { formatDateDMY } from '../utils/crm';
 
 // Restores/deletes change stage counts and assignment distribution too
 function invalidateAfterBinChange(queryClient: ReturnType<typeof useQueryClient>) {
@@ -84,7 +85,7 @@ export function RecycleBinPage() {
     else if (confirmAction === 'permanent-delete') permanentDeleteMutation.mutate(ids);
   };
 
-  const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  const fmtDate = (d: string) => formatDateDMY(d);
 
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto">

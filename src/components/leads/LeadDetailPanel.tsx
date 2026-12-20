@@ -16,7 +16,7 @@ import { listLeadActivities } from '../../services/lead-activities.service';
 import { LeadNotesSummary } from './LeadNotesSummary';
 import { customFieldService } from '../../services/custom-field.service';
 import { crmSettingsService } from '../../services/crm-settings.service';
-import { resolveDisplayContact, resolveLeadIdentity, initialsOf } from '../../utils/crm';
+import { resolveDisplayContact, resolveLeadIdentity, initialsOf, formatDateDMY } from '../../utils/crm';
 import { LEAD_STAGE_LABELS as STAGE_LABELS } from '../../domain/leadStage';
 import { leadService } from '../../services/lead.service';
 import { waChannelsService, type WaChannel } from '../../services/wa-channels.service';
@@ -76,8 +76,8 @@ function timeAgo(date: string | Date): string {
   return `${Math.floor(d / 30)}mo ago`;
 }
 
-function fmtDate(d: string | Date) {
-  return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+function fmtDate(d: string | Date, utc = false) {
+  return formatDateDMY(d, { utc });
 }
 
 // ── stage selector ────────────────────────────────────────────────────────────
@@ -885,7 +885,7 @@ export const LeadDetailPanel = memo(function LeadDetailPanel({
                     fontSize: 10, fontWeight: 600,
                   }}>
                     <Calendar size={9} />
-                    {fmtDate(localFollowUpDate)}
+                    {fmtDate(localFollowUpDate, true)}
                     {overdue && ' · Overdue'}
                   </span>
                   <div style={{ fontSize: 9, color: 'var(--text-tertiary)', marginTop: 3, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Follow-up</div>
@@ -960,7 +960,7 @@ export const LeadDetailPanel = memo(function LeadDetailPanel({
                 display: 'flex', alignItems: 'center', gap: 4,
               }}>
                 <Calendar size={9} />
-                {fmtDate(lead.expectedCloseDate)}
+                {fmtDate(lead.expectedCloseDate, true)}
               </span>
             )}
           </div>

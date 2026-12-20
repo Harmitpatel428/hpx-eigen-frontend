@@ -13,8 +13,9 @@ import { useStageTemplates } from '../../hooks/useCaseTypes';
 import { SlaBadge } from './SlaBadge';
 import { EmptyState, LoadingRows } from '../EmptyState';
 import { Card } from '../ui/Card';
+import { formatDateDMY } from '../../utils/crm';
 
-const fmt = (d?: string | null) => (d ? new Date(d).toISOString().slice(0, 10) : '-');
+const fmt = (d?: string | null) => (d ? formatDateDMY(d, { utc: true }) || '-' : '-');
 
 type Dlg =
   | { kind: 'override' | 'unlock' | 'skip' | 'duration'; stageId: string }

@@ -3,7 +3,7 @@ import { Copy, Check } from 'lucide-react';
 import type { Lead, CustomFieldDef } from '../../../types';
 import type { LeadContact } from '../../../services/lead-contacts.service';
 import type { NotesSummary } from '../../../services/lead-notes.service';
-import { resolveDisplayContact, resolveLeadIdentity } from '../../../utils/crm';
+import { resolveDisplayContact, resolveLeadIdentity, formatDateDMY } from '../../../utils/crm';
 import { LEAD_STAGE_LABELS as STAGE_LABELS } from '../../../domain/leadStage';
 
 // ── scoped styles — shared by every host that renders a lead section ──────────
@@ -181,13 +181,6 @@ export function avatarGradient(name: string): string {
   return AVATAR_GRADIENTS[Math.abs(h) % AVATAR_GRADIENTS.length];
 }
 
-function fmtDateSlash(d: string | Date) {
-  const dt = new Date(d);
-  const dd = String(dt.getDate()).padStart(2, '0');
-  const mm = String(dt.getMonth() + 1).padStart(2, '0');
-  return `${dd}/${mm}/${dt.getFullYear()}`;
-}
-
 // The structured location string used across the lead sections. Deliberately
 // omits postalCode to stay byte-identical with the historical /leads copy/display
 // (formatLeadAddress in utils/crm adds postalCode for the Documentation panel).
@@ -291,7 +284,7 @@ export function buildLeadCopyText(
   lines.push(
     [`Stage: ${STAGE_LABELS[lead.stage ?? 'NEW']}`, `Priority: ${lead.priority ?? 'MEDIUM'}`, `Source: ${(lead.source ?? 'OTHER').replace(/_/g, ' ')}`].join('  ·  ')
   );
-  if (lead.expectedCloseDate) lines.push(`Expected Close: ${fmtDateSlash(lead.expectedCloseDate)}`);
+  if (lead.expectedCloseDate) lines.push(`Expected Close: ${formatDateDMY(lead.expectedCloseDate, { utc: true })}`);
   lines.push('');
   if (contactPhone) lines.push(`Phone: ${contactPhone}`);
   if (contactEmail) lines.push(`Email: ${contactEmail}`);
@@ -318,7 +311,7 @@ export function buildLeadCopyText(
     });
   }
   lines.push('');
-  lines.push(`Created: ${fmtDateSlash(lead.createdAt)}`);
+  lines.push(`Created: ${formatDateDMY(lead.createdAt)}`);
   lines.push(sep);
   return lines.join('\n');
 }

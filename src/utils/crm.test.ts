@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { displayName, mergeLeadOwner, resolveDisplayContact, initialsOf, formatDateDMY } from './crm';
+import { displayName, mergeLeadOwner, resolveDisplayContact, initialsOf, formatDateDMY, formatDate, formatDateTime, formatRelativeTime } from './crm';
 import type { Contact } from '../types';
 import type { Lead } from '../types';
 
@@ -256,5 +256,20 @@ describe('formatDateDMY', () => {
 
   it('utc flag is timezone-independent for UTC-midnight timestamps', () => {
     expect(formatDateDMY('2026-12-20T00:00:00.000Z', { utc: true })).toBe('20/12/2026');
+  });
+});
+
+describe('formatDate / formatDateTime', () => {
+  it('formatDate renders DD/MM/YYYY and honours utc', () => {
+    expect(formatDate('2026-12-20')).toBe('20/12/2026');
+    expect(formatDate('2026-03-05T00:00:00.000Z', { utc: true })).toBe('05/03/2026');
+    expect(formatDate('garbage')).toBe('');
+  });
+  it('formatDateTime renders DD/MM/YYYY, HH:MM deterministically', () => {
+    expect(formatDateTime(new Date(2026, 11, 20, 15, 30).toISOString())).toMatch(/^20\/12\/2026, 0?3:30\s?pm$/i);
+    expect(formatDateTime('garbage')).toBe('');
+  });
+  it('formatRelativeTime falls back to DD/MM/YYYY for old dates', () => {
+    expect(formatRelativeTime(new Date(2020, 0, 5, 12).toISOString())).toBe('05/01/2020');
   });
 });

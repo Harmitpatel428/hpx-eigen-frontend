@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { Calendar, Clock } from 'lucide-react';
+import { formatDateDMY } from '../../utils/crm';
 import type { LeadNote } from '../../services/lead-notes.service';
 
 interface LeadNoteItemProps {
@@ -29,7 +30,7 @@ function formatDate(dateStr: string): string {
 
   if (isToday) return 'Today';
   if (isYesterday) return 'Yesterday';
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return formatDateDMY(date);
 }
 
 function formatTime(dateStr: string): string {
@@ -79,7 +80,7 @@ export const LeadNoteItem = memo(function LeadNoteItem({
           <Calendar size={10} strokeWidth={2.2} />
           Follow-up
           {note.followUpDate && (
-            <> {new Date(note.followUpDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</>
+            <> {formatDateDMY(note.followUpDate, { utc: true })}</>
           )}
           {note.followUpTime && (
             <><Clock size={9} style={{ display: 'inline', marginLeft: 2 }} />{note.followUpTime}</>

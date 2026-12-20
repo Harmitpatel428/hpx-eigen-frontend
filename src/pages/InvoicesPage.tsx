@@ -88,7 +88,7 @@ export function InvoicesPage() {
 
   const columns: Column<Invoice>[] = [
     { key: 'invoiceNumber', label: 'Invoice No.', render: (val, inv) => <span className="font-medium text-[var(--text-primary)]">{val || String(inv.id).slice(0, 8)}</span> },
-    { key: 'invoiceDate', label: 'Date', render: (val) => val ? formatDate(String(val)) : '-' },
+    { key: 'invoiceDate', label: 'Date', render: (val) => val ? formatDate(String(val), { utc: true }) : '-' },
     { key: 'amount', label: 'Subtotal', align: 'right', render: (val) => <span className="text-[var(--text-tertiary)]">{formatINR(Number(val))}</span> },
     { key: 'totalAmount', label: 'Total Amount', align: 'right', render: (val) => <span className="font-semibold text-[var(--text-primary)]">{formatINR(Number(val))}</span> },
     { 
@@ -112,7 +112,7 @@ export function InvoicesPage() {
         );
       }
     },
-    { key: 'dueDate', label: 'Due Date', render: (val) => val ? formatDate(String(val)) : '-' },
+    { key: 'dueDate', label: 'Due Date', render: (val) => val ? formatDate(String(val), { utc: true }) : '-' },
   ];
 
   return (

@@ -1,4 +1,5 @@
 import type { CustomFieldDef, CustomFieldValue } from '../../types';
+import { formatDateDMY } from '../../utils/crm';
 
 // ── per-type renderers — no switch statements, just a lookup map ──────────────
 
@@ -75,7 +76,7 @@ function ReadOnlyValue({ field, value }: { field: CustomFieldDef; value: string 
     return <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: 13 }}>—</span>;
   }
   if (field.type === 'date') {
-    return <span style={{ fontSize: 13 }}>{new Date(value).toLocaleDateString('en-IN')}</span>;
+    return <span style={{ fontSize: 13 }}>{formatDateDMY(value, { utc: true }) || value}</span>;
   }
   return <span style={{ fontSize: 13 }}>{value}</span>;
 }

@@ -108,7 +108,7 @@ const TERMINAL_STATUSES = ['CLOSED', 'CANCELLED', 'CLOSED_NO_DOCS', 'TRANSFERRED
 const isTerminalStatus = (s: string) => TERMINAL_STATUSES.includes(s);
 export const isCaseOverdue = (c: Pick<DocCase, 'dueDate' | 'status'>) =>
   !!c.dueDate && new Date(c.dueDate) < new Date() && !isTerminalStatus(c.status);
-const fmtDue = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+const fmtDue = (d: string) => formatDateDMY(d, { utc: true });
 
 function initials(first: string, last: string) {
   return `${first[0] ?? ''}${last[0] ?? ''}`.toUpperCase();
@@ -1353,7 +1353,7 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
           </h2>
           <span
             title={docCase.status === 'CLOSED_NO_DOCS' && docCase.closedAt
-              ? `Closed ${new Date(docCase.closedAt).toLocaleDateString()}${docCase.closedReason ? ` · ${CLOSE_REASON_LABELS[docCase.closedReason as CloseReason] ?? docCase.closedReason}` : ''}`
+              ? `Closed ${formatDateDMY(docCase.closedAt)}${docCase.closedReason ? ` · ${CLOSE_REASON_LABELS[docCase.closedReason as CloseReason] ?? docCase.closedReason}` : ''}`
               : undefined}
             style={{
             display: 'inline-flex', alignItems: 'center', flexShrink: 0, padding: '2px 10px',
@@ -1437,8 +1437,8 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
                 <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap', fontSize: 'var(--text-micro)', color: 'var(--text-tertiary)' }}>
                   <div><span style={{ fontWeight: 600 }}>Preset</span> {docCase.preset?.name ?? '—'}</div>
                   <div><span style={{ fontWeight: 600 }}>Priority</span> {priorityLabel}</div>
-                  {docCase.dueDate && <div><span style={{ fontWeight: 600 }}>Due</span> {new Date(docCase.dueDate).toLocaleDateString()}</div>}
-                  <div><span style={{ fontWeight: 600 }}>Created</span> {new Date(docCase.createdAt).toLocaleDateString()}</div>
+                  {docCase.dueDate && <div><span style={{ fontWeight: 600 }}>Due</span> {formatDateDMY(docCase.dueDate, { utc: true })}</div>}
+                  <div><span style={{ fontWeight: 600 }}>Created</span> {formatDateDMY(docCase.createdAt)}</div>
                   {canConfigurePolicies && <div><span style={{ fontWeight: 600 }}>Policies</span> {policyAssignments.length || '—'}</div>}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap', justifyContent: 'flex-end' }}>

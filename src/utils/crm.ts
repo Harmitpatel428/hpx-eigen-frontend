@@ -129,13 +129,15 @@ export function formatDateDMY(
 }
 
 // Date formatting
-export function formatDate(isoDate: string): string {
-  return new Date(isoDate).toLocaleDateString('en-IN');
+export function formatDate(isoDate: string, opts: { utc?: boolean } = {}): string {
+  return formatDateDMY(isoDate, opts);
 }
 
 // Date + time formatting
 export function formatDateTime(isoDate: string): string {
-  return new Date(isoDate).toLocaleString('en-IN');
+  const date = formatDateDMY(isoDate);
+  if (!date) return '';
+  return `${date}, ${new Date(isoDate).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`;
 }
 
 // Relative time (e.g., "2 hours ago")

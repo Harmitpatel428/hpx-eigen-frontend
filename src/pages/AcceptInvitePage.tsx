@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { tokenStorage } from '../auth/storage/tokenStorage';
+import { formatDateDMY } from '../utils/crm';
 
 type InviteInfo = {
   email: string;
@@ -241,7 +242,7 @@ export function AcceptInvitePage() {
             )}
 
             <p className="text-xs text-slate-400 text-center mt-6">
-              Invitation expires {new Date(inviteInfo.expiresAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+              Invitation expires {formatDateDMY(inviteInfo.expiresAt)}
             </p>
           </>
         )}
