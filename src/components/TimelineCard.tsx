@@ -2,6 +2,7 @@ import React, { ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { Activity } from '../types';
 import { activityTypeColor, activityTypeBg, formatRelativeTime } from '../utils/crm';
+import { isDateOnlyInstant } from './activities/formatScheduled';
 
 interface TimelineCardProps {
   activity: Activity & {
@@ -34,7 +35,7 @@ export function TimelineCard({ activity, icon, children, actions }: TimelineCard
           <div className="flex items-start justify-between mb-2">
             <div>
               <p className="font-semibold text-white">{activity.type}</p>
-              <p className="text-sm text-gray-400">{formatRelativeTime(activity.scheduledAt || activity.createdAt)}</p>
+              <p className="text-sm text-gray-400">{formatRelativeTime(activity.scheduledAt || activity.createdAt, { utc: !!activity.scheduledAt && isDateOnlyInstant(activity.scheduledAt) })}</p>
             </div>
             {activity.completedAt && (
               <span className="text-xs px-2 py-1 bg-green-500/20 text-green-400 rounded">Completed</span>

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { displayName, mergeLeadOwner, resolveDisplayContact, initialsOf, formatDateDMY, formatDate, formatDateTime, formatRelativeTime } from './crm';
 import type { Contact } from '../types';
 import type { Lead } from '../types';
@@ -271,5 +271,25 @@ describe('formatDate / formatDateTime', () => {
   });
   it('formatRelativeTime falls back to DD/MM/YYYY for old dates', () => {
     expect(formatRelativeTime(new Date(2020, 0, 5, 12).toISOString())).toBe('05/01/2020');
+  });
+});
+
+describe('utc flag discriminates (fails if the flag is dropped, even in IST)', () => {
+  it('late-UTC instant keeps its UTC day', () => {
+    expect(formatDateDMY('2026-12-20T23:30:00.000Z', { utc: true })).toBe('20/12/2026');
+    expect(formatDate('2026-12-20T23:30:00.000Z', { utc: true })).toBe('20/12/2026');
+  });
+});
+
+describe('under a negative-offset timezone', () => {
+  const orig = process.env.TZ;
+  beforeAll(() => { process.env.TZ = 'America/New_York'; });
+  afterAll(() => { if (orig === undefined) delete process.env.TZ; else process.env.TZ = orig; });
+  it('runtime TZ switch took effect', () => {
+    expect(new Date('2026-12-20T00:00:00.000Z').getDate()).toBe(19);
+  });
+  it('UTC-midnight date-only values keep their day with utc: true', () => {
+    expect(formatDateDMY('2026-12-20T00:00:00.000Z', { utc: true })).toBe('20/12/2026');
+    expect(formatDateDMY('2026-12-20T00:00:00.000Z')).toBe('19/12/2026');
   });
 });

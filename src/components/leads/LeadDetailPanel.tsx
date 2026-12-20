@@ -16,6 +16,7 @@ import { listLeadActivities } from '../../services/lead-activities.service';
 import { LeadNotesSummary } from './LeadNotesSummary';
 import { customFieldService } from '../../services/custom-field.service';
 import { crmSettingsService } from '../../services/crm-settings.service';
+import { isDateOnlyInstant } from '../activities/formatScheduled';
 import { resolveDisplayContact, resolveLeadIdentity, initialsOf, formatDateDMY } from '../../utils/crm';
 import { LEAD_STAGE_LABELS as STAGE_LABELS } from '../../domain/leadStage';
 import { leadService } from '../../services/lead.service';
@@ -541,7 +542,7 @@ function TimelineSection({ leadId }: { leadId: string }) {
     } else if (a.type === 'ASSIGNMENT_CHANGE') {
       detail = a.subject;
     } else if (a.scheduledAt) {
-      detail = fmtDate(a.scheduledAt);
+      detail = fmtDate(a.scheduledAt, isDateOnlyInstant(a.scheduledAt));
     }
     const actor = a.actor ? `${a.actor.firstName ?? ''} ${a.actor.lastName ?? ''}`.trim() : null;
     const ts = a.completedAt ?? a.scheduledAt ?? a.createdAt;
@@ -558,7 +559,7 @@ function TimelineSection({ leadId }: { leadId: string }) {
           <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', lineHeight: '1.3' }}>{label}</div>
           {detail && <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 1 }}>{detail}</div>}
           <div style={{ fontSize: 10, color: 'var(--text-tertiary)', marginTop: 2, display: 'flex', gap: 6 }}>
-            <span>{fmtDate(ts)}</span>
+            <span>{fmtDate(ts, !a.completedAt && !!a.scheduledAt && isDateOnlyInstant(ts))}</span>
             {actor && <span>· {actor}</span>}
           </div>
         </div>

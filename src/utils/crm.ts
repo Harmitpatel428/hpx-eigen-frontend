@@ -141,7 +141,7 @@ export function formatDateTime(isoDate: string): string {
 }
 
 // Relative time (e.g., "2 hours ago")
-export function formatRelativeTime(isoDate: string): string {
+export function formatRelativeTime(isoDate: string, opts: { utc?: boolean } = {}): string {
   const now = new Date();
   const date = new Date(isoDate);
   const diffMs = date.getTime() - now.getTime();
@@ -155,7 +155,7 @@ export function formatRelativeTime(isoDate: string): string {
   if (Math.abs(diffMins) < 60) return rtf.format(diffMins, 'minute');
   if (Math.abs(diffHours) < 24) return rtf.format(diffHours, 'hour');
   if (Math.abs(diffDays) < 7) return rtf.format(diffDays, 'day');
-  return formatDate(isoDate);
+  return formatDate(isoDate, opts);
 }
 
 // Days between two dates

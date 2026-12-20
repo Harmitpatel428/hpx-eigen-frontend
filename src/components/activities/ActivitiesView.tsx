@@ -116,7 +116,7 @@ function formatCompleted(iso: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);
   return formatDateDMY(d) + ' · ' +
-    d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 }
 
 function nextFollowUpDate(choice: 'tomorrow' | 'next-week'): string {
