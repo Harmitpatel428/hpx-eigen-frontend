@@ -108,6 +108,26 @@ export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+const ISO_DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Presentation-only formatter. Canonical storage remains ISO 8601. */
+export function formatDateDMY(
+  value: string | number | Date | null | undefined,
+  opts: { utc?: boolean } = {},
+): string {
+  if (value === null || value === undefined || value === '') return '';
+  if (typeof value === 'string' && ISO_DATE_ONLY.test(value)) {
+    const [y, m, d] = value.split('-');
+    return `${d}/${m}/${y}`;
+  }
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const day = opts.utc ? date.getUTCDate() : date.getDate();
+  const month = (opts.utc ? date.getUTCMonth() : date.getMonth()) + 1;
+  const year = opts.utc ? date.getUTCFullYear() : date.getFullYear();
+  return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
+}
+
 // Date formatting
 export function formatDate(isoDate: string): string {
   return new Date(isoDate).toLocaleDateString('en-IN');

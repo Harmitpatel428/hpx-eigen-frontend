@@ -603,6 +603,7 @@ export interface DocCaseDocument {
   createdAt: string;
   updatedAt: string;
   storageRefs: DocStorageRef[];
+  metadataValues?: ({ documentDate?: string | null } & Record<string, unknown>) | null;
   // Component-document provenance. Optional: older payloads (and test fixtures
   // built from partial literals) omit them entirely.
   requirementDedupeKey?: string | null;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { displayName, mergeLeadOwner, resolveDisplayContact, initialsOf } from './crm';
+import { displayName, mergeLeadOwner, resolveDisplayContact, initialsOf, formatDateDMY } from './crm';
 import type { Contact } from '../types';
 import type { Lead } from '../types';
 
@@ -233,5 +233,28 @@ describe('initialsOf', () => {
   it('empty string -> ?', () => {
     expect(initialsOf('')).toBe('?');
     expect(initialsOf('   ')).toBe('?');
+  });
+});
+
+describe('formatDateDMY', () => {
+  it.each([
+    ['2026-12-20', '20/12/2026'],
+    ['2026-03-05', '05/03/2026'],
+    ['2026-12-31', '31/12/2026'],
+    ['2026-02-01', '01/02/2026'],
+    ['', ''],
+    [null, ''],
+    [undefined, ''],
+    ['garbage', ''],
+  ])('%s -> %s', (input, out) => {
+    expect(formatDateDMY(input)).toBe(out);
+  });
+
+  it('formats a leap day Date', () => {
+    expect(formatDateDMY(new Date(2028, 1, 29))).toBe('29/02/2028');
+  });
+
+  it('utc flag is timezone-independent for UTC-midnight timestamps', () => {
+    expect(formatDateDMY('2026-12-20T00:00:00.000Z', { utc: true })).toBe('20/12/2026');
   });
 });

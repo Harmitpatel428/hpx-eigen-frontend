@@ -36,7 +36,7 @@ import { mandateService, uploadToPresigned } from '../services/mandate.service';
 import { leadService } from '../services/lead.service';
 import { leadContactsService, type LeadContact } from '../services/lead-contacts.service';
 import { waChannelsService, type WaChannel } from '../services/wa-channels.service';
-import { resolveDisplayContact, resolveLeadIdentity, formatLeadAddress } from '../utils/crm';
+import { resolveDisplayContact, resolveLeadIdentity, formatLeadAddress, formatDateDMY } from '../utils/crm';
 import { findDuplicateByChecksum } from '../utils/doc-duplicate';
 import { extractApiError } from '../utils/extractApiError';
 import { buildPendingNames } from '../utils/pendingReminder';
@@ -450,19 +450,25 @@ function DocumentRow({
             {doc.receivedAt && (
               <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
                 <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>Received: </span>
-                {new Date(doc.receivedAt).toLocaleDateString()}
+                {formatDateDMY(doc.receivedAt)}
               </div>
             )}
             {doc.verifiedAt && (
               <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
                 <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>Verified: </span>
-                {new Date(doc.verifiedAt).toLocaleDateString()}
+                {formatDateDMY(doc.verifiedAt)}
               </div>
             )}
             {doc.expiryDate && (
               <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
                 <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>Expires: </span>
-                {new Date(doc.expiryDate).toLocaleDateString()}
+                {formatDateDMY(doc.expiryDate, { utc: true })}
+              </div>
+            )}
+            {doc.metadataValues?.documentDate && (
+              <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
+                <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>Document date: </span>
+                {formatDateDMY(doc.metadataValues.documentDate, { utc: true })}
               </div>
             )}
           </div>
@@ -499,6 +505,12 @@ function DocumentRow({
                 {doc.requireDate && (
                   <input type="date" aria-label="Document date" value={docDate} onChange={e => setDocDate(e.target.value)}
                     style={{ fontSize: 12, padding: '3px 8px', border: '1px solid var(--border-medium)', borderRadius: 6 }} />
+                )}
+                {doc.requireDate && docDate && (
+                  <div style={{ fontSize: 11, color: 'var(--text-tertiary)', alignSelf: 'center' }}>
+                    <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>Document date: </span>
+                    {formatDateDMY(docDate)}
+                  </div>
                 )}
                 {doc.requireNote && (
                   <input type="text" aria-label="Approval note" placeholder="Note (required)" value={note} onChange={e => setNote(e.target.value)}
