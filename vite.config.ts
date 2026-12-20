@@ -27,6 +27,8 @@ export default defineConfig(({ mode }) => {
       host: '127.0.0.1',
     },
     resolve: {
+      // agentation lives in the wrapper's node_modules, which has its own React; force one copy
+      dedupe: ['react', 'react-dom'],
       alias: {
         agentation: hasAgentation ? agentationPath : path.resolve(__dirname, 'src/agentation-stub.ts'),
       },
