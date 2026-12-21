@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { DocCase, ProcessReturnReason } from '../types';
+import type { DocCase, ProcessReturnReason, MyComponentRow, ComponentDetail, ComponentWriteResult } from '../types';
 
 function unwrap<T>(res: { data: { data?: T; success?: boolean } & T }): T {
   const d = res.data;
@@ -83,7 +83,9 @@ export const processKeys = {
   case: (id: string) => ['process-case', id] as const,
   dashboard: () => ['process-dashboard'] as const,
   reports: () => ['process-reports'] as const,
-  assignees: () => ['process-assignees'] as const,
+  assignees: (pool: 'owner' | 'component' = 'owner') => ['process-assignees', pool] as const,
+  myComponents: () => ['process-my-components'] as const,
+  component: (id: string) => ['process-component', id] as const,
   activities: (caseId: string) => ['process-activities', caseId] as const,
   activitiesGlobal: (filter: string) => ['process-activities-global', filter] as const,
   timeline: (caseId: string) => ['process-timeline', caseId] as const,
@@ -122,8 +124,24 @@ export const processService = {
   },
 
   // Scoped to Process-role holders (process:assignable marker); already active-filtered server-side.
-  async listAssignees(): Promise<ProcessAssignee[]> {
-    return unwrap(await api.get('/api/v1/process/assignees'));
+  async listAssignees(pool: 'owner' | 'component' = 'owner'): Promise<ProcessAssignee[]> {
+    return unwrap(await api.get('/api/v1/process/assignees', { params: { pool } }));
+  },
+
+  async listMyComponents(): Promise<MyComponentRow[]> {
+    return unwrap(await api.get('/api/v1/process/components/mine'));
+  },
+
+  async getComponent(selectionId: string): Promise<ComponentDetail> {
+    return unwrap(await api.get(`/api/v1/process/components/${selectionId}`));
+  },
+
+  async assignComponent(selectionId: string, assigneeUserId: string): Promise<ComponentWriteResult> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/assign`, { assigneeUserId }));
+  },
+
+  async componentAction(selectionId: string, action: 'start' | 'complete' | 'reopen'): Promise<ComponentWriteResult> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/${action}`));
   },
 
   async assignCase(caseId: string, assigneeUserId: string): Promise<DocCase> {

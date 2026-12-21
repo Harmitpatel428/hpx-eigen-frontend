@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { ProgressBar } from '../components/ui/ProgressBar';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '../components/notifications/notify';
@@ -190,19 +191,6 @@ function StatusChip({ status }: { status: DocDocumentStatus }) {
       <span style={{ width: 5, height: 5, borderRadius: '50%', background: m.dot, flexShrink: 0 }} />
       {m.label}
     </span>
-  );
-}
-
-// ─── Progress bar (used in detail panel only) ─────────────────────────────────
-function ProgressBar({ pct, ready }: { pct: number; ready: boolean }) {
-  const color = ready ? '#059669' : pct >= 80 ? '#d97706' : '#2563eb';
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <div style={{ flex: 1, height: 6, background: 'var(--bg-muted)', borderRadius: 99, overflow: 'hidden' }}>
-        <div style={{ height: '100%', width: `${pct}%`, background: color, borderRadius: 99, transition: 'width 0.4s' }} />
-      </div>
-      <span style={{ fontSize: 11, fontWeight: 600, color, minWidth: 32, textAlign: 'right' }}>{pct}%</span>
-    </div>
   );
 }
 

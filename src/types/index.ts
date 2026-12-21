@@ -671,11 +671,54 @@ export interface PolicyComponentSummary {
   isActive: boolean;
   deletedAt: string | null;
 }
+export type ComponentProcessStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
+export interface ComponentAssignee {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  emailHandle: string;
+  eligible: boolean;
+}
+type ProcessReqStatus = 'PENDING_EXTERNAL' | 'BLOCKED' | 'RECEIVED_BY_PROCESS' | null;
+export interface ComponentWriteResult {
+  selectionId: string;
+  assignedTo: string | null;
+  processStatus: ComponentProcessStatus;
+}
+export interface MyComponentRow {
+  selectionId: string;
+  componentName: string;
+  isMandatory: boolean;
+  policyName: string;
+  processStatus: ComponentProcessStatus;
+  case: { id: string; caseNumber: string | null; company: string | null; frozen: boolean };
+  requirementStatuses: ProcessReqStatus[];
+}
+export interface ComponentDetail {
+  selectionId: string;
+  componentName: string;
+  isMandatory: boolean;
+  policyName: string;
+  processStatus: ComponentProcessStatus;
+  assignedAt: string | null;
+  assignee: ComponentAssignee | null;
+  case: { id: string; caseNumber: string | null; company: string | null; windowOpen: boolean; frozen: boolean };
+  requirements: {
+    id: string;
+    name: string;
+    isMandatory: boolean;
+    status: DocDocumentStatus;
+    processRequirementStatus: ProcessReqStatus;
+    sharedWith: { componentName: string; assigneeName: string | null }[];
+  }[];
+}
 export interface SelectedPolicyComponent {
   selectionId: string;
   componentId: string;
   displayOrder: number;
   component: PolicyComponentSummary;
+  assignee?: ComponentAssignee | null;
+  processStatus?: ComponentProcessStatus;
 }
 export interface PolicyCaseTypeSummary {
   id: string;
@@ -719,6 +762,7 @@ export interface DocActivity {
 }
 
 export interface DocCase {
+  ownerEligible?: boolean | null;
   id: string;
   tenantId: string;
   leadId: string;
