@@ -7,7 +7,7 @@ import { processService } from '../services/process.service';
 
 let granted: string[] = [];
 vi.mock('../auth/context/AuthContext', () => ({
-  useAuth: () => ({ permissions: { can: (s: string) => granted.includes(s) } }),
+  useAuth: () => ({ user: { id: 'u1' }, permissions: { can: (s: string) => granted.includes(s) } }),
 }));
 vi.mock('../components/notifications/notify', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 let engineOn = true;
@@ -21,6 +21,8 @@ vi.mock('../services/process.service', () => ({
     dashboard: () => ['process-dashboard'],
     reports: () => ['process-reports'],
     activities: (id: string) => ['process-activities', id],
+    myComponents: () => ['process-my-components'],
+    component: (id: string) => ['process-component', id],
   },
   processService: {
     listCases: vi.fn(),
@@ -36,6 +38,9 @@ vi.mock('../services/process.service', () => ({
     createCaseActivity: vi.fn().mockResolvedValue({}),
     listCaseActivities: vi.fn().mockResolvedValue([]),
     componentAction: vi.fn().mockResolvedValue({}),
+    listMyComponents: vi.fn().mockResolvedValue([]),
+    getComponent: vi.fn(),
+    annotateRequirement: vi.fn().mockResolvedValue({}),
   },
 }));
 
@@ -55,10 +60,10 @@ const REPORT = {
   stageCycleTime: [],
 };
 
-const renderPage = () =>
+const renderPage = (url = '/process') =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter><ProcessQueuePage /></MemoryRouter>
+      <MemoryRouter initialEntries={[url]}><ProcessQueuePage /></MemoryRouter>
     </QueryClientProvider>,
   );
 
@@ -83,11 +88,28 @@ describe('ProcessQueuePage', () => {
     }
   });
 
-  it('Activities tab loads the dept-wide feed with the role default filter', async () => {
-    granted = ['process:view', 'process:accept', 'process:return', 'process:assign']; // non-view-all → defaultFilter MINE
+  it('non-view-all user gets My components only (no Cases, no Activities tab)', async () => {
+    granted = ['process:view', 'process:accept', 'process:return', 'process:assign'];
     renderPage();
-    fireEvent.click(screen.getByRole('tab', { name: 'Activities' }));
-    await waitFor(() => expect(processService.listGlobalActivities).toHaveBeenCalledWith('MINE'));
+    expect(await screen.findByText('Nothing assigned to you yet')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'My components' })).toBeTruthy();
+    expect(screen.queryByRole('tablist', { name: 'Process view' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Activities' })).toBeNull();
+    expect(screen.queryByTestId('kpi-incoming')).toBeNull();
+    expect(screen.queryByText('Last 30 days')).toBeNull();
+    expect(processService.listCases).not.toHaveBeenCalled();
+    expect(processService.listGlobalActivities).not.toHaveBeenCalled();
+  });
+
+  it('view-all toggle is Cases · My components · Activities and supports arrow keys', async () => {
+    renderPage();
+    const tabs = screen.getAllByRole('tab', { name: /^(Cases|My components|Activities)$/ });
+    expect(tabs.map(t => t.textContent)).toEqual(['Cases', 'My components', 'Activities']);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[1].getAttribute('tabindex')).toBe('-1');
+    fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByText('Nothing assigned to you yet')).toBeTruthy();
   });
 
   it('Activities tab defaults a view-all manager to ALL', async () => {
@@ -104,7 +126,7 @@ describe('ProcessQueuePage', () => {
     });
 
     it('hides Accept and Return when not granted', async () => {
-      granted = ['process:view'];
+      granted = ['process:view', 'process:case:view-all'];
       renderPage();
       await screen.findByText('Rao Exports');
       expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
@@ -119,7 +141,7 @@ describe('ProcessQueuePage', () => {
     });
 
     it('maps Return to process:return only (Accept hidden)', async () => {
-      granted = ['process:view', 'process:return'];
+      granted = ['process:view', 'process:return', 'process:case:view-all'];
       renderPage();
       expect(await screen.findByRole('button', { name: 'Return' })).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
@@ -223,7 +245,7 @@ describe('ProcessQueuePage', () => {
     it('Accept hidden without view-all', async () => {
       granted = ['process:view', 'process:accept', 'process:return'];
       renderPage();
-      await screen.findByText('Rao Exports');
+      await screen.findByText('Nothing assigned to you yet');
       expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
     });
 
@@ -300,6 +322,178 @@ describe('ProcessQueuePage', () => {
       expect(comps.getAttribute('tabindex')).toBe('0');
       fireEvent.keyDown(comps, { key: 'End' });
       expect(within(screen.getByRole('tablist', { name: 'Case sections' })).getByRole('tab', { name: 'Activities' }).getAttribute('aria-selected')).toBe('true');
+    });
+  });
+
+  describe('Executive workspace — My components', () => {
+    const UUID = '0b6f6c2e-1111-4222-8333-444455556666';
+    const row = (selectionId: string, over: Record<string, unknown> = {}, caseOver: Record<string, unknown> = {}) => ({
+      selectionId, componentName: 'Power Connection Charges', isMandatory: true, policyName: 'Atmanirbhar 2022 MSME',
+      processStatus: 'IN_PROGRESS',
+      case: { id: 'c1', caseNumber: 'HPX-7K2Q-91XA', company: 'GreenVolt Pvt Ltd', frozen: false, ...caseOver },
+      requirementStatuses: ['RECEIVED_BY_PROCESS', 'RECEIVED_BY_PROCESS', 'RECEIVED_BY_PROCESS', 'BLOCKED', null],
+      ...over,
+    });
+    const rows = () => [
+      row('s1'),
+      row('s2', { componentName: 'Electric City Duty', processStatus: 'NOT_STARTED', requirementStatuses: ['PENDING_EXTERNAL'] }, { company: 'GrantWise Foods', caseNumber: 'HPX-3MZP-0QDE' }),
+      row('s3', { componentName: 'Interest Subsidy', processStatus: 'COMPLETED', requirementStatuses: ['RECEIVED_BY_PROCESS'] }, { company: 'Frozen Co', caseNumber: 'HPX-FRZN', frozen: true }),
+    ];
+    const reqs = (over: Record<string, unknown> = {}) => [
+      { id: 'r1', name: 'Electricity bill', isMandatory: true, status: 'RECEIVED', processRequirementStatus: 'RECEIVED_BY_PROCESS',
+        sharedWith: [{ componentName: 'Electric City Duty', assigneeName: 'Meera Shah' }, { componentName: 'Interest Subsidy', assigneeName: null }], ...over },
+      { id: 'r2', name: 'Sanction letter', isMandatory: false, status: 'PENDING', processRequirementStatus: null, sharedWith: [] },
+    ];
+    const detail = (over: Record<string, unknown> = {}, caseOver: Record<string, unknown> = {}) => ({
+      selectionId: UUID, componentName: 'Power Connection Charges', isMandatory: true, policyName: 'Atmanirbhar 2022 MSME',
+      processStatus: 'NOT_STARTED', assignedAt: '2026-12-18T10:00:00.000Z',
+      assignee: { id: 'u1', firstName: 'Me', lastName: 'Exec', emailHandle: 'me', eligible: true },
+      case: { id: 'c1', caseNumber: 'HPX-7K2Q-91XA', company: 'GreenVolt Pvt Ltd', windowOpen: true, frozen: false, ...caseOver },
+      requirements: reqs(), ...over,
+    });
+    beforeEach(() => {
+      granted = ['process:view', 'process:requirement:annotate']; // Executive
+      vi.mocked(processService.listMyComponents).mockResolvedValue(rows() as never);
+    });
+
+    it('My components rows show policy, component, status and 3/5', async () => {
+      renderPage();
+      expect(await screen.findByText('GreenVolt Pvt Ltd')).toBeTruthy();
+      expect(screen.getByText('HPX-7K2Q-91XA')).toBeTruthy();
+      expect(screen.getAllByText('Atmanirbhar 2022 MSME').length).toBe(3);
+      expect(screen.getByText('Power Connection Charges')).toBeTruthy();
+      expect(screen.getByText('3/5')).toBeTruthy();
+      expect(screen.getByLabelText('1 blocked')).toBeTruthy();
+      expect(screen.getByTestId('kpi-not started').textContent).toContain('1');
+      expect(screen.getByTestId('kpi-blocked').textContent).toContain('1');
+      expect(screen.getByText('Case complete')).toBeTruthy();
+      const order = screen.getAllByText(/^(GreenVolt Pvt Ltd|GrantWise Foods|Frozen Co)$/).map(e => e.textContent);
+      expect(order).toEqual(['GrantWise Foods', 'GreenVolt Pvt Ltd', 'Frozen Co']);
+    });
+
+    it('Blocked pill filters to components with blocked requirements', async () => {
+      renderPage();
+      await screen.findByText('GreenVolt Pvt Ltd');
+      fireEvent.click(screen.getByRole('button', { name: /^Blocked/ }));
+      expect(screen.getByText('GreenVolt Pvt Ltd')).toBeTruthy();
+      expect(screen.queryByText('GrantWise Foods')).toBeNull();
+    });
+
+    it('search narrows rows client-side', async () => {
+      renderPage();
+      await screen.findByText('GreenVolt Pvt Ltd');
+      fireEvent.change(screen.getByRole('textbox', { name: 'Search components' }), { target: { value: 'duty' } });
+      expect(screen.queryByText('GreenVolt Pvt Ltd')).toBeNull();
+      expect(screen.getByText('GrantWise Foods')).toBeTruthy();
+    });
+
+    it('zero components shows "Nothing assigned to you yet"', async () => {
+      vi.mocked(processService.listMyComponents).mockResolvedValue([] as never);
+      renderPage();
+      expect(await screen.findByText('Nothing assigned to you yet')).toBeTruthy();
+    });
+
+    it('engine flag off shows "Component work isn\'t enabled for this organization"', async () => {
+      engineOn = false;
+      renderPage();
+      expect(await screen.findByText("Component work isn't enabled for this organization")).toBeTruthy();
+      expect(processService.listMyComponents).not.toHaveBeenCalled();
+    });
+
+    it('clicking a row opens the component panel', async () => {
+      vi.mocked(processService.listMyComponents).mockResolvedValue([row(UUID)] as never);
+      vi.mocked(processService.getComponent).mockResolvedValue(detail() as never);
+      renderPage();
+      fireEvent.click(await screen.findByText('GreenVolt Pvt Ltd'));
+      await waitFor(() => expect(processService.getComponent).toHaveBeenCalledWith(UUID));
+      expect(await screen.findByText('Requirements')).toBeTruthy();
+    });
+
+    describe('component panel', () => {
+      const open = async (d: unknown) => {
+        vi.mocked(processService.getComponent).mockResolvedValue(d as never);
+        renderPage(`/process?component=${UUID}`);
+        await screen.findByText('Requirements');
+      };
+
+      it('?component=<uuid> opens the panel', async () => {
+        await open(detail());
+        expect(processService.getComponent).toHaveBeenCalledWith(UUID);
+        expect(screen.getByText('Atmanirbhar 2022 MSME · GreenVolt Pvt Ltd · HPX-7K2Q-91XA')).toBeTruthy();
+        expect(screen.getByText('Assigned to you · since 18/12/2026')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Open case' })).toBeNull();
+      });
+
+      it('Start work → componentAction(start)', async () => {
+        await open(detail());
+        fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
+        await waitFor(() => expect(processService.componentAction).toHaveBeenCalledWith(UUID, 'start'));
+      });
+
+      it('in progress shows Mark complete with the not-received hint', async () => {
+        await open(detail({ processStatus: 'IN_PROGRESS' }));
+        expect(screen.getByRole('button', { name: 'Mark complete' })).toBeTruthy();
+        expect(screen.getByText('1 requirements not yet received')).toBeTruthy();
+      });
+
+      it('completed component shows Reopen', async () => {
+        await open(detail({ processStatus: 'COMPLETED' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Reopen' }));
+        await waitFor(() => expect(processService.componentAction).toHaveBeenCalledWith(UUID, 'reopen'));
+      });
+
+      it('shared line names the other component and assignee', async () => {
+        await open(detail());
+        expect(screen.getByText('Shared with Electric City Duty (Meera Shah), Interest Subsidy (Unassigned) — a change here applies to all of them')).toBeTruthy();
+      });
+
+      it('annotating a requirement calls annotateRequirement with the case id', async () => {
+        await open(detail());
+        fireEvent.change(screen.getAllByRole('combobox', { name: 'Process status' })[1], { target: { value: 'BLOCKED' } });
+        await waitFor(() => expect(processService.annotateRequirement).toHaveBeenCalledWith('c1', 'r2', 'BLOCKED'));
+      });
+
+      it('frozen: no status button, read-only labels', async () => {
+        await open(detail({ processStatus: 'IN_PROGRESS' }, { frozen: true }));
+        expect(screen.getByText('Process complete — this component is read-only.')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /^(Start work|Mark complete|Reopen)$/ })).toBeNull();
+        expect(screen.queryByRole('combobox', { name: 'Process status' })).toBeNull();
+        expect(screen.getAllByText('Received').length).toBeGreaterThan(1); // doc chip + Process label
+      });
+
+      it('view-all viewer who is not the assignee gets the button and Open case', async () => {
+        granted = ['process:view', 'process:case:view-all'];
+        await open(detail({ assignee: null }));
+        expect(screen.getByRole('button', { name: 'Start work' })).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Open case' }));
+        await waitFor(() => expect(processService.getCase).toHaveBeenCalledWith('c1'));
+        expect(screen.queryByText('Requirements')).toBeNull();
+      });
+
+      it('non-assignee without view-all gets no status button', async () => {
+        await open(detail({ assignee: { id: 'u2', firstName: 'X', lastName: 'Y', emailHandle: 'x', eligible: true } }));
+        expect(screen.queryByRole('button', { name: 'Start work' })).toBeNull();
+        expect(screen.queryByText(/^Assigned to you/)).toBeNull();
+      });
+    });
+
+    describe('unavailable state', () => {
+      it('?component=not-a-uuid shows "This item is unavailable" and never calls getComponent', async () => {
+        renderPage('/process?component=not-a-uuid');
+        expect(await screen.findByText('This item is unavailable')).toBeTruthy();
+        expect(screen.getByText('It may have been reassigned, or you may not have access.')).toBeTruthy();
+        expect(screen.queryByText('not-a-uuid')).toBeNull();
+        expect(processService.getComponent).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Back to my components' }));
+        await waitFor(() => expect(screen.queryByText('This item is unavailable')).toBeNull());
+      });
+
+      it('getComponent 404 shows the same unavailable state', async () => {
+        vi.mocked(processService.getComponent).mockRejectedValue({ response: { status: 404 } });
+        renderPage('/process?component=0b6f6c2e-1111-4222-8333-444455556666');
+        expect(await screen.findByText('This item is unavailable')).toBeTruthy();
+        expect(processService.getComponent).toHaveBeenCalledTimes(1);
+      });
     });
   });
 });

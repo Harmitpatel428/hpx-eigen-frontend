@@ -1,25 +1,26 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Search, ChevronRight, X, Building2, User, Phone, Mail, ArrowRight,
-  FileText, Clock, UserCheck, MapPin,
+  FileText, Clock, UserCheck, MapPin, Link2,
 } from 'lucide-react';
 import { toast } from '../components/notifications/notify';
 import { useAuth } from '../auth/context/AuthContext';
 import { Modal } from '../components/Modal';
 import { ContextPanel } from '../components/layout/ContextPanel';
 import { AssigneeSelectModal } from '../components/process/AssigneeSelectModal';
-import { PolicyComponentList } from '../components/process/PolicyComponentList';
+import { PolicyComponentList, ComponentStatusChip } from '../components/process/PolicyComponentList';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { EmptyState } from '../components/EmptyState';
 import { useCaseEngineSettings } from '../hooks/useCaseFields';
-import { caseRollup } from '../utils/componentProgress';
+import { caseRollup, fractionFromStatuses } from '../utils/componentProgress';
 import { ProcessActivitiesPanel } from '../components/process/ProcessActivitiesPanel';
 import { processService, processKeys, type ProcessActivity, type StageAction } from '../services/process.service';
 import { extractApiError } from '../utils/extractApiError';
-import { resolveDisplayContact, displayName, formatDateTime } from '../utils/crm';
+import { resolveDisplayContact, displayName, formatDateTime, formatDateDMY } from '../utils/crm';
 import { PROCESS_RETURN_REASON_LABELS } from '../types';
-import type { DocCase, DocCaseDocument, ProcessReturnReason, DocDocumentStatus, SelectedPolicyComponent } from '../types';
+import type { MyComponentRow, ComponentDetail, ComponentProcessStatus, DocCase, DocCaseDocument, ProcessReturnReason, DocDocumentStatus, SelectedPolicyComponent } from '../types';
 
 // ─── Status badge (copy-adapted from DocumentationPage CASE_STATUS_META) ───────
 const CASE_STATUS_META: Record<string, { label: string; color: string; bg: string }> = {
@@ -232,13 +233,14 @@ function ProcessActivitiesTab({ caseId }: { caseId: string }) {
 
 // ─── Requirement Process-status control (Phase 1d) ────────────────────────────
 const PROC_REQ_LABELS: Record<string, string> = { PENDING_EXTERNAL: 'Pending External', BLOCKED: 'Blocked', RECEIVED_BY_PROCESS: 'Received' };
-function RequirementProcessStatus({ caseId, req, readOnly }: { caseId: string; req: DocCaseDocument; readOnly?: boolean }) {
+type ReqLike = Pick<DocCaseDocument, 'id' | 'processRequirementStatus'>;
+function RequirementProcessStatus({ caseId, req, readOnly, invalidateKeys }: { caseId: string; req: ReqLike; readOnly?: boolean; invalidateKeys?: (readonly unknown[])[] }) {
   const { permissions } = useAuth();
   const canAnnotate = permissions.can('process:requirement:annotate');
   const qc = useQueryClient();
   const mut = useMutation({
     mutationFn: (v: string | null) => processService.annotateRequirement(caseId, req.id, v),
-    onSuccess: () => qc.invalidateQueries({ queryKey: processKeys.case(caseId) }),
+    onSuccess: () => (invalidateKeys ?? [processKeys.case(caseId)]).forEach(queryKey => qc.invalidateQueries({ queryKey })),
     onError: (e) => toast.error(extractApiError(e).message),
   });
   if (!canAnnotate || readOnly) {
@@ -368,7 +370,7 @@ function StagesTab({ caseId }: { caseId: string }) {
 const REQ_ROW: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: '1px solid var(--border-light)', borderRadius: 8, marginBottom: 6 };
 const MICRO: React.CSSProperties = { fontSize: 11, color: 'var(--text-tertiary)' };
 
-function RequirementRow({ caseId, d, readOnly, micro }: { caseId: string; d: DocCaseDocument; readOnly: boolean; micro?: string }) {
+function RequirementRow({ caseId, d, readOnly, micro, invalidateKeys }: { caseId: string; d: ReqLike & Pick<DocCaseDocument, 'name' | 'isMandatory' | 'status'>; readOnly: boolean; micro?: React.ReactNode; invalidateKeys?: (readonly unknown[])[] }) {
   return (
     <div style={REQ_ROW}>
       <span style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: d.isMandatory ? 'var(--color-danger)' : 'var(--text-tertiary)' }} title={d.isMandatory ? 'Mandatory' : 'Optional'} />
@@ -377,7 +379,7 @@ function RequirementRow({ caseId, d, readOnly, micro }: { caseId: string; d: Doc
         {micro && <div style={MICRO}>{micro}</div>}
       </div>
       <DocStatusChip status={d.status} />
-      <RequirementProcessStatus caseId={caseId} req={d} readOnly={readOnly} />
+      <RequirementProcessStatus caseId={caseId} req={d} readOnly={readOnly} invalidateKeys={invalidateKeys} />
     </div>
   );
 }
@@ -736,6 +738,212 @@ function ProcessCaseDetailPanel({ caseId, onClose }: { caseId: string; onClose: 
   );
 }
 
+// ─── Executive workspace: component panel (C2) + My components (C1) ───────────
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function ComponentPanel({ selectionId, viewAll, onClose, onOpenCase }: {
+  selectionId: string; viewAll: boolean; onClose: () => void; onOpenCase: (caseId: string) => void;
+}) {
+  const { user } = useAuth() as { user?: { id: string } };
+  const qc = useQueryClient();
+  const valid = UUID_RE.test(selectionId);
+  const { data, isLoading, isError } = useQuery({
+    queryKey: processKeys.component(selectionId),
+    queryFn: () => processService.getComponent(selectionId),
+    enabled: valid,
+    retry: false,
+    staleTime: 10_000,
+  });
+  const keys = [processKeys.component(selectionId), processKeys.myComponents()];
+  const refresh = () => {
+    keys.forEach(queryKey => qc.invalidateQueries({ queryKey }));
+    qc.invalidateQueries({ queryKey: ['process-cases'] });
+  };
+  const cfg = STATUS_BTN[data?.processStatus ?? 'NOT_STARTED'];
+  const mut = useMutation({
+    mutationFn: () => processService.componentAction(selectionId, cfg.action),
+    onSuccess: refresh,
+    onError: (e) => toast.error(extractApiError(e).message),
+  });
+
+  if (!valid || isError) {
+    return (
+      <div role="status" style={{ padding: 'var(--space-8) var(--space-6)' }}>
+        <EmptyState title="This item is unavailable"
+          action={<button type="button" className="btn btn-secondary" onClick={onClose}>Back to my components</button>}>
+          It may have been reassigned, or you may not have access.
+        </EmptyState>
+      </div>
+    );
+  }
+  if (isLoading || !data) {
+    return (
+      <div style={{ padding: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', height: 200 }}>
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-gray-900" />
+      </div>
+    );
+  }
+
+  const d: ComponentDetail = data;
+  const { received, total } = fractionFromStatuses(d.requirements.map(r => r.processRequirementStatus));
+  const isAssignee = !!user && d.assignee?.id === user.id;
+  const canAct = (isAssignee || viewAll) && d.case.windowOpen && !d.case.frozen;
+  const subtitle = [d.policyName, d.case.company, d.case.caseNumber].filter(Boolean).join(' · ');
+
+  return (
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
+      <div style={{ padding: 'var(--space-6)', flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0 }}>
+          <h2 title={d.componentName} className="type-h1" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{d.componentName}</h2>
+          <ComponentStatusChip status={d.processStatus} />
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0 }}>
+            {viewAll && (
+              <button type="button" className="btn btn-ghost" onClick={() => onOpenCase(d.case.id)}>Open case</button>
+            )}
+            <button type="button" onClick={onClose} aria-label="Close panel" className="btn-icon" style={{ width: 32, height: 32 }}>
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+        {subtitle && <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-tertiary)', marginTop: 'var(--space-1)' }}>{subtitle}</div>}
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', marginTop: 'var(--space-4)' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {total === 0 ? <span style={MICRO}>No requirements</span> : (
+              <ProgressBar pct={Math.round((received / total) * 100)} ready={received === total}
+                label={`${received}/${total}`} ariaValueText={`${received} of ${total} requirements received`} />
+            )}
+          </div>
+          {total > 0 && <span style={MICRO}>requirements received</span>}
+          {canAct && (
+            <button type="button" className={`btn ${cfg.cls}`} disabled={mut.isPending} onClick={() => mut.mutate()}>{cfg.label}</button>
+          )}
+        </div>
+        {canAct && cfg.action === 'complete' && received < total && (
+          <div style={{ ...MICRO, marginTop: 'var(--space-2)', textAlign: 'right' }}>{total - received} requirements not yet received</div>
+        )}
+        {d.case.frozen && (
+          <div style={{ marginTop: 'var(--space-4)', padding: 'var(--space-3) var(--space-4)', background: 'var(--bg-subtle)', border: '1px solid var(--border-light)', borderRadius: 8, fontSize: 13, color: 'var(--text-secondary)' }}>
+            Process complete — this component is read-only.
+          </div>
+        )}
+      </div>
+
+      <div style={{ padding: '0 var(--space-6) var(--space-6)' }}>
+        <h3 className="type-ui" style={{ fontWeight: 600, marginBottom: 'var(--space-3)' }}>Requirements</h3>
+        {d.requirements.map(r => (
+          <RequirementRow key={r.id} caseId={d.case.id} d={r} readOnly={d.case.frozen} invalidateKeys={keys}
+            micro={r.sharedWith.length > 0 ? (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Link2 size={11} aria-hidden="true" />
+                {`Shared with ${r.sharedWith.map(s => `${s.componentName} (${s.assigneeName ?? 'Unassigned'})`).join(', ')} — a change here applies to all of them`}
+              </span>
+            ) : undefined} />
+        ))}
+        {isAssignee && d.assignedAt && (
+          <div style={{ ...MICRO, marginTop: 'var(--space-4)' }}>Assigned to you · since {formatDateDMY(d.assignedAt)}</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const COMP_GRID = 'minmax(180px,1.6fr) minmax(160px,1.4fr) 110px 150px 48px 16px';
+const COMP_ORDER: Record<ComponentProcessStatus, number> = { NOT_STARTED: 0, IN_PROGRESS: 1, COMPLETED: 2 };
+type CompFilter = '' | ComponentProcessStatus | 'BLOCKED';
+const COMP_PILLS: { key: CompFilter; label: string }[] = [
+  { key: '', label: 'All' }, { key: 'NOT_STARTED', label: 'Not started' }, { key: 'IN_PROGRESS', label: 'In progress' },
+  { key: 'COMPLETED', label: 'Completed' }, { key: 'BLOCKED', label: 'Blocked' },
+];
+const isBlocked = (r: MyComponentRow) => r.requirementStatuses.includes('BLOCKED');
+
+function MyComponentsView({ onOpen }: { onOpen: (selectionId: string) => void }) {
+  const [filter, setFilter] = useState<CompFilter>('');
+  const [search, setSearch] = useState('');
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: processKeys.myComponents(),
+    queryFn: () => processService.listMyComponents(),
+    staleTime: 15_000,
+  });
+  const all = useMemo(() => [...(data ?? [])].sort((a, b) =>
+    (a.case.frozen ? 3 : 0) + COMP_ORDER[a.processStatus] - ((b.case.frozen ? 3 : 0) + COMP_ORDER[b.processStatus])), [data]);
+
+  const count = (k: CompFilter) => k === '' ? all.length : k === 'BLOCKED' ? all.filter(isBlocked).length : all.filter(r => r.processStatus === k).length;
+  const q = search.trim().toLowerCase();
+  const rows = all.filter(r =>
+    (filter === '' || (filter === 'BLOCKED' ? isBlocked(r) : r.processStatus === filter)) &&
+    (!q || [r.case.company, r.case.caseNumber, r.policyName, r.componentName].some(v => v?.toLowerCase().includes(q))));
+
+  if (isLoading) return <div style={{ padding: '40px 0', textAlign: 'center' }}><div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-gray-900 mx-auto" /></div>;
+  if (isError) return <p role="alert" style={{ fontSize: 13, color: 'var(--color-danger)', padding: '20px 12px' }}>Could not load your components: {extractApiError(error).message}</p>;
+  if (all.length === 0) return <EmptyState title="Nothing assigned to you yet" />;
+
+  return (
+    <>
+      <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-6)', flexWrap: 'wrap' }}>
+        <Tile label="Not started" value={count('NOT_STARTED')} />
+        <Tile label="In progress" value={count('IN_PROGRESS')} />
+        <Tile label="Completed" value={count('COMPLETED')} />
+        <Tile label="Blocked" value={count('BLOCKED')} />
+      </div>
+      <div style={{ display: 'flex', gap: 6, padding: 6, marginBottom: 'var(--space-4)', overflowX: 'auto' }}>
+        {COMP_PILLS.map(p => {
+          const active = filter === p.key;
+          const n = count(p.key);
+          return (
+            <button key={p.key} type="button" aria-pressed={active} onClick={() => setFilter(active ? '' : p.key)}
+              className={`stage-pill${active ? ' stage-pill--active' : ''}`}>
+              <span className="stage-pill-dot" />
+              {p.label}
+              {n > 0 && <span className="stage-pill-count">{n}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ marginBottom: 'var(--space-3)', position: 'relative', width: 220 }}>
+        <Search size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)', pointerEvents: 'none' }} />
+        <input className="input" style={{ width: '100%', paddingLeft: 30, height: 28, fontSize: 13 }}
+          placeholder="Search components…" value={search} onChange={e => setSearch(e.target.value)} aria-label="Search components" />
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: COMP_GRID, gap: 12, padding: '6px 12px', borderBottom: '1px solid var(--border-medium)' }}>
+        {['Case', 'Policy · Component', 'Status', 'Received', '', ''].map((h, i) => (
+          <div key={i} style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.02em', color: 'var(--text-tertiary)' }}>{h}</div>
+        ))}
+      </div>
+      {rows.map(r => {
+        const { received, total, blocked } = fractionFromStatuses(r.requirementStatuses);
+        const ellipsis = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
+        return (
+          <div key={r.selectionId} className="dense-row" role="button" tabIndex={0}
+            onClick={() => onOpen(r.selectionId)}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(r.selectionId); } }}
+            style={{ display: 'grid', gridTemplateColumns: COMP_GRID, alignItems: 'center', gap: 12, cursor: 'pointer', padding: '8px 12px', borderBottom: '1px solid var(--border-light)' }}>
+            <div style={{ minWidth: 0 }}>
+              <div title={r.case.company ?? undefined} style={{ fontWeight: 600, fontSize: 13, color: 'var(--text-primary)', ...ellipsis }}>{r.case.company || 'Company not set'}</div>
+              {r.case.caseNumber && <div style={{ fontFamily: 'monospace', fontSize: 11, color: 'var(--text-tertiary)', ...ellipsis }}>{r.case.caseNumber}</div>}
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', ...ellipsis }}>{r.policyName}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-primary)', ...ellipsis }}>{r.componentName}</div>
+            </div>
+            <div><ComponentStatusChip status={r.processStatus} /></div>
+            <div>
+              {r.case.frozen ? <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Case complete</span>
+                : total === 0 ? <span style={MICRO}>No requirements</span>
+                : <ProgressBar pct={Math.round((received / total) * 100)} ready={received === total}
+                    label={`${received}/${total}`} ariaValueText={`${received} of ${total} requirements received`} />}
+            </div>
+            <span aria-label={blocked > 0 ? `${blocked} blocked` : undefined} style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-danger)' }}>
+              {blocked > 0 ? `⚠ ${blocked}` : null}
+            </span>
+            <ChevronRight size={14} style={{ color: 'var(--text-tertiary)' }} />
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 // ─── KPI tile ─────────────────────────────────────────────────────────────────
 const Tile: React.FC<{ label: string; value: number | string }> = ({ label, value }) => (
   <div data-testid={`kpi-${label.toLowerCase()}`} className="surface-elevated" style={{ padding: 'var(--space-4)', minWidth: 130, borderRadius: 'var(--radius-xl)' }}>
@@ -792,7 +1000,27 @@ export const ProcessQueuePage: React.FC = () => {
   const { permissions } = useAuth();
   const qc = useQueryClient();
   const [returning, setReturning] = useState<DocCase | null>(null);
-  const [view, setView] = useState<'cases' | 'activities'>('cases');
+  const viewAll = permissions.can('process:case:view-all');
+  const [chosenView, setView] = useState<'cases' | 'components' | 'activities'>('cases');
+  const view = viewAll ? chosenView : 'components';
+  const viewTabs = useRef<Array<HTMLButtonElement | null>>([]);
+  const VIEWS = ['cases', 'components', 'activities'] as const;
+  const VIEW_LABEL = { cases: 'Cases', components: 'My components', activities: 'Activities' };
+  const onViewKeyDown = (e: React.KeyboardEvent) => {
+    const i = VIEWS.indexOf(view as typeof VIEWS[number]);
+    const ni = e.key === 'ArrowRight' ? (i + 1) % VIEWS.length : e.key === 'ArrowLeft' ? (i - 1 + VIEWS.length) % VIEWS.length
+      : e.key === 'Home' ? 0 : e.key === 'End' ? VIEWS.length - 1 : -1;
+    if (ni < 0) return;
+    e.preventDefault();
+    setView(VIEWS[ni]);
+    viewTabs.current[ni]?.focus();
+  };
+  const engineQ = useCaseEngineSettings();
+  const engineOff = !engineQ.isLoading && !engineQ.data?.caseOperationsEngineEnabled;
+  const [params, setParams] = useSearchParams();
+  const componentId = params.get('component');
+  const closeComponent = () => setParams(prev => { const n = new URLSearchParams(prev); n.delete('component'); return n; }, { replace: true });
+  const openComponent = (id: string) => setParams(prev => { const n = new URLSearchParams(prev); n.set('component', id); return n; });
   const [statusBucket, setStatusBucket] = useState('');
   const [rawSearch, setRawSearch] = useState('');
   const [search, setSearch] = useState('');
@@ -808,6 +1036,7 @@ export const ProcessQueuePage: React.FC = () => {
     queryKey: processKeys.cases({ status: statusBucket || undefined, search: search || undefined }),
     queryFn: () => processService.listCases({ status: statusBucket || undefined, search: search || undefined, pageSize: 50 }),
     staleTime: 15_000,
+    enabled: viewAll,
   });
   const cases = queue?.cases ?? [];
 
@@ -816,6 +1045,7 @@ export const ProcessQueuePage: React.FC = () => {
     queryKey: processKeys.dashboard(),
     queryFn: () => processService.getDashboard(),
     staleTime: 30_000,
+    enabled: viewAll,
   });
   const counts = dash;
 
@@ -824,6 +1054,7 @@ export const ProcessQueuePage: React.FC = () => {
     queryKey: processKeys.reports(),
     queryFn: () => processService.getReportsSummary(),
     staleTime: 60_000,
+    enabled: viewAll,
   });
 
   const invalidate = () => {
@@ -902,22 +1133,31 @@ export const ProcessQueuePage: React.FC = () => {
         Process
       </h1>
 
-      {/* Cases vs Activities view toggle */}
-      <div role="tablist" aria-label="Process view" style={{ display: 'flex', gap: 4, marginBottom: 'var(--space-4)' }}>
-        {(['cases', 'activities'] as const).map(v => (
-          <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
-            style={{
-              height: 28, padding: '0 14px', fontSize: 13, fontWeight: view === v ? 600 : 450,
-              background: view === v ? 'var(--bg-muted)' : 'transparent',
-              color: view === v ? 'var(--text-primary)' : 'var(--text-tertiary)',
-              border: '1px solid var(--border-medium)', borderRadius: 6, cursor: 'pointer',
-            }}>
-            {v === 'cases' ? 'Cases' : 'Activities'}
-          </button>
-        ))}
-      </div>
+      {viewAll ? (
+        <div role="tablist" aria-label="Process view" onKeyDown={onViewKeyDown} style={{ display: 'flex', gap: 4, marginBottom: 'var(--space-4)' }}>
+          {VIEWS.map((v, i) => (
+            <button key={v} ref={el => { viewTabs.current[i] = el; }} type="button" role="tab" aria-selected={view === v}
+              tabIndex={view === v ? 0 : -1} onClick={() => setView(v)}
+              style={{
+                height: 28, padding: '0 14px', fontSize: 13, fontWeight: view === v ? 600 : 450,
+                background: view === v ? 'var(--bg-muted)' : 'transparent',
+                color: view === v ? 'var(--text-primary)' : 'var(--text-tertiary)',
+                border: '1px solid var(--border-medium)', borderRadius: 6, cursor: 'pointer',
+              }}>
+              {VIEW_LABEL[v]}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <h2 className="type-ui" style={{ fontWeight: 600, marginBottom: 'var(--space-4)' }}>My components</h2>
+      )}
 
-      {view === 'activities' ? <ProcessActivitiesPanel onOpenCase={setSelectedCaseId} /> : (
+      {view === 'activities' ? <ProcessActivitiesPanel onOpenCase={setSelectedCaseId} />
+      : view === 'components' ? (
+        engineOff
+          ? <EmptyState title="Component work isn't enabled for this organization" />
+          : <MyComponentsView onOpen={openComponent} />
+      ) : (
       <>
       {/* KPI tiles */}
       <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-6)', flexWrap: 'wrap' }}>
@@ -991,6 +1231,14 @@ export const ProcessQueuePage: React.FC = () => {
       )}
       </>
       )}
+
+      {/* Component panel (row click or ?component= deep link) */}
+      <ContextPanel isOpen={!!componentId} onClose={closeComponent} width={960} hideCloseButton ariaLabel="Component">
+        {componentId && (
+          <ComponentPanel selectionId={componentId} viewAll={viewAll} onClose={closeComponent}
+            onOpenCase={id => { closeComponent(); setSelectedCaseId(id); }} />
+        )}
+      </ContextPanel>
 
       {/* Detail panel */}
       <ContextPanel isOpen={!!selectedCaseId} onClose={() => setSelectedCaseId(null)} width={960} hideCloseButton ariaLabel="Process case">

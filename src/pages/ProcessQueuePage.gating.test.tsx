@@ -14,10 +14,13 @@ vi.mock('../services/process.service', () => ({
     case: (id: string) => ['process-case', id],
     dashboard: () => ['process-dashboard'],
     reports: () => ['process-reports'],
+    myComponents: () => ['process-my-components'],
+    component: (id: string) => ['process-component', id],
   },
   processService: {
     listCases: vi.fn().mockResolvedValue({ cases: [], counts: { incoming: 0, processing: 0, completed: 0, returned: 0, overdue: 0 } }),
     getDashboard: vi.fn().mockResolvedValue({ incoming: 0, processing: 0, completed: 0, returned: 0, overdue: 0 }),
+    listMyComponents: vi.fn().mockResolvedValue([]),
     getReportsSummary: vi.fn().mockResolvedValue({ window: { from: '', to: '' }, timeInProcess: { avgDays: 0, medianDays: 0, sampleCount: 0 }, completedInWindow: 0, blockedRequirements: 0, blockedCases: 0, overdueCases: 0, stageCycleTime: [] }),
   },
 }));

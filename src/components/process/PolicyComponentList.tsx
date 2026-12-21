@@ -26,6 +26,11 @@ const STATUS: Record<ComponentProcessStatus, { label: string; bg: string; color:
   COMPLETED: { label: 'Completed', bg: 'var(--color-success-tint)', color: 'var(--color-success)' },
 };
 
+export function ComponentStatusChip({ status }: { status?: ComponentProcessStatus }) {
+  const st = STATUS[status ?? 'NOT_STARTED'];
+  return <span style={{ justifySelf: 'start', padding: '3px 8px', borderRadius: 'var(--radius-full)', fontSize: 11, fontWeight: 600, background: st.bg, color: st.color }}>{st.label}</span>;
+}
+
 const compact = { height: 24, padding: '0 10px', fontSize: 12 } as const;
 
 export function PolicyComponentList({ assignments, documents, phase, showBlocked, canAssign, expandable, renderExpanded, onAssigned }: Props) {
@@ -57,7 +62,6 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
               {pa.components.map(sel => {
                 const name = sel.component.name;
                 const name$ = assigneeName(sel);
-                const st = STATUS[sel.processStatus ?? 'NOT_STARTED'];
                 const { received, total, blocked } = componentFraction(documents, sel.selectionId);
                 const open = expandable && expandedId === sel.selectionId;
                 const panelId = `component-panel-${sel.selectionId}`;
@@ -83,7 +87,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
                             {name$ ?? 'Unassigned'}
                             {sel.assignee?.eligible === false && <span style={{ fontSize: 11, color: 'var(--color-warning)', marginLeft: 6 }}>Not eligible</span>}
                           </div>
-                          <span style={{ justifySelf: 'start', padding: '3px 8px', borderRadius: 'var(--radius-full)', fontSize: 11, fontWeight: 600, background: st.bg, color: st.color }}>{st.label}</span>
+                          <ComponentStatusChip status={sel.processStatus} />
                           {total === 0 ? (
                             <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>No requirements</span>
                           ) : (
