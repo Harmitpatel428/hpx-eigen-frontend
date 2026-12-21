@@ -12,12 +12,12 @@ import type { DocCase, DocCasePolicyAssignment } from '../types';
 
 // Mandate as the 3rd tab + Overview policies & components summary.
 
-const h = vi.hoisted(() => ({ canEdit: true }));
+const h = vi.hoisted(() => ({ canEdit: true, canView: true }));
 
 vi.mock('../components/notifications/notify', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../auth/context/AuthContext', () => ({
-  // Only doc:edit is toggled (drives canConfigurePolicies); everything else granted.
-  useAuth: () => ({ permissions: { can: (p: string) => (p === 'doc:edit' ? h.canEdit : true) } }),
+  // doc:edit (canConfigurePolicies) and doc:view (summary block) are toggled; everything else granted.
+  useAuth: () => ({ permissions: { can: (p: string) => (p === 'doc:edit' ? h.canEdit : p === 'doc:view' ? h.canView : true) } }),
 }));
 // Stub MandateSection so we can assert WHERE it renders without its own queries.
 vi.mock('../components/mandate/MandateSection', () => ({ MandateSection: () => <div>MANDATE_MARKER</div> }));
@@ -81,7 +81,7 @@ function setup(policyAssignments: DocCasePolicyAssignment[] = onePolicy) {
 }
 
 describe('CaseDetailPanel — Mandate tab + Overview policies summary', () => {
-  beforeEach(() => { vi.clearAllMocks(); h.canEdit = true; });
+  beforeEach(() => { vi.clearAllMocks(); h.canEdit = true; h.canView = true; });
 
   it('tab order is exactly Overview, Contacts, Mandate, Documents, History, Notes', async () => {
     setup();
@@ -117,8 +117,8 @@ describe('CaseDetailPanel — Mandate tab + Overview policies summary', () => {
     expect(screen.getByText('Assign policies to populate the documents list')).toBeTruthy();
   });
 
-  it('Overview summary is hidden without doc:edit (canConfigurePolicies false)', async () => {
-    h.canEdit = false;
+  it('summary hidden without doc:view', async () => {
+    h.canView = false;
     setup(onePolicy);
     await screen.findByRole('tab', { name: 'Mandate' });
     expect(screen.queryByText('Policies & components')).toBeNull();

@@ -8,6 +8,8 @@ import { MandateSection } from '../components/mandate/MandateSection';
 import { Modal } from '../components/Modal';
 import { useCaseEngineSettings } from '../hooks/useCaseFields';
 import { useCaseTypes } from '../hooks/useCaseTypes';
+import { PolicyComponentList } from '../components/process/PolicyComponentList';
+import { EmptyState } from '../components/EmptyState';
 import { PolicyAssignmentDialog } from '../components/case-workspace/PolicyAssignmentDialog';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -1081,7 +1083,7 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
   const canVerifyDoc = permissions.can('doc:verify');
   const canViewDoc = permissions.can('doc:view');
 
-  const { data: docCase, isLoading } = useQuery({
+  const { data: docCase, isLoading, isError } = useQuery({
     queryKey:  ['doc-case', caseId],
     queryFn:   () => documentationService.getCase(caseId),
     staleTime: 10_000,
@@ -1116,6 +1118,12 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
   const canConfigurePolicies = engineFlag && !!docCase && permissions.can('doc:edit') && !POLICY_TERMINAL_STATUSES.includes(docCase.status);
   const { data: caseTypes = [] } = useCaseTypes(false);
   const policyAssignments = docCase?.policyAssignments ?? [];
+  // Component list is a read view: any doc:view holder, until the case is closed out. Phase decides the columns.
+  const showComponents = engineFlag && !!docCase && canViewDoc && policyAssignments.length > 0
+    && !['CLOSED', 'CANCELLED', 'CLOSED_NO_DOCS'].includes(docCase.status);
+  const componentPhase = docCase?.status === 'PENDING_PROCESS_REVIEW' ? 'pending'
+    : docCase?.status === 'TRANSFERRED_TO_PROCESS' ? (docCase.processHandoffState === 'COMPLETED' ? 'frozen' : 'window')
+    : 'doc';
 
   const invalidate = useCallback(() => {
     qc.invalidateQueries({ queryKey: ['doc-case', caseId] });
@@ -1238,6 +1246,14 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
     },
     onError: () => toast.error('Failed to delete lead'),
   });
+
+  if (isError) {
+    return (
+      <EmptyState title="This item is unavailable">
+        It may have been reassigned, or you may not have access.
+      </EmptyState>
+    );
+  }
 
   if (isLoading || !docCase) {
     return (
@@ -1483,29 +1499,26 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
               </div>
 
               {/* Saved policies + selected components (read from the loaded case detail) */}
-              {canConfigurePolicies && policyAssignments.length > 0 && (
+              {showComponents && (
                 <div style={{ marginBottom: 'var(--space-4)' }}>
-                  <h3 className="type-ui" style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 'var(--space-3)' }}>Policies &amp; components</h3>
+                  <h3 className="type-ui" style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 'var(--space-3)' }}>
+                    Policies &amp; components
+                    {componentPhase === 'frozen' && <span style={{ fontWeight: 400, color: 'var(--text-tertiary)' }}> · Process complete</span>}
+                  </h3>
+                  {componentPhase === 'pending' && (
+                    <p style={{ margin: '0 0 var(--space-3)', fontSize: 12, color: 'var(--text-tertiary)' }}>
+                      Handed to Process — components are assigned after Process accepts.
+                    </p>
+                  )}
                   <div className="surface" style={{ padding: 'var(--space-4) var(--space-6)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-medium)' }}>
-                    {policyAssignments.map((pa, i) => (
-                      <div key={pa.id} style={i > 0 ? { marginTop: 'var(--space-4)', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border-light)' } : undefined}>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                          {pa.caseType.name}
-                          {pa.isPrimary && <span style={{ fontSize: 'var(--text-micro)', fontWeight: 600, color: 'var(--text-tertiary)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-full)', padding: '0 8px' }}>Primary</span>}
-                        </div>
-                        {pa.components.length > 0 ? (
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                            {pa.components.map(c => (
-                              <span key={c.selectionId} style={{ fontSize: 'var(--text-micro)', color: 'var(--text-secondary)', background: 'var(--bg-app)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', padding: '3px 8px', whiteSpace: 'nowrap' }}>
-                                {c.component.name}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <div style={{ marginTop: 4, fontSize: 'var(--text-micro)', color: 'var(--text-tertiary)' }}>No components selected</div>
-                        )}
-                      </div>
-                    ))}
+                    <PolicyComponentList
+                      assignments={policyAssignments}
+                      documents={docCase.documents ?? []}
+                      phase={componentPhase}
+                      showBlocked={permissions.can('process:view')}
+                      canAssign={permissions.can('process:assign')}
+                      onAssigned={() => qc.invalidateQueries({ queryKey: ['doc-case', caseId] })}
+                    />
                   </div>
                 </div>
               )}
