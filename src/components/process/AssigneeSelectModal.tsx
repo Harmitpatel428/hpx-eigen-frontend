@@ -11,6 +11,7 @@ import { displayName } from '../../utils/crm';
 interface Props {
   title: string;
   subtitle?: string;
+  note?: string;
   pool: 'owner' | 'component';
   current?: { id: string; name: string } | null;
   submitLabel: string;
@@ -21,7 +22,7 @@ interface Props {
 
 // Single-select over a Process assignee pool (GET /process/assignees?pool=). Errors toast and keep
 // the modal open; success is reported to the caller via onDone (the caller toasts/invalidates/closes).
-export function AssigneeSelectModal({ title, subtitle, pool, current, submitLabel, onSubmit, onClose, onDone }: Props) {
+export function AssigneeSelectModal({ title, subtitle, note, pool, current, submitLabel, onSubmit, onClose, onDone }: Props) {
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
 
@@ -91,6 +92,7 @@ export function AssigneeSelectModal({ title, subtitle, pool, current, submitLabe
           );
         })}
       </div>
+      {note && <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 12 }}>{note}</p>}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
         <button type="button" className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: 6 }}
