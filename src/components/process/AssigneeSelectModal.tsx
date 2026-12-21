@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, UserCheck, Loader2 } from 'lucide-react';
 import { Modal } from '../Modal';
 import { EmptyState } from '../EmptyState';
@@ -25,6 +25,7 @@ interface Props {
 export function AssigneeSelectModal({ title, subtitle, note, pool, current, submitLabel, onSubmit, onClose, onDone }: Props) {
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
+  const qc = useQueryClient();
 
   const { data: users = [], isLoading } = useQuery({
     queryKey: processKeys.assignees(pool),
@@ -42,7 +43,11 @@ export function AssigneeSelectModal({ title, subtitle, note, pool, current, subm
   const mut = useMutation({
     mutationFn: (user: ProcessAssignee) => onSubmit(user.id),
     onSuccess: (_r, user) => onDone(user),
-    onError: (err) => toast.error(extractApiError(err).message),
+    onError: (err) => {
+      toast.error(extractApiError(err).message);
+      // The pool may have changed under us (e.g. the pick lost eligibility): refresh it.
+      void qc.invalidateQueries({ queryKey: processKeys.assignees(pool) });
+    },
   });
 
   const submit = () => {
@@ -84,7 +89,10 @@ export function AssigneeSelectModal({ title, subtitle, note, pool, current, subm
                 background: sel ? 'var(--color-primary-tint)' : 'transparent',
               }}>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName(u)}</div>
+                <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {displayName(u)}
+                  {u.id === current?.id && <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-tertiary)', marginLeft: 6 }}>Current</span>}
+                </div>
                 <div style={{ fontSize: 11, color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{u.email}</div>
               </div>
               {sel && <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--color-primary)', flexShrink: 0 }} />}

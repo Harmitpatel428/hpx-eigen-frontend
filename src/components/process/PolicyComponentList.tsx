@@ -72,7 +72,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
                         <span role="img" aria-label={sel.component.isMandatory ? 'Mandatory' : 'Optional'}
                           style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: sel.component.isMandatory ? 'var(--color-danger)' : 'var(--text-tertiary)' }} />
                         {expandable ? (
-                          <button type="button" aria-expanded={!!open} aria-controls={panelId}
+                          <button type="button" aria-expanded={!!open} aria-controls={open ? panelId : undefined}
                             onClick={() => setExpandedId(open ? null : sel.selectionId)}
                             style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13, color: 'var(--text-primary)', textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {name}
@@ -95,7 +95,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
                               label={`${received}/${total}`} ariaValueText={`${received} of ${total} requirements received`} />
                           )}
                           {showBlocked && (
-                            <span aria-label={blocked > 0 ? `${blocked} blocked` : undefined} style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-danger)' }}>
+                            <span role={blocked > 0 ? 'img' : undefined} aria-label={blocked > 0 ? `${blocked} blocked` : undefined} style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-danger)' }}>
                               {blocked > 0 ? `⚠ ${blocked}` : null}
                             </span>
                           )}

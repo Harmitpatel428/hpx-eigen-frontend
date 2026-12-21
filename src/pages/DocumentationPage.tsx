@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { documentationService } from '../services/documentation.service';
 import { handoffService } from '../services/handoff.service';
+import { invalidateComponentData } from '../services/process.service';
 import { ContextPanel } from '../components/layout/ContextPanel';
 import { getHandoffAge, HANDOFF_AGE_COLORS, HANDOFF_STATE_LABELS, HANDOFF_STATE_COLORS, RETURN_REASON_LABELS } from '../domain/handoff';
 import type {
@@ -1247,7 +1248,8 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
     onError: () => toast.error('Failed to delete lead'),
   });
 
-  if (isError) {
+  // Only a failed first load is unavailable; a failed background refetch keeps the loaded case.
+  if (isError && !docCase) {
     return (
       <EmptyState title="This item is unavailable">
         It may have been reassigned, or you may not have access.
@@ -1517,7 +1519,7 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
                       phase={componentPhase}
                       showBlocked={permissions.can('process:view')}
                       canAssign={permissions.can('process:assign')}
-                      onAssigned={() => qc.invalidateQueries({ queryKey: ['doc-case', caseId] })}
+                      onAssigned={() => invalidateComponentData(qc)}
                     />
                   </div>
                 </div>
@@ -2242,12 +2244,16 @@ export function DocumentationPage() {
     return () => clearTimeout(t);
   }, [rawSearch]);
 
-  // Deep-linked case: drop ?caseId after it's captured, but keep the filter params.
+  // Deep-linked case: capture ?caseId (also when already on this page), then drop it but keep the filter params.
+  useEffect(() => {
+    const id = searchParams.get('caseId');
+    if (id) setSelectedCaseId(id);
+  }, [searchParams]);
   useEffect(() => {
     if (selectedCaseId && searchParams.has('caseId')) {
       setSearchParams(prev => { const n = new URLSearchParams(prev); n.delete('caseId'); return n; }, { replace: true });
     }
-  }, [selectedCaseId]);
+  }, [selectedCaseId, searchParams]);
 
   // Mirror the status filter into the URL so it's bookmarkable / shareable.
   useEffect(() => {

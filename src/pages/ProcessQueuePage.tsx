@@ -12,11 +12,11 @@ import { ContextPanel } from '../components/layout/ContextPanel';
 import { AssigneeSelectModal } from '../components/process/AssigneeSelectModal';
 import { PolicyComponentList, ComponentStatusChip } from '../components/process/PolicyComponentList';
 import { ProgressBar } from '../components/ui/ProgressBar';
-import { EmptyState } from '../components/EmptyState';
+import { EmptyState, LoadingRows } from '../components/EmptyState';
 import { useCaseEngineSettings } from '../hooks/useCaseFields';
 import { caseRollup, fractionFromStatuses } from '../utils/componentProgress';
 import { ProcessActivitiesPanel } from '../components/process/ProcessActivitiesPanel';
-import { processService, processKeys, type ProcessActivity, type StageAction } from '../services/process.service';
+import { processService, processKeys, invalidateComponentData, type ProcessActivity, type StageAction } from '../services/process.service';
 import { extractApiError } from '../utils/extractApiError';
 import { resolveDisplayContact, displayName, formatDateTime, formatDateDMY } from '../utils/crm';
 import { PROCESS_RETURN_REASON_LABELS } from '../types';
@@ -234,18 +234,18 @@ function ProcessActivitiesTab({ caseId }: { caseId: string }) {
 // ─── Requirement Process-status control (Phase 1d) ────────────────────────────
 const PROC_REQ_LABELS: Record<string, string> = { PENDING_EXTERNAL: 'Pending External', BLOCKED: 'Blocked', RECEIVED_BY_PROCESS: 'Received' };
 type ReqLike = Pick<DocCaseDocument, 'id' | 'processRequirementStatus'>;
-function RequirementProcessStatus({ caseId, req, readOnly, invalidateKeys }: { caseId: string; req: ReqLike; readOnly?: boolean; invalidateKeys?: (readonly unknown[])[] }) {
+function RequirementProcessStatus({ caseId, req, readOnly }: { caseId: string; req: ReqLike; readOnly?: boolean }) {
   const { permissions } = useAuth();
   const canAnnotate = permissions.can('process:requirement:annotate');
   const qc = useQueryClient();
   const mut = useMutation({
     mutationFn: (v: string | null) => processService.annotateRequirement(caseId, req.id, v),
-    onSuccess: () => (invalidateKeys ?? [processKeys.case(caseId)]).forEach(queryKey => qc.invalidateQueries({ queryKey })),
+    onSuccess: () => invalidateComponentData(qc),
     onError: (e) => toast.error(extractApiError(e).message),
   });
   if (!canAnnotate || readOnly) {
     return req.processRequirementStatus
-      ? <span style={{ fontSize: 11, fontWeight: 600, color: '#d97706', flexShrink: 0 }}>{PROC_REQ_LABELS[req.processRequirementStatus]}</span>
+      ? <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-warning)', flexShrink: 0 }}>{PROC_REQ_LABELS[req.processRequirementStatus]}</span>
       : null;
   }
   return (
@@ -370,7 +370,7 @@ function StagesTab({ caseId }: { caseId: string }) {
 const REQ_ROW: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: '1px solid var(--border-light)', borderRadius: 8, marginBottom: 6 };
 const MICRO: React.CSSProperties = { fontSize: 11, color: 'var(--text-tertiary)' };
 
-function RequirementRow({ caseId, d, readOnly, micro, invalidateKeys }: { caseId: string; d: ReqLike & Pick<DocCaseDocument, 'name' | 'isMandatory' | 'status'>; readOnly: boolean; micro?: React.ReactNode; invalidateKeys?: (readonly unknown[])[] }) {
+function RequirementRow({ caseId, d, readOnly, micro }: { caseId: string; d: ReqLike & Pick<DocCaseDocument, 'name' | 'isMandatory' | 'status'>; readOnly: boolean; micro?: React.ReactNode }) {
   return (
     <div style={REQ_ROW}>
       <span style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: d.isMandatory ? 'var(--color-danger)' : 'var(--text-tertiary)' }} title={d.isMandatory ? 'Mandatory' : 'Optional'} />
@@ -379,10 +379,12 @@ function RequirementRow({ caseId, d, readOnly, micro, invalidateKeys }: { caseId
         {micro && <div style={MICRO}>{micro}</div>}
       </div>
       <DocStatusChip status={d.status} />
-      <RequirementProcessStatus caseId={caseId} req={d} readOnly={readOnly} invalidateKeys={invalidateKeys} />
+      <RequirementProcessStatus caseId={caseId} req={d} readOnly={readOnly} />
     </div>
   );
 }
+
+const notReceived = (n: number) => `${n} requirement${n === 1 ? '' : 's'} not yet received`;
 
 const STATUS_BTN = {
   NOT_STARTED: { label: 'Start work', cls: 'btn-secondary', action: 'start' },
@@ -402,7 +404,7 @@ function ComponentStatusButton({ sel, onDone, received, total }: { sel: Selected
       <button type="button" className={`btn ${cfg.cls}`} style={{ height: 24, padding: '0 10px', fontSize: 12 }} disabled={mut.isPending} onClick={() => mut.mutate()}>
         {cfg.label}
       </button>
-      {cfg.action === 'complete' && received < total && <span style={MICRO}>{total - received} requirements not yet received</span>}
+      {cfg.action === 'complete' && received < total && <span style={MICRO}>{notReceived(total - received)}</span>}
     </div>
   );
 }
@@ -443,11 +445,10 @@ function ProcessCaseDetailPanel({ caseId, onClose }: { caseId: string; onClose: 
   const assignments = docCase.policyAssignments ?? [];
   const selections = assignments.flatMap(pa => pa.components);
   const frozen = docCase.processHandoffState === 'COMPLETED';
-  const phase = docCase.status === 'TRANSFERRED_TO_PROCESS' ? (frozen ? 'frozen' : 'window') : 'pending';
-  const refreshCase = () => {
-    qc.invalidateQueries({ queryKey: processKeys.case(caseId) });
-    qc.invalidateQueries({ queryKey: ['process-cases'] });
-  };
+  // RETURNED_TO_DOCUMENTATION is out of Process scope: names only, no "Assign after accepting".
+  const phase = docCase.status === 'TRANSFERRED_TO_PROCESS' ? (frozen ? 'frozen' : 'window')
+    : docCase.status === 'RETURNED_TO_DOCUMENTATION' ? 'doc' : 'pending';
+  const refreshCase = () => invalidateComponentData(qc);
   const assigneeBySel = new Map(selections.map(sel => [
     sel.selectionId,
     sel.assignee ? displayName({ firstName: sel.assignee.firstName, lastName: sel.assignee.lastName, email: sel.assignee.emailHandle, id: sel.assignee.id }) : 'Unassigned',
@@ -741,8 +742,8 @@ function ProcessCaseDetailPanel({ caseId, onClose }: { caseId: string; onClose: 
 // ─── Executive workspace: component panel (C2) + My components (C1) ───────────
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function ComponentPanel({ selectionId, viewAll, onClose, onOpenCase }: {
-  selectionId: string; viewAll: boolean; onClose: () => void; onOpenCase: (caseId: string) => void;
+function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }: {
+  selectionId: string; viewAll: boolean; engineOff: boolean; onClose: () => void; onOpenCase: (caseId: string) => void;
 }) {
   const { user } = useAuth() as { user?: { id: string } };
   const qc = useQueryClient();
@@ -750,15 +751,11 @@ function ComponentPanel({ selectionId, viewAll, onClose, onOpenCase }: {
   const { data, isLoading, isError } = useQuery({
     queryKey: processKeys.component(selectionId),
     queryFn: () => processService.getComponent(selectionId),
-    enabled: valid,
+    enabled: valid && !engineOff,
     retry: false,
     staleTime: 10_000,
   });
-  const keys = [processKeys.component(selectionId), processKeys.myComponents()];
-  const refresh = () => {
-    keys.forEach(queryKey => qc.invalidateQueries({ queryKey }));
-    qc.invalidateQueries({ queryKey: ['process-cases'] });
-  };
+  const refresh = () => invalidateComponentData(qc);
   const cfg = STATUS_BTN[data?.processStatus ?? 'NOT_STARTED'];
   const mut = useMutation({
     mutationFn: () => processService.componentAction(selectionId, cfg.action),
@@ -766,7 +763,7 @@ function ComponentPanel({ selectionId, viewAll, onClose, onOpenCase }: {
     onError: (e) => toast.error(extractApiError(e).message),
   });
 
-  if (!valid || isError) {
+  if (!valid || engineOff || isError) {
     return (
       <div role="status" style={{ padding: 'var(--space-8) var(--space-6)' }}>
         <EmptyState title="This item is unavailable"
@@ -776,13 +773,7 @@ function ComponentPanel({ selectionId, viewAll, onClose, onOpenCase }: {
       </div>
     );
   }
-  if (isLoading || !data) {
-    return (
-      <div style={{ padding: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', height: 200 }}>
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-gray-900" />
-      </div>
-    );
-  }
+  if (isLoading || !data) return <div style={{ padding: 'var(--space-6)' }}><LoadingRows rows={4} /></div>;
 
   const d: ComponentDetail = data;
   const { received, total } = fractionFromStatuses(d.requirements.map(r => r.processRequirementStatus));
@@ -820,7 +811,7 @@ function ComponentPanel({ selectionId, viewAll, onClose, onOpenCase }: {
           )}
         </div>
         {canAct && cfg.action === 'complete' && received < total && (
-          <div style={{ ...MICRO, marginTop: 'var(--space-2)', textAlign: 'right' }}>{total - received} requirements not yet received</div>
+          <div style={{ ...MICRO, marginTop: 'var(--space-2)', textAlign: 'right' }}>{notReceived(total - received)}</div>
         )}
         {d.case.frozen && (
           <div style={{ marginTop: 'var(--space-4)', padding: 'var(--space-3) var(--space-4)', background: 'var(--bg-subtle)', border: '1px solid var(--border-light)', borderRadius: 8, fontSize: 13, color: 'var(--text-secondary)' }}>
@@ -832,7 +823,7 @@ function ComponentPanel({ selectionId, viewAll, onClose, onOpenCase }: {
       <div style={{ padding: '0 var(--space-6) var(--space-6)' }}>
         <h3 className="type-ui" style={{ fontWeight: 600, marginBottom: 'var(--space-3)' }}>Requirements</h3>
         {d.requirements.map(r => (
-          <RequirementRow key={r.id} caseId={d.case.id} d={r} readOnly={d.case.frozen} invalidateKeys={keys}
+          <RequirementRow key={r.id} caseId={d.case.id} d={r} readOnly={d.case.frozen}
             micro={r.sharedWith.length > 0 ? (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <Link2 size={11} aria-hidden="true" />
@@ -874,7 +865,7 @@ function MyComponentsView({ onOpen }: { onOpen: (selectionId: string) => void })
     (filter === '' || (filter === 'BLOCKED' ? isBlocked(r) : r.processStatus === filter)) &&
     (!q || [r.case.company, r.case.caseNumber, r.policyName, r.componentName].some(v => v?.toLowerCase().includes(q))));
 
-  if (isLoading) return <div style={{ padding: '40px 0', textAlign: 'center' }}><div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-gray-900 mx-auto" /></div>;
+  if (isLoading) return <LoadingRows rows={5} />;
   if (isError) return <p role="alert" style={{ fontSize: 13, color: 'var(--color-danger)', padding: '20px 12px' }}>Could not load your components: {extractApiError(error).message}</p>;
   if (all.length === 0) return <EmptyState title="Nothing assigned to you yet" />;
 
@@ -928,10 +919,10 @@ function MyComponentsView({ onOpen }: { onOpen: (selectionId: string) => void })
             </div>
             <div><ComponentStatusChip status={r.processStatus} /></div>
             <div>
-              {r.case.frozen ? <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Case complete</span>
-                : total === 0 ? <span style={MICRO}>No requirements</span>
+              {total === 0 ? <span style={MICRO}>No requirements</span>
                 : <ProgressBar pct={Math.round((received / total) * 100)} ready={received === total}
                     label={`${received}/${total}`} ariaValueText={`${received} of ${total} requirements received`} />}
+              {r.case.frozen && <div style={MICRO}>Case complete</div>}
             </div>
             <span aria-label={blocked > 0 ? `${blocked} blocked` : undefined} style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-danger)' }}>
               {blocked > 0 ? `⚠ ${blocked}` : null}
@@ -1235,7 +1226,7 @@ export const ProcessQueuePage: React.FC = () => {
       {/* Component panel (row click or ?component= deep link) */}
       <ContextPanel isOpen={!!componentId} onClose={closeComponent} width={960} hideCloseButton ariaLabel="Component">
         {componentId && (
-          <ComponentPanel selectionId={componentId} viewAll={viewAll} onClose={closeComponent}
+          <ComponentPanel selectionId={componentId} viewAll={viewAll} engineOff={engineOff} onClose={closeComponent}
             onOpenCase={id => { closeComponent(); setSelectedCaseId(id); }} />
         )}
       </ContextPanel>

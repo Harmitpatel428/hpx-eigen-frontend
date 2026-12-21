@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import type { DocCase, ProcessReturnReason, MyComponentRow, ComponentDetail, ComponentWriteResult } from '../types';
 
@@ -90,6 +91,13 @@ export const processKeys = {
   activitiesGlobal: (filter: string) => ['process-activities-global', filter] as const,
   timeline: (caseId: string) => ['process-timeline', caseId] as const,
 };
+
+// Every view of component data (Process case/queue, component detail, My components, Doc case):
+// one helper so a component write anywhere refreshes all of them.
+export function invalidateComponentData(qc: QueryClient) {
+  return Promise.all([['process-case'], ['process-cases'], ['process-component'], processKeys.myComponents(), ['doc-case']]
+    .map(queryKey => qc.invalidateQueries({ queryKey })));
+}
 
 export const processService = {
   // Carries the header counts alongside the list so the Process queue (process:view)

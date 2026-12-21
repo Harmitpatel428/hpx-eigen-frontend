@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Link } from 'react-router-dom';
 import { DocumentationPage } from './DocumentationPage';
 import { documentationService } from '../services/documentation.service';
 import { leadService } from '../services/lead.service';
@@ -57,7 +57,7 @@ const docs = [
   { id: 'd2', status: 'PENDING', isMandatory: false, processRequirementStatus: 'BLOCKED', componentSources: [{ policyComponentId: 's1' }] },
 ];
 
-function setup(over: Record<string, unknown> = {}, policies = assigned) {
+function setup(over: Record<string, unknown> = {}, policies = assigned, url = '/documentation?caseId=case-1') {
   vi.mocked(documentationService.getCase).mockResolvedValue({
     id: 'case-1', leadId: 'lead-1', caseNumber: null, status: 'TRANSFERRED_TO_PROCESS', processHandoffState: 'ACCEPTED',
     priority: 0, totalDocs: 0, receivedDocs: 0, verifiedDocs: 0, approvedDocs: 0, rejectedDocs: 0,
@@ -77,13 +77,15 @@ function setup(over: Record<string, unknown> = {}, policies = assigned) {
   vi.mocked(leadContactsService.list).mockResolvedValue([]);
   vi.mocked(waChannelsService.list).mockResolvedValue([]);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/documentation?caseId=case-1']}>
+      <MemoryRouter initialEntries={[url]}>
+        <Link to="/documentation?caseId=case-1">test-open-case-1</Link>
         <DocumentationPage />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...view, qc };
 }
 
 describe('CaseDetailPanel — component list', () => {
@@ -117,6 +119,27 @@ describe('CaseDetailPanel — component list', () => {
     setup({ processHandoffState: 'COMPLETED' });
     await screen.findByText('Power Connection Charges');
     expect(screen.getByText(/· Process complete/)).toBeTruthy();
+  });
+
+  it('a failed background refetch keeps the loaded case visible', async () => {
+    const { qc } = setup();
+    await screen.findByText('Power Connection Charges');
+    vi.mocked(documentationService.getCase).mockRejectedValue({ response: { status: 500 } });
+    await act(async () => {
+      await qc.refetchQueries({ queryKey: ['doc-case', 'case-1'] });
+      await new Promise(r => setTimeout(r, 20)); // react-query notifies observers on a setTimeout(0) batch
+    });
+    expect(qc.getQueryState(['doc-case', 'case-1'])?.status).toBe('error');
+    expect(screen.getByText('Power Connection Charges')).toBeTruthy();
+    expect(screen.queryByText('This item is unavailable')).toBeNull();
+  });
+
+  it('navigating to ?caseId= while already on /documentation opens the case', async () => {
+    setup({}, assigned, '/documentation');
+    await screen.findByText('test-open-case-1');
+    expect(screen.queryByText('Power Connection Charges')).toBeNull();
+    fireEvent.click(screen.getByText('test-open-case-1'));
+    expect(await screen.findByText('Power Connection Charges')).toBeTruthy();
   });
 
   it('legacy entry shows "No components selected"', async () => {

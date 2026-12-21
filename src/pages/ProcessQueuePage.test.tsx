@@ -14,7 +14,8 @@ let engineOn = true;
 vi.mock('../hooks/useCaseFields', () => ({
   useCaseEngineSettings: () => ({ data: { caseOperationsEngineEnabled: engineOn } }),
 }));
-vi.mock('../services/process.service', () => ({
+vi.mock('../services/process.service', async (importOriginal) => ({
+  invalidateComponentData: (await importOriginal<typeof import('../services/process.service')>()).invalidateComponentData,
   processKeys: {
     cases: (p = {}) => ['process-cases', p],
     case: (id: string) => ['process-case', id],
@@ -60,9 +61,10 @@ const REPORT = {
   stageCycleTime: [],
 };
 
+let qc: QueryClient;
 const renderPage = (url = '/process') =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[url]}><ProcessQueuePage /></MemoryRouter>
     </QueryClientProvider>,
   );
@@ -266,7 +268,26 @@ describe('ProcessQueuePage', () => {
       expect(await screen.findByText('Meter photo')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Mark complete' }));
       await waitFor(() => expect(processService.componentAction).toHaveBeenCalledWith('sel1', 'complete'));
-      expect(screen.getByText('1 requirements not yet received')).toBeTruthy();
+      expect(screen.getByText('1 requirement not yet received')).toBeTruthy();
+    });
+
+    it('a component status action invalidates the case, queue, component and Doc case keys', async () => {
+      await open();
+      const spy = vi.spyOn(qc, 'invalidateQueries');
+      fireEvent.click(screen.getByRole('tab', { name: 'Components (2)' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Power Connection Charges' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Mark complete' }));
+      await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ['process-case'] }));
+      const keys = spy.mock.calls.map(([f]) => JSON.stringify(f?.queryKey));
+      for (const k of [['process-cases'], ['process-component'], ['process-my-components'], ['doc-case']]) expect(keys).toContain(JSON.stringify(k));
+    });
+
+    it('returned-to-Documentation case lists component names without the accept banner', async () => {
+      await open(detail({ status: 'RETURNED_TO_DOCUMENTATION', processHandoffState: 'RETURNED' }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Components (2)' }));
+      expect(await screen.findByText('Power Connection Charges')).toBeTruthy();
+      expect(screen.queryByText('Assign after accepting')).toBeNull();
+      expect(screen.queryByText('In progress')).toBeNull();
     });
 
     it('Requirements rows show component provenance and "Manually added"', async () => {
@@ -367,6 +388,7 @@ describe('ProcessQueuePage', () => {
       expect(screen.getByTestId('kpi-not started').textContent).toContain('1');
       expect(screen.getByTestId('kpi-blocked').textContent).toContain('1');
       expect(screen.getByText('Case complete')).toBeTruthy();
+      expect(screen.getByText('1/1')).toBeTruthy(); // frozen row keeps its fraction alongside "Case complete"
       const order = screen.getAllByText(/^(GreenVolt Pvt Ltd|GrantWise Foods|Frozen Co)$/).map(e => e.textContent);
       expect(order).toEqual(['GrantWise Foods', 'GreenVolt Pvt Ltd', 'Frozen Co']);
     });
@@ -398,6 +420,13 @@ describe('ProcessQueuePage', () => {
       renderPage();
       expect(await screen.findByText("Component work isn't enabled for this organization")).toBeTruthy();
       expect(processService.listMyComponents).not.toHaveBeenCalled();
+    });
+
+    it('engine flag off: a ?component= deep link renders the unavailable state without a request', async () => {
+      engineOn = false;
+      renderPage(`/process?component=${UUID}`);
+      expect(await screen.findByText('This item is unavailable')).toBeTruthy();
+      expect(processService.getComponent).not.toHaveBeenCalled();
     });
 
     it('clicking a row opens the component panel', async () => {
@@ -433,7 +462,7 @@ describe('ProcessQueuePage', () => {
       it('in progress shows Mark complete with the not-received hint', async () => {
         await open(detail({ processStatus: 'IN_PROGRESS' }));
         expect(screen.getByRole('button', { name: 'Mark complete' })).toBeTruthy();
-        expect(screen.getByText('1 requirements not yet received')).toBeTruthy();
+        expect(screen.getByText('1 requirement not yet received')).toBeTruthy();
       });
 
       it('completed component shows Reopen', async () => {

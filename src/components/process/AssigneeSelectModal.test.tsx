@@ -72,6 +72,21 @@ describe('AssigneeSelectModal', () => {
     expect(screen.getByRole('button', { name: 'Assign' })).toBeTruthy();
   });
 
+  it('tags the current assignee row "Current"', async () => {
+    mount({ current: { id: 'u1', name: 'Asha Rao' } });
+    await screen.findByText('Ben Lee');
+    expect(screen.getByText('Current').closest('button')?.textContent).toContain('Asha Rao');
+    expect(screen.getAllByText('Current')).toHaveLength(1);
+  });
+
+  it('onSubmit error refetches the pool', async () => {
+    mount({ onSubmit: vi.fn().mockRejectedValue(new Error('boom')) });
+    fireEvent.click(await screen.findByText('Ben Lee'));
+    expect(processService.listAssignees).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
+    await waitFor(() => expect(processService.listAssignees).toHaveBeenCalledTimes(2));
+  });
+
   it('success calls onDone with the chosen user', async () => {
     const p = mount();
     fireEvent.click(await screen.findByText('Ben Lee'));

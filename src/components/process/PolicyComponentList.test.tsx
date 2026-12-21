@@ -58,7 +58,7 @@ describe('PolicyComponentList', () => {
   it('blocked column only when showBlocked', () => {
     const d = docs(['BLOCKED', 'BLOCKED', null]);
     const { unmount } = renderList({ a: [comp('s1', 'Medical')], d, showBlocked: true });
-    expect(screen.getByLabelText('2 blocked')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '2 blocked' })).toBeTruthy();
     unmount();
     renderList({ a: [comp('s1', 'Medical')], d, showBlocked: false });
     expect(screen.queryByLabelText('2 blocked')).toBeNull();
@@ -96,8 +96,10 @@ describe('PolicyComponentList', () => {
 
   it('expandable name toggles renderExpanded one row at a time', () => {
     renderList({ a: [comp('s1', 'Medical'), comp('s2', 'Dental')], expandable: true, renderExpanded: s => <p>detail {s.component.name}</p> });
+    expect(screen.getByRole('button', { name: 'Medical' }).hasAttribute('aria-controls')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Medical' }));
     expect(screen.getByText('detail Medical')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Medical' }).getAttribute('aria-controls')).toBe('component-panel-s1');
     fireEvent.click(screen.getByRole('button', { name: 'Dental' }));
     expect(screen.queryByText('detail Medical')).toBeNull();
     expect(screen.getByText('detail Dental')).toBeTruthy();
