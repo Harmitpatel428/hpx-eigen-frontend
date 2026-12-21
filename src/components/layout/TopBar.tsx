@@ -7,6 +7,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../auth/public';
 import type { User as UserType } from '../../auth/public';
 import { api } from '../../services/api';
+import { resolveNotificationTarget } from '../../utils/notificationTarget';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -58,8 +59,9 @@ const NotifPanel: React.FC<{
   unreadCount: number;
   onMarkAll: () => void;
   onMarkRead: (id: string) => void;
+  onOpen: (n: Notification) => void;
   onViewAll: () => void;
-}> = ({ notifications, loading, unreadCount, onMarkAll, onMarkRead, onViewAll }) => (
+}> = ({ notifications, loading, unreadCount, onMarkAll, onMarkRead, onOpen, onViewAll }) => (
   <Panel width={340}>
     {/* Header */}
     <div style={{
@@ -107,7 +109,7 @@ const NotifPanel: React.FC<{
           <div
             key={n.id}
             className="topbar-notif-row"
-            onClick={() => { if (!n.readAt) onMarkRead(n.id); }}
+            onClick={() => { if (!n.readAt) onMarkRead(n.id); onOpen(n); }}
             style={{
               display: 'flex', gap: 11, padding: '12px 16px',
               borderBottom: '1px solid var(--border-light)',
@@ -240,7 +242,7 @@ const ProfilePanel: React.FC<{
 
 export const TopBar: React.FC<{ onMenuClick?: () => void }> = ({ onMenuClick }) => {
   const { theme, toggle: toggleTheme } = useTheme();
-  const { user, logout } = useAuth();
+  const { user, logout, permissions } = useAuth();
   const navigate = useNavigate();
 
   const [notifOpen, setNotifOpen] = useState(false);
@@ -300,6 +302,13 @@ export const TopBar: React.FC<{ onMenuClick?: () => void }> = ({ onMenuClick }) 
       setNotifications(ns => ns.map(n => n.id === id ? { ...n, readAt: new Date().toISOString() } : n));
       setUnreadCount(c => Math.max(0, c - 1));
     } catch { /* silent */ }
+  };
+
+  const handleOpenNotification = (n: Notification) => {
+    const target = resolveNotificationTarget(n.actionUrl, p => permissions.can(p));
+    if (!target) return;
+    setNotifOpen(false);
+    navigate(target);
   };
 
   const handleMarkAll = async () => {
@@ -383,6 +392,7 @@ export const TopBar: React.FC<{ onMenuClick?: () => void }> = ({ onMenuClick }) 
               unreadCount={unreadCount}
               onMarkAll={handleMarkAll}
               onMarkRead={handleMarkRead}
+              onOpen={handleOpenNotification}
               onViewAll={() => { setNotifOpen(false); navigate('/settings'); }}
             />
           )}
