@@ -2,12 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Search, ChevronRight, X, Building2, User, Phone, Mail, ArrowRight,
-  FileText, Clock, UserCheck, Loader2, MapPin,
+  FileText, Clock, UserCheck, MapPin,
 } from 'lucide-react';
 import { toast } from '../components/notifications/notify';
 import { useAuth } from '../auth/context/AuthContext';
 import { Modal } from '../components/Modal';
 import { ContextPanel } from '../components/layout/ContextPanel';
+import { AssigneeSelectModal } from '../components/process/AssigneeSelectModal';
 import { ProcessActivitiesPanel } from '../components/process/ProcessActivitiesPanel';
 import { processService, processKeys, type ProcessActivity, type StageAction } from '../services/process.service';
 import { extractApiError } from '../utils/extractApiError';
@@ -142,75 +143,6 @@ export function ReturnToDocumentationDialog({
           disabled={(noteRequired && !note.trim()) || submitting}
           onClick={() => onConfirm(reason, note.trim())}>
           {submitting ? 'Returning…' : 'Return to Documentation'}
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
-// ─── Assignee picker ──────────────────────────────────────────────────────────
-// Simple single-select over tenant users → POST /cases/:id/assign. The shared
-// LeadAssignModal only supports a DOCUMENTATION context (writes Lead.ownerId), so
-// Process gets its own thin modal that hits the frozen assign endpoint directly.
-function AssigneeSelectModal({ docCase, onClose, onAssigned }: {
-  docCase: DocCase; onClose: () => void; onAssigned: () => void;
-}) {
-  const [search, setSearch] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(docCase.assignedUser?.id ?? null);
-
-  // Scoped to Process-role holders via GET /process/assignees (active-filtered server-side).
-  const { data: users = [], isLoading } = useQuery({
-    queryKey: processKeys.assignees(),
-    queryFn: () => processService.listAssignees(),
-    staleTime: 60_000,
-  });
-  const filtered = search.trim()
-    ? users.filter(u => `${u.firstName ?? ''} ${u.lastName ?? ''} ${u.email}`.toLowerCase().includes(search.toLowerCase()))
-    : users;
-
-  const assignMut = useMutation({
-    mutationFn: (userId: string) => processService.assignCase(docCase.id, userId),
-    onSuccess: () => { toast.success('Case assigned'); onAssigned(); },
-    onError: (err) => toast.error(extractApiError(err).message),
-  });
-
-  return (
-    <Modal isOpen onClose={onClose} title="Assign case" size="sm">
-      <div style={{ position: 'relative', marginBottom: 10 }}>
-        <Search size={13} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
-        <input autoFocus className="input" style={{ width: '100%', paddingLeft: 30 }} placeholder="Search employees…"
-          value={search} onChange={e => setSearch(e.target.value)} aria-label="Search employees" />
-      </div>
-      <div style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid var(--border-light)', borderRadius: 8, marginBottom: 12 }}>
-        {isLoading ? (
-          <p style={{ fontSize: 13, color: 'var(--text-tertiary)', padding: 16, textAlign: 'center' }}>Loading users…</p>
-        ) : filtered.length === 0 ? (
-          <p style={{ fontSize: 13, color: 'var(--text-tertiary)', padding: 16, textAlign: 'center' }}>No active employees found.</p>
-        ) : filtered.map(u => {
-          const sel = selectedId === u.id;
-          return (
-            <button key={u.id} type="button" onClick={() => setSelectedId(u.id)}
-              style={{
-                width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', border: 'none',
-                borderBottom: '1px solid var(--border-light)', cursor: 'pointer', textAlign: 'left',
-                background: sel ? 'rgba(37,99,235,0.08)' : 'transparent',
-              }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName(u)}</div>
-                <div style={{ fontSize: 11, color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{u.email}</div>
-              </div>
-              {sel && <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#2563eb', flexShrink: 0 }} />}
-            </button>
-          );
-        })}
-      </div>
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-        <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-        <button type="button" className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-          disabled={!selectedId || assignMut.isPending}
-          onClick={() => selectedId && assignMut.mutate(selectedId)}>
-          {assignMut.isPending ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <UserCheck size={13} />}
-          {assignMut.isPending ? 'Assigning…' : 'Assign'}
         </button>
       </div>
     </Modal>
@@ -635,9 +567,14 @@ function ProcessCaseDetailPanel({ caseId, onClose }: { caseId: string; onClose: 
 
       {showAssign && (
         <AssigneeSelectModal
-          docCase={docCase}
+          title="Assign case"
+          pool="owner"
+          current={docCase.assignedUser ? { id: docCase.assignedUser.id, name: displayName(docCase.assignedUser) } : null}
+          submitLabel="Assign"
+          onSubmit={id => processService.assignCase(docCase.id, id)}
           onClose={() => setShowAssign(false)}
-          onAssigned={() => {
+          onDone={() => {
+            toast.success('Case assigned');
             setShowAssign(false);
             qc.invalidateQueries({ queryKey: processKeys.case(caseId) });
             qc.invalidateQueries({ queryKey: ['process-cases'] });
