@@ -1,5 +1,5 @@
 // ponytail: hand-mirrored from ProtectedApp.tsx (static paths only); derive from a shared route table if routes start changing often.
-export const REGISTERED_ROUTES: { path: string; permission?: string }[] = [
+export const REGISTERED_ROUTES: { path: string; permission?: string; anyPermission?: string[] }[] = [
   { path: '/overview' },
   { path: '/leads' },
   { path: '/contacts' },
@@ -8,7 +8,7 @@ export const REGISTERED_ROUTES: { path: string; permission?: string }[] = [
   { path: '/invoices' },
   { path: '/payments' },
   { path: '/settings' },
-  { path: '/configuration' },
+  { path: '/configuration', anyPermission: ['case-field:view', 'case-type:view', 'case-engine:manage'] },
   { path: '/reports', permission: 'doc:view' },
   { path: '/process', permission: 'process:view' },
   { path: '/documentation' },
@@ -25,5 +25,6 @@ export function resolveNotificationTarget(
   const route = REGISTERED_ROUTES.find(r => r.path === pathname);
   if (!route) return null;
   if (route.permission && !can(route.permission)) return null;
+  if (route.anyPermission && !route.anyPermission.some(can)) return null;
   return actionUrl;
 }

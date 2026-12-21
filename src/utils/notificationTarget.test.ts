@@ -32,4 +32,8 @@ describe('resolveNotificationTarget', () => {
   it('ignores hash when matching the path', () => {
     expect(resolveNotificationTarget('/leads#x', none)).toBe('/leads#x');
   });
+  it('/configuration needs any one of its three permissions', () => {
+    expect(resolveNotificationTarget('/configuration', none)).toBeNull();
+    expect(resolveNotificationTarget('/configuration', p => p === 'case-type:view')).toBe('/configuration');
+  });
 });
