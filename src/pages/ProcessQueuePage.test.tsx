@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProcessQueuePage } from './ProcessQueuePage';
 import { processService } from '../services/process.service';
@@ -9,7 +9,7 @@ let granted: string[] = [];
 vi.mock('../auth/context/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u1' }, permissions: { can: (s: string) => granted.includes(s) } }),
 }));
-vi.mock('../components/notifications/notify', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('../components/notifications/notify', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 let engineOn = true;
 vi.mock('../hooks/useCaseFields', () => ({
   useCaseEngineSettings: () => ({ data: { caseOperationsEngineEnabled: engineOn } }),
@@ -61,11 +61,15 @@ const REPORT = {
   stageCycleTime: [],
 };
 
+const CASE_ID = '7c1d2e3f-1111-4222-8333-444455556666';
+const Url = () => <output data-testid="url">{useLocation().pathname + useLocation().search}</output>;
+const url = () => screen.getByTestId('url').textContent;
+
 let qc: QueryClient;
 const renderPage = (url = '/process') =>
   render(
     <QueryClientProvider client={qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[url]}><ProcessQueuePage /></MemoryRouter>
+      <MemoryRouter initialEntries={[url]}><ProcessQueuePage /><Url /><Link to={`/process?caseId=${CASE_ID}`}>open link</Link></MemoryRouter>
     </QueryClientProvider>,
   );
 
@@ -244,6 +248,56 @@ describe('ProcessQueuePage', () => {
       await screen.findByRole('tab', { name: 'Overview' });
     };
 
+    describe('?caseId= link', () => {
+      const selected = () => screen.getAllByRole('tab', { selected: true }).map(t => t.textContent);
+
+      it('opens the case on Components and strips the parameter', async () => {
+        vi.mocked(processService.getCase).mockResolvedValue(detail() as never);
+        renderPage(`/process?caseId=${CASE_ID}`);
+        expect(await screen.findByText('Power Connection Charges')).toBeTruthy();
+        expect(processService.getCase).toHaveBeenCalledWith(CASE_ID);
+        expect(selected()).toContain('Components (2)');
+        expect(url()).toBe('/process');
+      });
+
+      it('followed again while that case is open on another tab, returns to Components', async () => {
+        vi.mocked(processService.getCase).mockResolvedValue(detail() as never);
+        renderPage(`/process?caseId=${CASE_ID}`);
+        fireEvent.click(await screen.findByRole('tab', { name: 'Notes' }));
+        expect(selected()).toContain('Notes');
+        fireEvent.click(screen.getByText('open link'));
+        await waitFor(() => expect(selected()).toContain('Components (2)'));
+      });
+
+      it('a normal row click still opens Overview', async () => {
+        await open();
+        expect(selected()).toContain('Overview');
+      });
+
+      it('engine off: falls back to Overview (there is no Components tab)', async () => {
+        engineOn = false;
+        vi.mocked(processService.getCase).mockResolvedValue(detail() as never);
+        renderPage(`/process?caseId=${CASE_ID}`);
+        await screen.findByRole('tab', { name: 'Overview' });
+        expect(selected()).toContain('Overview');
+        expect(screen.queryByText('Power Connection Charges')).toBeNull();
+      });
+
+      it.each(['not-a-uuid', ''])('malformed id "%s": unavailable, no request', async (id) => {
+        renderPage(`/process?caseId=${id}`);
+        expect(await screen.findByText('This item is unavailable')).toBeTruthy();
+        expect(processService.getCase).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Back to cases' }));
+        await waitFor(() => expect(screen.queryByText('This item is unavailable')).toBeNull());
+      });
+
+      it('a case that fails to load shows the same state instead of spinning forever', async () => {
+        vi.mocked(processService.getCase).mockRejectedValue({ response: { status: 404 } });
+        renderPage(`/process?caseId=${CASE_ID}`);
+        expect(await screen.findByText('This item is unavailable')).toBeTruthy();
+      });
+    });
+
     it('Accept hidden without view-all', async () => {
       granted = ['process:view', 'process:accept', 'process:return'];
       renderPage();
@@ -407,6 +461,60 @@ describe('ProcessQueuePage', () => {
       fireEvent.change(screen.getByRole('textbox', { name: 'Search components' }), { target: { value: 'duty' } });
       expect(screen.queryByText('GreenVolt Pvt Ltd')).toBeNull();
       expect(screen.getByText('GrantWise Foods')).toBeTruthy();
+    });
+
+    describe('?caseId= link', () => {
+      const mine = () => [
+        row('s1', {}, { id: CASE_ID }), row('s2', { processStatus: 'NOT_STARTED' }, { id: CASE_ID }),
+        row('s3', {}, { id: 'other', company: 'GrantWise Foods', caseNumber: 'HPX-3MZP-0QDE' }),
+      ];
+
+      it('shows only my components on that case; removing the chip shows all', async () => {
+        vi.mocked(processService.listMyComponents).mockResolvedValue(mine() as never);
+        renderPage(`/process?caseId=${CASE_ID}`);
+        expect((await screen.findAllByText('GreenVolt Pvt Ltd')).length).toBe(2);
+        expect(screen.queryByText('GrantWise Foods')).toBeNull();
+        expect(screen.getByTestId('kpi-in progress').textContent).toContain('1');
+        fireEvent.click(screen.getByRole('button', { name: 'Show all cases (now: HPX-7K2Q-91XA)' }));
+        expect(await screen.findByText('GrantWise Foods')).toBeTruthy();
+        expect(url()).toBe('/process');
+        expect(processService.getCase).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['none of my components are on it', CASE_ID, () => [row('s3', {}, { id: 'other' })]],
+        ['I have no components at all', CASE_ID, () => []],
+        ['malformed id', 'not-a-uuid', mine],
+      ])('%s: unavailable, with no case detail and no case request', async (_n, id, data) => {
+        vi.mocked(processService.listMyComponents).mockResolvedValue(data() as never);
+        renderPage(`/process?caseId=${id}`);
+        expect(await screen.findByText('This item is unavailable')).toBeTruthy();
+        expect(document.body.textContent).not.toMatch(/HPX-|GreenVolt|GrantWise/);
+        expect(screen.queryByText(id)).toBeNull();
+        expect(processService.getCase).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Show all my components' }));
+        await waitFor(() => expect(screen.queryByText('This item is unavailable')).toBeNull());
+      });
+
+      it('refetches on arrival, so a just-assigned component is there', async () => {
+        vi.mocked(processService.listMyComponents).mockResolvedValueOnce([row('s3', {}, { id: 'other', company: 'GrantWise Foods' })] as never);
+        renderPage();
+        await screen.findByText('GrantWise Foods');
+        vi.mocked(processService.listMyComponents).mockResolvedValue(mine() as never);
+        fireEvent.click(screen.getByText('open link'));
+        expect((await screen.findAllByText('GreenVolt Pvt Ltd')).length).toBe(2);
+      });
+
+      it('opening and closing a component keeps the case filter', async () => {
+        vi.mocked(processService.listMyComponents).mockResolvedValue([row(UUID, {}, { id: CASE_ID }), mine()[2]] as never);
+        vi.mocked(processService.getComponent).mockResolvedValue(detail() as never);
+        renderPage(`/process?caseId=${CASE_ID}`);
+        fireEvent.click(await screen.findByText('GreenVolt Pvt Ltd'));
+        await screen.findByText('Requirements');
+        fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+        expect(url()).toBe(`/process?caseId=${CASE_ID}`);
+        expect(screen.queryByText('GrantWise Foods')).toBeNull();
+      });
     });
 
     it('zero components shows "Nothing assigned to you yet"', async () => {

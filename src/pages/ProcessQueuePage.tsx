@@ -409,22 +409,38 @@ function ComponentStatusButton({ sel, onDone, received, total }: { sel: Selected
   );
 }
 
-function ProcessCaseDetailPanel({ caseId, onClose }: { caseId: string; onClose: () => void }) {
+// One state for malformed, foreign, reassigned and failed links, so none of them reveals which it was.
+function Unavailable({ actionLabel, onAction }: { actionLabel: string; onAction: () => void }) {
+  return (
+    <div role="status" style={{ padding: 'var(--space-8) var(--space-6)' }}>
+      <EmptyState title="This item is unavailable"
+        action={<button type="button" className="btn btn-secondary" onClick={onAction}>{actionLabel}</button>}>
+        It may have been reassigned, or you may not have access.
+      </EmptyState>
+    </div>
+  );
+}
+
+// An empty caseId is a malformed ?caseId= link.
+function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { caseId: string; initialTab?: DetailTab; onClose: () => void }) {
   const { permissions } = useAuth();
-  const [tab, setTab] = useState<DetailTab>('overview');
+  const [chosenTab, setTab] = useState<DetailTab>(initialTab);
   const [showAssign, setShowAssign] = useState(false);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const qc = useQueryClient();
   const engineOn = !!useCaseEngineSettings().data?.caseOperationsEngineEnabled;
+  const tab = chosenTab === 'components' && !engineOn ? 'overview' : chosenTab;
 
-  const { data: docCase, isLoading } = useQuery({
+  const { data: docCase, isLoading, isError } = useQuery({
     queryKey: processKeys.case(caseId),
     queryFn: () => processService.getCase(caseId),
+    enabled: !!caseId,
     staleTime: 10_000,
   });
 
   const canAssign = permissions.can('process:assign');
 
+  if (!caseId || (isError && !docCase)) return <Unavailable actionLabel="Back to cases" onAction={onClose} />;
   if (isLoading || !docCase) {
     return (
       <div style={{ padding: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', height: 200 }}>
@@ -764,14 +780,7 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
   });
 
   if (!valid || engineOff || isError) {
-    return (
-      <div role="status" style={{ padding: 'var(--space-8) var(--space-6)' }}>
-        <EmptyState title="This item is unavailable"
-          action={<button type="button" className="btn btn-secondary" onClick={onClose}>Back to my components</button>}>
-          It may have been reassigned, or you may not have access.
-        </EmptyState>
-      </div>
-    );
+    return <Unavailable actionLabel="Back to my components" onAction={onClose} />;
   }
   if (isLoading || !data) return <div style={{ padding: 'var(--space-6)' }}><LoadingRows rows={4} /></div>;
 
@@ -848,16 +857,20 @@ const COMP_PILLS: { key: CompFilter; label: string }[] = [
 ];
 const isBlocked = (r: MyComponentRow) => r.requirementStatuses.includes('BLOCKED');
 
-function MyComponentsView({ onOpen }: { onOpen: (selectionId: string) => void }) {
+// caseId (from a ?caseId= link) only narrows rows the server already scoped to this user.
+function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | null; onClearCase: () => void; onOpen: (selectionId: string) => void }) {
+  const qc = useQueryClient();
   const [filter, setFilter] = useState<CompFilter>('');
   const [search, setSearch] = useState('');
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isLoading, isFetching, isError, error } = useQuery({
     queryKey: processKeys.myComponents(),
     queryFn: () => processService.listMyComponents(),
     staleTime: 15_000,
   });
-  const all = useMemo(() => [...(data ?? [])].sort((a, b) =>
-    (a.case.frozen ? 3 : 0) + COMP_ORDER[a.processStatus] - ((b.case.frozen ? 3 : 0) + COMP_ORDER[b.processStatus])), [data]);
+  // The link usually announces a new assignment, which a cached list wouldn't have yet.
+  useEffect(() => { if (caseId) void qc.invalidateQueries({ queryKey: processKeys.myComponents() }); }, [caseId, qc]);
+  const all = useMemo(() => (data ?? []).filter(r => caseId === null || r.case.id === caseId).sort((a, b) =>
+    (a.case.frozen ? 3 : 0) + COMP_ORDER[a.processStatus] - ((b.case.frozen ? 3 : 0) + COMP_ORDER[b.processStatus])), [data, caseId]);
 
   const count = (k: CompFilter) => k === '' ? all.length : k === 'BLOCKED' ? all.filter(isBlocked).length : all.filter(r => r.processStatus === k).length;
   const q = search.trim().toLowerCase();
@@ -867,10 +880,21 @@ function MyComponentsView({ onOpen }: { onOpen: (selectionId: string) => void })
 
   if (isLoading) return <LoadingRows rows={5} />;
   if (isError) return <p role="alert" style={{ fontSize: 13, color: 'var(--color-danger)', padding: '20px 12px' }}>Could not load your components: {extractApiError(error).message}</p>;
-  if (all.length === 0) return <EmptyState title="Nothing assigned to you yet" />;
+  if (all.length === 0) {
+    if (caseId === null) return <EmptyState title="Nothing assigned to you yet" />;
+    if (isFetching && UUID_RE.test(caseId)) return <LoadingRows rows={5} />;
+    return <Unavailable actionLabel="Show all my components" onAction={onClearCase} />;
+  }
+  const caseLabel = all[0].case.caseNumber ?? all[0].case.company ?? 'one case';
 
   return (
     <>
+      {caseId !== null && (
+        <button type="button" className="btn btn-secondary" onClick={onClearCase} aria-label={`Show all cases (now: ${caseLabel})`}
+          style={{ height: 24, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 'var(--space-4)' }}>
+          Case {caseLabel} <X size={12} aria-hidden="true" />
+        </button>
+      )}
       <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-6)', flexWrap: 'wrap' }}>
         <Tile label="Not started" value={count('NOT_STARTED')} />
         <Tile label="In progress" value={count('IN_PROGRESS')} />
@@ -1010,12 +1034,24 @@ export const ProcessQueuePage: React.FC = () => {
   const engineOff = !engineQ.isLoading && !engineQ.data?.caseOperationsEngineEnabled;
   const [params, setParams] = useSearchParams();
   const componentId = params.get('component');
-  const closeComponent = () => setParams(prev => { const n = new URLSearchParams(prev); n.delete('component'); return n; }, { replace: true });
+  const dropParam = (key: string) => setParams(prev => { const n = new URLSearchParams(prev); n.delete(key); return n; }, { replace: true });
+  const closeComponent = () => dropParam('component');
   const openComponent = (id: string) => setParams(prev => { const n = new URLSearchParams(prev); n.set('component', id); return n; });
   const [statusBucket, setStatusBucket] = useState('');
   const [rawSearch, setRawSearch] = useState('');
   const [search, setSearch] = useState('');
-  const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
+  const [openCase, setOpenCase] = useState<{ id: string; tab?: DetailTab; link: number } | null>(null);
+  const setSelectedCaseId = (id: string | null) => setOpenCase(prev => id === null ? null : { ...prev, id, link: prev?.link ?? 0 });
+
+  // ?caseId= (bulk-assign notification). Case viewers get the case itself, opened on Components;
+  // everyone else keeps the param as a filter over their own components (MyComponentsView).
+  const linkedCaseId = params.get('caseId');
+  useEffect(() => {
+    if (!viewAll || linkedCaseId === null) return;
+    // `link` remounts the panel, so following the link again returns to Components.
+    setOpenCase(prev => ({ id: UUID_RE.test(linkedCaseId) ? linkedCaseId : '', tab: 'components', link: (prev?.link ?? 0) + 1 }));
+    setParams(prev => { const n = new URLSearchParams(prev); n.delete('caseId'); return n; }, { replace: true });
+  }, [viewAll, linkedCaseId, setParams]);
 
   // 400ms debounce — matches Documentation / Leads pages.
   useEffect(() => {
@@ -1147,7 +1183,7 @@ export const ProcessQueuePage: React.FC = () => {
       : view === 'components' ? (
         engineOff
           ? <EmptyState title="Component work isn't enabled for this organization" />
-          : <MyComponentsView onOpen={openComponent} />
+          : <MyComponentsView caseId={viewAll ? null : linkedCaseId} onClearCase={() => dropParam('caseId')} onOpen={openComponent} />
       ) : (
       <>
       {/* KPI tiles */}
@@ -1232,8 +1268,8 @@ export const ProcessQueuePage: React.FC = () => {
       </ContextPanel>
 
       {/* Detail panel */}
-      <ContextPanel isOpen={!!selectedCaseId} onClose={() => setSelectedCaseId(null)} width={960} hideCloseButton ariaLabel="Process case">
-        {selectedCaseId && <ProcessCaseDetailPanel caseId={selectedCaseId} onClose={() => setSelectedCaseId(null)} />}
+      <ContextPanel isOpen={!!openCase} onClose={() => setSelectedCaseId(null)} width={960} hideCloseButton ariaLabel="Process case">
+        {openCase && <ProcessCaseDetailPanel key={openCase.link} caseId={openCase.id} initialTab={openCase.tab} onClose={() => setSelectedCaseId(null)} />}
       </ContextPanel>
 
       {returning && (
