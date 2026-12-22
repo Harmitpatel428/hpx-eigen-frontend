@@ -31,6 +31,9 @@ export function ComponentStatusChip({ status }: { status?: ComponentProcessStatu
   return <span style={{ justifySelf: 'start', padding: '3px 8px', borderRadius: 'var(--radius-full)', fontSize: 11, fontWeight: 600, background: st.bg, color: st.color }}>{st.label}</span>;
 }
 
+// .list-row:hover sets margin and padding; pinning both here keeps the row's box identical on hover.
+const ROW = { display: 'block', margin: '0 calc(var(--space-4) * -1)', padding: 'var(--space-2) var(--space-4)' } as const;
+
 const compact = { height: 24, padding: '0 10px', fontSize: 12 } as const;
 
 export function PolicyComponentList({ assignments, documents, phase, showBlocked, canAssign, expandable, renderExpanded, onAssigned }: Props) {
@@ -66,7 +69,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
                 const open = expandable && expandedId === sel.selectionId;
                 const panelId = `component-panel-${sel.selectionId}`;
                 return (
-                  <li key={sel.selectionId} className="list-row" style={{ display: 'block', padding: 'var(--space-2) 0' }}>
+                  <li key={sel.selectionId} className="list-row" style={ROW}>
                     <div style={{ display: 'grid', gridTemplateColumns: cols.join(' '), alignItems: 'center', columnGap: 'var(--space-4)' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                         <span role="img" aria-label={sel.component.isMandatory ? 'Mandatory' : 'Optional'}

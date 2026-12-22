@@ -3,6 +3,7 @@ import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PolicyComponentList } from './PolicyComponentList';
 import type { DocCasePolicyAssignment, DocCaseDocument } from '../../types';
+import { readFileSync } from 'node:fs';
 
 vi.mock('../notifications/notify', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../../services/process.service', () => ({
@@ -103,5 +104,19 @@ describe('PolicyComponentList', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dental' }));
     expect(screen.queryByText('detail Medical')).toBeNull();
     expect(screen.getByText('detail Dental')).toBeTruthy();
+  });
+
+  // jsdom has no layout, so guard the cause: anything `.list-row:hover` sets that could move or
+  // resize the row must be pinned by the row's own inline style (which outranks the stylesheet).
+  it('hover cannot change the row geometry', () => {
+    const indexCss = readFileSync('src/index.css', 'utf8'); // vitest stubs CSS imports to ''
+    const hover = indexCss.match(/\.list-row:hover\s*\{([^}]*)\}/)?.[1] ?? '';
+    const props = hover.split(';').map(d => d.split(':')[0].trim()).filter(Boolean);
+    expect(props).toContain('margin'); // the rule was found and still has the layout-affecting declaration
+    const paintOnly = ['background', 'background-color', 'border-radius', 'border-color', 'border-bottom-color', 'color', 'box-shadow', 'outline', 'opacity'];
+    renderList({ a: [comp('s1', 'Medical')], canAssign: true });
+    const row = screen.getByRole('listitem');
+    const unpinned = props.filter(p => !paintOnly.includes(p) && !row.style.getPropertyValue(p));
+    expect(unpinned).toEqual([]);
   });
 });
