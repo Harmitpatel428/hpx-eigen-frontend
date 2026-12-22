@@ -4,6 +4,7 @@ import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProcessQueuePage } from './ProcessQueuePage';
 import { processService } from '../services/process.service';
+import { toast } from '../components/notifications/notify';
 
 let granted: string[] = [];
 vi.mock('../auth/context/AuthContext', () => ({
@@ -352,6 +353,27 @@ describe('ProcessQueuePage', () => {
       expect(processService.getCase).toHaveBeenCalledTimes(1);
     });
 
+    describe('Activities tab', () => {
+      it('sends the chosen local time as an exact moment', async () => {
+        granted = [...granted, 'process:activity:write'];
+        await open();
+        fireEvent.click(within(screen.getByRole('tablist', { name: 'Case sections' })).getByRole('tab', { name: 'Activities' }));
+        fireEvent.change(await screen.findByLabelText('Activity subject'), { target: { value: 'Call bank' } });
+        fireEvent.change(screen.getByLabelText('Schedule (optional)'), { target: { value: '2028-02-29T10:00' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+        await waitFor(() => expect(processService.createCaseActivity).toHaveBeenCalledWith('c1',
+          { type: 'FOLLOW_UP', subject: 'Call bank', scheduledAt: new Date(2028, 1, 29, 10, 0).toISOString() }));
+      });
+
+      it('a feed that failed to load says so instead of "none yet"', async () => {
+        vi.mocked(processService.listCaseActivities).mockRejectedValueOnce(new Error('boom'));
+        await open();
+        fireEvent.click(within(screen.getByRole('tablist', { name: 'Case sections' })).getByRole('tab', { name: 'Activities' }));
+        expect((await screen.findByRole('alert')).textContent).toContain('Could not load activities: boom');
+        expect(screen.queryByText('No Process activities on this case yet.')).toBeNull();
+      });
+    });
+
     it('Requirements rows show component provenance and "Manually added"', async () => {
       await open();
       fireEvent.click(screen.getByRole('tab', { name: /^Requirements/ }));
@@ -573,6 +595,25 @@ describe('ProcessQueuePage', () => {
         await open(detail());
         fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
         await waitFor(() => expect(processService.componentAction).toHaveBeenCalledWith(UUID, 'start'));
+      });
+
+      it.each([
+        ['status change', () => { vi.mocked(processService.componentAction).mockRejectedValueOnce({ response: { status: 404 } }); fireEvent.click(screen.getByRole('button', { name: 'Start work' })); }],
+        ['annotation', () => { vi.mocked(processService.annotateRequirement).mockRejectedValueOnce({ response: { status: 404 } }); fireEvent.change(screen.getAllByRole('combobox', { name: 'Process status' })[1], { target: { value: 'BLOCKED' } }); }],
+      ])('a refused %s reloads the component, so one reassigned away stops looking editable', async (_what, act) => {
+        await open(detail());
+        vi.mocked(processService.getComponent).mockRejectedValue({ response: { status: 404 } });
+        act();
+        expect(await screen.findByText('This item is unavailable')).toBeTruthy();
+      });
+
+      it('a save that never reached the server keeps the panel as it was', async () => {
+        await open(detail());
+        vi.mocked(processService.componentAction).mockRejectedValueOnce(new Error('Network Error'));
+        fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Network Error'));
+        expect(processService.getComponent).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('button', { name: 'Start work' })).toBeTruthy();
       });
 
       it('in progress shows Mark complete with the not-received hint', async () => {

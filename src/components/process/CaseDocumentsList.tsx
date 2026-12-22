@@ -33,9 +33,9 @@ function Rows({ rows }: { rows: CaseDocumentRow[] }) {
   return (
     <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
       {rows.map(r => (
-        <li key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', padding: 'var(--space-2) var(--space-3)', background: 'var(--bg-subtle)', borderRadius: 'var(--radius-md)', marginBottom: 'var(--space-1)' }}>
+        <li key={r.id} className="sm-wrap" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', padding: 'var(--space-2) var(--space-3)', background: 'var(--bg-subtle)', borderRadius: 'var(--radius-md)', marginBottom: 'var(--space-1)' }}>
           <FileText size={13} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-          <span title={r.name} style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</span>
+          <span title={r.name} className="sm-name sm-text" style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</span>
           <DocStatusChip status={r.status} />
           <span style={{ width: 124, flexShrink: 0, textAlign: 'right', fontSize: 12, color: r.uploadedAt ? 'var(--text-secondary)' : 'var(--text-tertiary)' }}>
             {r.uploadedAt ? `Uploaded ${formatDateDMY(r.uploadedAt)}` : 'Not uploaded'}

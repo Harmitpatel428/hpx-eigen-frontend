@@ -169,7 +169,6 @@ function buildAdapter(canViewAll: boolean): ActivitiesAdapter {
     defaultCreateType: 'FOLLOW_UP',
     isSelectable: (vm) => vm.state === 'PENDING',
     editNeedsFocus: false,
-    loadErrorMsg: 'Could not load activities.',
     onCompleteSuccess: (qc) => { qc.invalidateQueries({ queryKey: ['process-activities-global'] }); },
     onCompleteError: () => { toast.error('Could not complete activity.'); },
     onBulkError: () => { toast.error('Could not complete activities.'); },

@@ -96,8 +96,8 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
                 const panelId = `component-panel-${sel.selectionId}`;
                 return (
                   <li key={sel.selectionId} className="list-row" style={ROW}>
-                    <div style={{ display: 'grid', gridTemplateColumns: cols.join(' '), alignItems: 'center', columnGap: 'var(--space-4)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                    <div className="sm-wrap" style={{ display: 'grid', gridTemplateColumns: cols.join(' '), alignItems: 'center', columnGap: 'var(--space-4)' }}>
+                      <div className={showAction ? 'sm-name sm-name--action' : 'sm-name'} style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                         {showAction && caseId && (
                           <input type="checkbox" style={CHECK} aria-label={`Select ${name}`}
                             checked={picked.has(sel.selectionId)} onChange={e => pick([sel], e.target.checked)} />
@@ -105,30 +105,30 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
                         <span role="img" aria-label={sel.component.isMandatory ? 'Mandatory' : 'Optional'}
                           style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: sel.component.isMandatory ? 'var(--color-danger)' : 'var(--text-tertiary)' }} />
                         {expandable ? (
-                          <button type="button" aria-expanded={!!open} aria-controls={open ? panelId : undefined}
+                          <button type="button" className="sm-text" aria-expanded={!!open} aria-controls={open ? panelId : undefined}
                             onClick={() => setExpandedId(open ? null : sel.selectionId)}
                             style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13, color: 'var(--text-primary)', textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {name}
                           </button>
                         ) : (
-                          <span style={{ fontSize: 13, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+                          <span className="sm-text" style={{ fontSize: 13, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
                         )}
                       </div>
                       {detailed && (
                         <>
-                          <div style={{ fontSize: 12, minWidth: 0, color: name$ ? 'var(--text-secondary)' : 'var(--text-tertiary)' }}>
+                          <div className="sm-line" style={{ fontSize: 12, minWidth: 0, color: name$ ? 'var(--text-secondary)' : 'var(--text-tertiary)' }}>
                             {name$ ?? 'Unassigned'}
                             {sel.assignee?.eligible === false && <span style={{ fontSize: 11, color: 'var(--color-warning)', marginLeft: 6 }}>Not eligible</span>}
                           </div>
-                          <ComponentStatusChip status={sel.processStatus} />
+                          <div className="sm-after"><ComponentStatusChip status={sel.processStatus} /></div>
                           {total === 0 ? (
-                            <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>No requirements</span>
+                            <span className="sm-after" style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>No requirements</span>
                           ) : (
-                            <ProgressBar pct={Math.round((received / total) * 100)} ready={received === total}
-                              label={`${received}/${total}`} ariaValueText={`${received} of ${total} requirements received`} />
+                            <div className="sm-after sm-grow"><ProgressBar pct={Math.round((received / total) * 100)} ready={received === total}
+                              label={`${received}/${total}`} ariaValueText={`${received} of ${total} requirements received`} /></div>
                           )}
                           {showBlocked && (
-                            <span role={blocked > 0 ? 'img' : undefined} aria-label={blocked > 0 ? `${blocked} blocked` : undefined} style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-danger)' }}>
+                            <span className="sm-after" role={blocked > 0 ? 'img' : undefined} aria-label={blocked > 0 ? `${blocked} blocked` : undefined} style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-danger)' }}>
                               {blocked > 0 ? `⚠ ${blocked}` : null}
                             </span>
                           )}

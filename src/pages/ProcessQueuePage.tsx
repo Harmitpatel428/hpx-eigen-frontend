@@ -134,6 +134,17 @@ export function ReturnToDocumentationDialog({
 // ─── Case detail panel (ContextPanel) ─────────────────────────────────────────
 type DetailTab = 'overview' | 'components' | 'timeline' | 'stages' | 'requirements' | 'documents' | 'notes' | 'activities';
 
+/** Toast a failed save. If the server refused it, our copy is stale (reassigned, completed, frozen): reload it. */
+const onSaveError = (refresh: () => void) => (e: unknown) => {
+  const { message, status } = extractApiError(e);
+  toast.error(message);
+  if (status && status < 500) refresh();
+};
+
+const loadError = (what: string, error: unknown) => (
+  <p role="alert" style={{ fontSize: 13, color: 'var(--color-danger)' }}>Could not load {what}: {extractApiError(error).message}</p>
+);
+
 // ─── Per-case Process activity feed (Phase 1b) ────────────────────────────────
 // scheduledAt => PENDING follow-up; empty => COMPLETED log entry (mirrors Doc semantics).
 function ProcessActivitiesTab({ caseId }: { caseId: string }) {
@@ -144,21 +155,21 @@ function ProcessActivitiesTab({ caseId }: { caseId: string }) {
   const [subject, setSubject] = useState('');
   const [when, setWhen] = useState('');
 
-  const { data: acts = [], isLoading } = useQuery({
+  const { data: acts = [], isLoading, error } = useQuery({
     queryKey: processKeys.activities(caseId),
     queryFn: () => processService.listCaseActivities(caseId),
     staleTime: 10_000,
   });
   const invalidate = () => qc.invalidateQueries({ queryKey: processKeys.activities(caseId) });
   const addMut = useMutation({
-    mutationFn: () => processService.createCaseActivity(caseId, { type, subject: subject.trim(), scheduledAt: when || undefined }),
+    mutationFn: () => processService.createCaseActivity(caseId, { type, subject: subject.trim(), scheduledAt: when ? new Date(when).toISOString() : undefined }), // the input is local time without a zone
     onSuccess: () => { setSubject(''); setWhen(''); invalidate(); },
     onError: (e) => toast.error(extractApiError(e).message),
   });
   const doneMut = useMutation({
     mutationFn: (id: string) => processService.completeActivity(id),
     onSuccess: () => invalidate(),
-    onError: (e) => toast.error(extractApiError(e).message),
+    onError: onSaveError(invalidate),
   });
 
   const actorName = (a: ProcessActivity) => a.actor ? `${a.actor.firstName ?? ''} ${a.actor.lastName ?? ''}`.trim() : '';
@@ -179,7 +190,7 @@ function ProcessActivitiesTab({ caseId }: { caseId: string }) {
       )}
       {isLoading ? (
         <p style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>Loading activities…</p>
-      ) : acts.length === 0 ? (
+      ) : error && acts.length === 0 ? loadError('activities', error) : acts.length === 0 ? (
         <p style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>No Process activities on this case yet.</p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -217,7 +228,7 @@ function RequirementProcessStatus({ caseId, req, readOnly }: { caseId: string; r
   const mut = useMutation({
     mutationFn: (v: string | null) => processService.annotateRequirement(caseId, req.id, v),
     onSuccess: () => invalidateComponentData(qc),
-    onError: (e) => toast.error(extractApiError(e).message),
+    onError: onSaveError(() => invalidateComponentData(qc)),
   });
   if (!canAnnotate || readOnly) {
     return req.processRequirementStatus
@@ -309,13 +320,14 @@ function StagesTab({ caseId }: { caseId: string }) {
   const actMut = useMutation({
     mutationFn: ({ stageId, action }: { stageId: string; action: StageAction }) => processService.stageAction(caseId, stageId, action),
     onSuccess: () => qc.invalidateQueries({ queryKey: processKeys.timeline(caseId) }),
-    onError: (e) => toast.error(extractApiError(e).message),
+    onError: onSaveError(() => qc.invalidateQueries({ queryKey: processKeys.timeline(caseId) })),
   });
 
   if (isLoading) return <p style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>Loading stages…</p>;
   // Engine disabled for the tenant → degrade gracefully (Q6).
   if (httpStatus === 403) return <div className="surface" style={{ padding: 16, fontSize: 13, color: 'var(--text-tertiary)', borderRadius: 8 }}>Stage tracking isn’t enabled for this tenant.</div>;
-  if (httpStatus === 404 || !data?.timeline) return <InitializeTimeline caseId={caseId} />;
+  if (error && httpStatus !== 404) return loadError('stages', error);
+  if (!data?.timeline) return <InitializeTimeline caseId={caseId} />;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -348,10 +360,10 @@ const MICRO: React.CSSProperties = { fontSize: 11, color: 'var(--text-tertiary)'
 
 function RequirementRow({ caseId, d, readOnly, micro }: { caseId: string; d: ReqLike & Pick<DocCaseDocument, 'name' | 'isMandatory' | 'status'>; readOnly: boolean; micro?: React.ReactNode }) {
   return (
-    <div style={REQ_ROW}>
+    <div className="sm-wrap" style={REQ_ROW}>
       <span style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: d.isMandatory ? 'var(--color-danger)' : 'var(--text-tertiary)' }} title={d.isMandatory ? 'Mandatory' : 'Optional'} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name}</div>
+      <div className="sm-name" style={{ flex: 1, minWidth: 0 }}>
+        <div className="sm-text" style={{ fontSize: 13, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name}</div>
         {micro && <div style={MICRO}>{micro}</div>}
       </div>
       <DocStatusChip status={d.status} />
@@ -373,7 +385,7 @@ function ComponentStatusButton({ sel, onDone, received, total }: { sel: Selected
   const mut = useMutation({
     mutationFn: () => processService.componentAction(sel.selectionId, cfg.action),
     onSuccess: onDone,
-    onError: (e) => toast.error(extractApiError(e).message),
+    onError: onSaveError(onDone),
   });
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 'var(--space-2)' }}>
@@ -486,9 +498,9 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       {/* Header */}
       <div style={{ padding: 'var(--space-6) var(--space-6) 0', flexShrink: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0 }}>
+        <div className="sm-wrap" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0 }}>
           <Building2 size={20} style={{ flexShrink: 0, color: 'var(--text-tertiary)' }} />
-          <h2 title={companyName} className="type-h1" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
+          <h2 title={companyName} className="type-h1 sm-line sm-text" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
             {companyName}
           </h2>
           <span style={{
@@ -744,7 +756,7 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
   const mut = useMutation({
     mutationFn: () => processService.componentAction(selectionId, cfg.action),
     onSuccess: refresh,
-    onError: (e) => toast.error(extractApiError(e).message),
+    onError: onSaveError(refresh),
   });
 
   if (!valid || engineOff || isError) {
@@ -761,8 +773,8 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
       <div style={{ padding: 'var(--space-6)', flexShrink: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0 }}>
-          <h2 title={d.componentName} className="type-h1" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{d.componentName}</h2>
+        <div className="sm-wrap" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0 }}>
+          <h2 title={d.componentName} className="type-h1 sm-line sm-text" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{d.componentName}</h2>
           <ComponentStatusChip status={d.processStatus} />
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0 }}>
             {viewAll && (
@@ -888,7 +900,7 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
         <input className="input" style={{ width: '100%', paddingLeft: 30, height: 28, fontSize: 13 }}
           placeholder="Search components…" value={search} onChange={e => setSearch(e.target.value)} aria-label="Search components" />
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: COMP_GRID, gap: 12, padding: '6px 12px', borderBottom: '1px solid var(--border-medium)' }}>
+      <div className="sm-hide" style={{ display: 'grid', gridTemplateColumns: COMP_GRID, gap: 12, padding: '6px 12px', borderBottom: '1px solid var(--border-medium)' }}>
         {['Case', 'Policy · Component', 'Status', 'Received', '', ''].map((h, i) => (
           <div key={i} style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.02em', color: 'var(--text-tertiary)' }}>{h}</div>
         ))}
@@ -897,15 +909,15 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
         const { received, total, blocked } = fractionFromStatuses(r.requirementStatuses);
         const ellipsis = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
         return (
-          <div key={r.selectionId} className="dense-row" role="button" tabIndex={0}
+          <div key={r.selectionId} className="dense-row sm-wrap" role="button" tabIndex={0}
             onClick={() => onOpen(r.selectionId)}
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(r.selectionId); } }}
             style={{ display: 'grid', gridTemplateColumns: COMP_GRID, alignItems: 'center', gap: 12, cursor: 'pointer', padding: '8px 12px', borderBottom: '1px solid var(--border-light)' }}>
-            <div style={{ minWidth: 0 }}>
+            <div className="sm-name" style={{ minWidth: 0 }}>
               <div title={r.case.company ?? undefined} style={{ fontWeight: 600, fontSize: 13, color: 'var(--text-primary)', ...ellipsis }}>{r.case.company || 'Company not set'}</div>
               {r.case.caseNumber && <div style={{ fontFamily: 'monospace', fontSize: 11, color: 'var(--text-tertiary)', ...ellipsis }}>{r.case.caseNumber}</div>}
             </div>
-            <div style={{ minWidth: 0 }}>
+            <div className="sm-name" style={{ minWidth: 0 }}>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', ...ellipsis }}>{r.policyName}</div>
               <div style={{ fontSize: 13, color: 'var(--text-primary)', ...ellipsis }}>{r.componentName}</div>
             </div>
@@ -940,12 +952,12 @@ const CASE_GRID = 'minmax(200px,1.8fr) minmax(130px,1fr) minmax(120px,1fr) 160px
 
 function CaseRow({ docCase, onOpen, actions }: { docCase: DocCase; onOpen: () => void; actions: React.ReactNode }) {
   return (
-    <div className="dense-row" onClick={onOpen}
+    <div className="dense-row sm-wrap" onClick={onOpen}
       style={{
         display: 'grid', gridTemplateColumns: CASE_GRID, alignItems: 'center', gap: 12,
         cursor: 'pointer', padding: '8px 12px', borderBottom: '1px solid var(--border-light)',
       }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+      <div className="sm-name" style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
         <Avatar first={docCase.lead.firstName} last={docCase.lead.lastName} />
         <div style={{ minWidth: 0 }}>
           <div title={docCase.lead.company ?? undefined} style={{ fontWeight: 600, fontSize: 13, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -960,7 +972,7 @@ function CaseRow({ docCase, onOpen, actions }: { docCase: DocCase; onOpen: () =>
       <div style={{ fontSize: 12, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
         {assignedName(docCase)}
       </div>
-      <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+      <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginLeft: 'auto' }}>
         {actions}
         <ChevronRight size={14} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
       </div>
@@ -1199,7 +1211,7 @@ export const ProcessQueuePage: React.FC = () => {
       </div>
 
       {/* List header */}
-      <div style={{ display: 'grid', gridTemplateColumns: CASE_GRID, gap: 12, padding: '6px 12px', borderBottom: '1px solid var(--border-medium)' }}>
+      <div className="sm-hide" style={{ display: 'grid', gridTemplateColumns: CASE_GRID, gap: 12, padding: '6px 12px', borderBottom: '1px solid var(--border-medium)' }}>
         {['Lead', 'Status', 'Assigned', ''].map((h, i) => (
           <div key={i} style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.02em', color: 'var(--text-tertiary)', textAlign: i === 3 ? 'right' : 'left' }}>{h}</div>
         ))}

@@ -45,6 +45,17 @@ describe('AssigneeSelectModal', () => {
     expect(screen.getByText('Case owners need a Process Manager role.')).toBeTruthy();
   });
 
+  it('a list that failed to load says so and can be retried; it never claims nobody is eligible', async () => {
+    vi.mocked(processService.listAssignees).mockRejectedValueOnce(new Error('boom'));
+    mount({ current: { id: 'u1', name: 'Asha Rao' } });
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not load users: boom');
+    expect(screen.queryByText('No eligible case owners')).toBeNull();
+    expect(screen.queryByText(/not selectable/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Ben Lee')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('submit disabled for the current assignee', async () => {
     mount({ current: { id: 'u1', name: 'Asha Rao' } });
     await screen.findByText('Ben Lee');

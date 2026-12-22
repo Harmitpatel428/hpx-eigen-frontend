@@ -657,6 +657,17 @@ ul, ol { list-style: none; }
   }
   .app-main { padding: 16px !important; }
 }
+/* Dense rows below 720px: the name keeps its line and wraps, the facts go under it, the action stays right. */
+@media (max-width: 719px) {
+  .sm-hide { display: none !important; }
+  .sm-wrap { display: flex !important; flex-wrap: wrap; row-gap: 6px; }
+  .sm-name { flex: 1 1 calc(100% - 40px) !important; }
+  .sm-name--action { flex-basis: calc(100% - 110px) !important; }
+  .sm-line { order: 1; flex: 0 0 100%; }
+  .sm-after { order: 2; }
+  .sm-grow { flex: 1 1 110px; }
+  .sm-text { white-space: normal !important; overflow-wrap: anywhere; }
+}
 @keyframes appFadeIn { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .sidebar-root { transition: none; }

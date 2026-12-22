@@ -168,7 +168,6 @@ const docActivitiesAdapter: ActivitiesAdapter = {
   defaultCreateType: 'FOLLOW_UP',
   isSelectable: (vm) => vm.state === 'PENDING',
   editNeedsFocus: false,
-  loadErrorMsg: 'Could not load activities.',
   onCompleteSuccess: (qc, vm) => { if (vm.entityId) qc.invalidateQueries({ queryKey: ['doc-case', vm.entityId] }); },
   onCompleteError: () => { toast.error('Could not complete activity.'); },
   onBulkError: () => { toast.error('Could not complete activities.'); },

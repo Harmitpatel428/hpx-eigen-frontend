@@ -57,7 +57,6 @@ export interface ActivitiesAdapter {
   defaultCreateType: string;
   isSelectable: (vm: ActivityVM) => boolean;
   editNeedsFocus: boolean;           // 'e' shortcut requires a focused row (Sales) or not (Doc)
-  loadErrorMsg?: string;             // shown when the list query errors (Doc); Sales shows the empty state
   onCompleteSuccess?: (qc: QueryClient, vm: ActivityVM) => void;
   onCompleteError?: () => void;
   onBulkError?: () => void;
@@ -964,8 +963,8 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
         {/* Activity list */}
         {isLoading ? (
           <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 14 }}>Loading…</div>
-        ) : isError && adapter.loadErrorMsg ? (
-          <div style={{ padding: '48px 0', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 14 }}>{adapter.loadErrorMsg}</div>
+        ) : isError ? (
+          <div style={{ padding: '48px 0', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 14 }}>Could not load activities.</div>
         ) : filteredItems.length === 0 ? (
           <div style={{ padding: '60px 0', textAlign: 'center', color: 'var(--text-tertiary)' }}>
             <div style={{ marginBottom: 12, opacity: 0.4 }}>{empty?.icon}</div>

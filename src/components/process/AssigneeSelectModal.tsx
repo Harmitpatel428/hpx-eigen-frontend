@@ -27,7 +27,7 @@ export function AssigneeSelectModal({ title, subtitle, note, pool, current, subm
   const [picked, setPicked] = useState<string | null>(null);
   const qc = useQueryClient();
 
-  const { data: users = [], isLoading } = useQuery({
+  const { data: users = [], isLoading, isSuccess, error, refetch } = useQuery({
     queryKey: processKeys.assignees(pool),
     queryFn: () => processService.listAssignees(pool),
     staleTime: 60_000,
@@ -62,7 +62,7 @@ export function AssigneeSelectModal({ title, subtitle, note, pool, current, subm
   return (
     <Modal isOpen onClose={onClose} title={title} size="sm">
       {subtitle && <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 10 }}>{subtitle}</p>}
-      {current && !isLoading && !inList && (
+      {current && isSuccess && !inList && (
         <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 10 }}>
           {pool === 'owner' ? 'Current owner' : 'Current assignee'}: {current.name} (not selectable)
         </p>
@@ -75,6 +75,11 @@ export function AssigneeSelectModal({ title, subtitle, note, pool, current, subm
       <div style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid var(--border-light)', borderRadius: 8, marginBottom: 12 }}>
         {isLoading ? (
           <p style={{ fontSize: 13, color: 'var(--text-tertiary)', padding: 16, textAlign: 'center' }}>Loading users…</p>
+        ) : error && users.length === 0 ? (
+          <div role="alert" style={{ padding: 16, textAlign: 'center', fontSize: 13, color: 'var(--color-danger)' }}>
+            Could not load users: {extractApiError(error).message}
+            <div style={{ marginTop: 8 }}><button type="button" className="btn btn-secondary" onClick={() => void refetch()}>Try again</button></div>
+          </div>
         ) : users.length === 0 ? (
           <EmptyState title={empty.title}>{empty.body}</EmptyState>
         ) : filtered.length === 0 ? (
