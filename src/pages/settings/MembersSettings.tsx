@@ -6,6 +6,8 @@ import { userService, type TenantUser } from '../../services/user.service';
 import { permissionService } from '../../services/permission.service';
 import type { Role, ScopeType } from '../../types';
 import { formatDateDMY } from '../../utils/crm';
+import { toast } from '../../components/notifications/notify';
+import { ONLY_YOURS, roleRefusal } from '../../utils/roleRefusal';
 
 const STATUS_STYLE: Record<string, { bg: string; color: string }> = {
   ACTIVE:     { bg: 'rgba(16,185,129,0.1)',  color: '#059669' },
@@ -147,6 +149,7 @@ function RoleAssignModal({ user, roles, onClose }: { user: TenantUser; roles: Ro
   const assign = useMutation({
     mutationFn: () => permissionService.assignUserRole(roleId, user.id, scope),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['tenant-users'] }); onClose(); },
+    onError: (err) => toast.error(roleRefusal(err, 'Failed to assign role.', ONLY_YOURS)),
   });
 
   const currentRoleIds = new Set((user.userRoles ?? []).map(ur => ur.role.id));

@@ -5,6 +5,7 @@ import { toast } from '../notifications/notify';
 import { permissionService } from '../../services/permission.service';
 import type { Role, Permission } from '../../types';
 import { PermissionTooltip } from './PermissionTooltip';
+import { KEEP_ADMIN, ONLY_YOURS, roleRefusal } from '../../utils/roleRefusal';
 
 const S = {
   card: {
@@ -113,14 +114,14 @@ export function PermissionMatrix({ selectedRoleId }: PermissionMatrixProps) {
     mutationFn: ({ roleId, permissionId }: { roleId: string; permissionId: string }) =>
       permissionService.addRolePermission(roleId, permissionId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['role-permissions', selectedRoleId] }),
-    onError: (err: any) => toast.error(err?.response?.data?.error?.message ?? 'Failed to grant permission.'),
+    onError: (err) => toast.error(roleRefusal(err, 'Failed to grant permission.', ONLY_YOURS)),
   });
 
   const removePermMutation = useMutation({
     mutationFn: ({ roleId, permissionId }: { roleId: string; permissionId: string }) =>
       permissionService.removeRolePermission(roleId, permissionId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['role-permissions', selectedRoleId] }),
-    onError: (err: any) => toast.error(err?.response?.data?.error?.message ?? 'Failed to revoke permission.'),
+    onError: (err) => toast.error(roleRefusal(err, 'Failed to revoke permission.', KEEP_ADMIN)),
   });
 
   const assignedSlugs = new Set(rolePerms.map((p: Permission) => p.slug));

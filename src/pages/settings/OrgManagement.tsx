@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { permissionService } from '../../services/permission.service';
 import { userService } from '../../services/user.service';
+import { toast } from '../../components/notifications/notify';
+import { KEEP_ADMIN, ONLY_YOURS, roleRefusal } from '../../utils/roleRefusal';
 import type { Role, Department, Team, ScopeType, UserRoleAssignment } from '../../types';
 
 // ─── Style tokens ─────────────────────────────────────────────────────────────
@@ -234,12 +236,14 @@ function UserAssignmentTab() {
       setFilterDeptId('');
       setUserSearch('');
     },
+    onError: (err) => toast.error(roleRefusal(err, 'Failed to assign role.', ONLY_YOURS)),
   });
 
   const unassignMutation = useMutation({
     mutationFn: ({ roleId, userId }: { roleId: string; userId: string }) =>
       permissionService.unassignUserRole(roleId, userId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['role-users', selectedRoleId] }),
+    onError: (err) => toast.error(roleRefusal(err, 'Failed to remove role.', KEEP_ADMIN)),
   });
 
   const selectedUser = allUsers.find(u => u.id === assignUserId);

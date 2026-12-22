@@ -4,6 +4,7 @@ import { Plus, Check, X, ChevronRight, Loader2, Copy, Trash2 } from 'lucide-reac
 import { toast } from '../notifications/notify';
 import { permissionService } from '../../services/permission.service';
 import type { Role } from '../../types';
+import { ONLY_YOURS, roleRefusal } from '../../utils/roleRefusal';
 
 const S = {
   card: {
@@ -75,6 +76,9 @@ export function RoleBuilder({ selectedRoleId, onSelectRole }: RoleBuilderProps) 
       setNewRoleName('');
       setShowNewRole(false);
     },
+    onError: (err, name) => toast.error(roleRefusal(err, 'Failed to create role.', {
+      DUPLICATE_RESOURCE: `A role named "${name}" already exists.`,
+    })),
   });
 
   const handleClone = async (role: Role) => {
@@ -84,7 +88,10 @@ export function RoleBuilder({ selectedRoleId, onSelectRole }: RoleBuilderProps) 
       qc.invalidateQueries({ queryKey: ['roles'] });
       onSelectRole(newRole.id);
     } catch (err) {
-      console.error('Failed to clone role:', err);
+      toast.error(roleRefusal(err, 'Failed to copy role.', {
+        ...ONLY_YOURS,
+        DUPLICATE_RESOURCE: `A role named "${role.name} (Copy)" already exists.`,
+      }));
     } finally {
       setCloning(null);
     }
