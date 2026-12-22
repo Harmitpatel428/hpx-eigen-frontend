@@ -1,17 +1,19 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PolicyComponentList } from './PolicyComponentList';
 import type { DocCasePolicyAssignment, DocCaseDocument } from '../../types';
 import { readFileSync } from 'node:fs';
+import { processService } from '../../services/process.service';
+import { toast } from '../notifications/notify';
 
-vi.mock('../notifications/notify', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('../notifications/notify', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('../../services/process.service', () => ({
   processKeys: { assignees: (p: string) => ['process-assignees', p] },
-  processService: { listAssignees: vi.fn().mockResolvedValue([]), assignComponent: vi.fn() },
+  processService: { listAssignees: vi.fn().mockResolvedValue([]), assignComponent: vi.fn(), bulkAssignComponents: vi.fn() },
 }));
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const comp = (selectionId: string, name: string, extra: object = {}, isMandatory = true) => ({
   selectionId, componentId: `c-${selectionId}`, displayOrder: 0,
@@ -118,5 +120,127 @@ describe('PolicyComponentList', () => {
     const row = screen.getByRole('listitem');
     const unpinned = props.filter(p => !paintOnly.includes(p) && !row.style.getPropertyValue(p));
     expect(unpinned).toEqual([]);
+  });
+
+  describe('bulk selection', () => {
+    const policy = (id: string, name: string, components: object[]) => ({ ...assignments(components)[0], id, caseType: { id, name, key: id, status: 'ACTIVE', deletedAt: null } }) as unknown as DocCasePolicyAssignment;
+    const two = () => [
+      policy('pa1', 'Health', [comp('s1', 'Medical'), comp('s2', 'Dental', { assignee: ana, processStatus: 'IN_PROGRESS' })]),
+      policy('pa2', 'Power', [comp('s3', 'Duty')]),
+      policy('pa3', 'Empty', []),
+    ];
+    const meera = { id: 'u2', firstName: 'Meera', lastName: 'Shah', email: 'meera@test.invalid' };
+    const onAssigned = vi.fn();
+    const ui = (over: Partial<React.ComponentProps<typeof PolicyComponentList>> = {}) => (
+      <PolicyComponentList assignments={two()} documents={[]} phase="window" showBlocked canAssign caseId="c1" onAssigned={onAssigned} {...over} />
+    );
+    const mount = (over = {}) => {
+      vi.mocked(processService.listAssignees).mockResolvedValue([meera] as never);
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const wrap = (o = {}) => <QueryClientProvider client={client}>{ui(o)}</QueryClientProvider>;
+      const v = render(wrap(over));
+      return { rerender: (o = {}) => v.rerender(wrap(o)) };
+    };
+    const box = (name: string) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
+    const bar = () => screen.queryByRole('group', { name: 'Selected components' });
+    const assignTo = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Assign to…' }));
+      fireEvent.click(await screen.findByRole('button', { name: /Meera Shah/ }));
+      fireEvent.click(screen.getByRole('button', { name: /^Assign \d+ components?$/ }));
+    };
+
+    it.each([
+      ['no caseId (Documentation page)', { caseId: undefined }], ['no permission', { canAssign: false }],
+      ['frozen', { phase: 'frozen' }], ['before accept', { phase: 'pending' }], ['returned', { phase: 'doc' }],
+    ])('no checkboxes: %s', (_n, over) => {
+      mount(over);
+      expect(screen.queryByRole('checkbox')).toBeNull();
+    });
+
+    it('policy checkbox selects all / none and is indeterminate in between; empty policy has none', () => {
+      mount();
+      expect(screen.queryByRole('checkbox', { name: 'Select all in Empty' })).toBeNull();
+      const all = box('Select all in Health');
+      fireEvent.click(box('Select Medical'));
+      expect([all.checked, all.indeterminate]).toEqual([false, true]);
+      fireEvent.click(all);
+      expect([all.checked, all.indeterminate, box('Select Dental').checked]).toEqual([true, false, true]);
+      expect(box('Select Duty').checked).toBe(false);
+      fireEvent.click(all);
+      expect([all.checked, all.indeterminate, box('Select Medical').checked]).toEqual([false, false, false]);
+      expect(bar()).toBeNull();
+    });
+
+    it('selection spans policies; one request with every id; success clears, refreshes and toasts once', async () => {
+      vi.mocked(processService.bulkAssignComponents).mockResolvedValue({ caseId: 'c1', assignedTo: 'u2', changed: 3, unchanged: 0 });
+      mount();
+      fireEvent.click(box('Select all in Health'));
+      fireEvent.click(box('Select Duty'));
+      expect(bar()!.textContent).toContain('3 selected');
+      fireEvent.click(screen.getByRole('button', { name: 'Assign to…' }));
+      expect(screen.getByText('1 of 3 already has an assignee and will be reassigned. Status and requirement annotations are kept.')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await assignTo();
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('3 components assigned to Meera Shah'));
+      expect(processService.bulkAssignComponents).toHaveBeenCalledTimes(1);
+      expect(processService.bulkAssignComponents).toHaveBeenCalledWith('c1', ['s1', 's2', 's3'], 'u2');
+      expect(onAssigned).toHaveBeenCalledTimes(1);
+      expect(bar()).toBeNull();
+      expect(box('Select Medical').checked).toBe(false);
+    });
+
+    it('nothing changed -> info toast, still clears and refreshes', async () => {
+      vi.mocked(processService.bulkAssignComponents).mockResolvedValue({ caseId: 'c1', assignedTo: 'u2', changed: 0, unchanged: 1 });
+      mount();
+      fireEvent.click(box('Select Medical'));
+      await assignTo();
+      await waitFor(() => expect(toast.info).toHaveBeenCalledWith('Already assigned to Meera Shah. Nothing changed.'));
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(onAssigned).toHaveBeenCalledTimes(1);
+      expect(bar()).toBeNull();
+    });
+
+    it('rejection -> reason shown, data refreshed, picker and selection stay', async () => {
+      vi.mocked(processService.bulkAssignComponents).mockRejectedValue({ response: { status: 422, data: { code: 'BULK_ASSIGN_REJECTED', message: 'Some selected components are no longer on this case. Nothing was assigned.' } } });
+      const { rerender } = mount();
+      fireEvent.click(box('Select Medical'));
+      fireEvent.click(box('Select Duty'));
+      await assignTo();
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Some selected components are no longer on this case. Nothing was assigned.'));
+      expect(onAssigned).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('dialog')).toBeTruthy();
+      // The refresh drops the stale row: the picker now offers only what is still there.
+      rerender({ assignments: two().slice(0, 1) });
+      expect(screen.getByRole('button', { name: 'Assign 1 component' })).toBeTruthy();
+    });
+
+    it('the case freezing mid-selection removes checkboxes, bar and picker', () => {
+      const { rerender } = mount();
+      fireEvent.click(box('Select Medical'));
+      fireEvent.click(screen.getByRole('button', { name: 'Assign to…' }));
+      rerender({ phase: 'frozen' });
+      expect(screen.queryByRole('checkbox')).toBeNull();
+      expect(bar()).toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('a picker closed by an emptied selection does not reopen on the next tick', () => {
+      const { rerender } = mount();
+      fireEvent.click(box('Select Duty'));
+      fireEvent.click(screen.getByRole('button', { name: 'Assign to…' }));
+      rerender({ assignments: two().slice(0, 1) });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      fireEvent.click(box('Select Medical'));
+      expect(bar()).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('Clear empties the selection', () => {
+      mount();
+      fireEvent.click(box('Select Medical'));
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+      expect(bar()).toBeNull();
+      expect(box('Select Medical').checked).toBe(false);
+    });
   });
 });

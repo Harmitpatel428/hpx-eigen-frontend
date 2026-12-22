@@ -79,6 +79,8 @@ export interface ProcessCaseType { id: string; name: string; status: string }
 export type StageAction = 'start' | 'complete' | 'reopen' | 'pause' | 'resume' | 'unlock';
 
 // React Query keys — one place so the page and its mutations can't drift.
+export interface BulkAssignResult { caseId: string; assignedTo: string; changed: number; unchanged: number }
+
 export const processKeys = {
   cases: (params: ProcessCaseParams = {}) => ['process-cases', params] as const,
   case: (id: string) => ['process-case', id] as const,
@@ -146,6 +148,11 @@ export const processService = {
 
   async assignComponent(selectionId: string, assigneeUserId: string): Promise<ComponentWriteResult> {
     return unwrap(await api.post(`/api/v1/process/components/${selectionId}/assign`, { assigneeUserId }));
+  },
+
+  // All or nothing: a rejection (422) assigns none of them.
+  async bulkAssignComponents(caseId: string, selectionIds: string[], assigneeUserId: string): Promise<BulkAssignResult> {
+    return unwrap(await api.post(`/api/v1/process/cases/${caseId}/components/bulk-assign`, { selectionIds, assigneeUserId }));
   },
 
   async componentAction(selectionId: string, action: 'start' | 'complete' | 'reopen'): Promise<ComponentWriteResult> {

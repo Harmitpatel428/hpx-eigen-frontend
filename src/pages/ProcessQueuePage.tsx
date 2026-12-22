@@ -632,7 +632,7 @@ function ProcessCaseDetailPanel({ caseId, onClose }: { caseId: string; onClose: 
             ) : (
               <PolicyComponentList
                 assignments={assignments} documents={requirements} phase={phase} showBlocked
-                canAssign={permissions.can('process:assign')} expandable onAssigned={refreshCase}
+                canAssign={permissions.can('process:assign')} caseId={caseId} expandable onAssigned={refreshCase}
                 renderExpanded={sel => {
                   const linked = requirements.filter(d => d.componentSources?.some(s => s.policyComponentId === sel.selectionId));
                   const received = linked.filter(d => d.processRequirementStatus === 'RECEIVED_BY_PROCESS').length;
