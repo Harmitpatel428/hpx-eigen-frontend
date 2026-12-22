@@ -344,6 +344,14 @@ describe('ProcessQueuePage', () => {
       expect(screen.queryByText('In progress')).toBeNull();
     });
 
+    it('Documents tab lists required documents without files, from the already loaded case', async () => {
+      await open();
+      fireEvent.click(screen.getByRole('tab', { name: 'Documents (3)' }));
+      expect(await screen.findByText('Meter photo')).toBeTruthy();
+      expect(screen.getAllByText('Not uploaded')).toHaveLength(3);
+      expect(processService.getCase).toHaveBeenCalledTimes(1);
+    });
+
     it('Requirements rows show component provenance and "Manually added"', async () => {
       await open();
       fireEvent.click(screen.getByRole('tab', { name: /^Requirements/ }));

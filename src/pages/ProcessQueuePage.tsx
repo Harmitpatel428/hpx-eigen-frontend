@@ -11,16 +11,18 @@ import { Modal } from '../components/Modal';
 import { ContextPanel } from '../components/layout/ContextPanel';
 import { AssigneeSelectModal } from '../components/process/AssigneeSelectModal';
 import { PolicyComponentList, ComponentStatusChip } from '../components/process/PolicyComponentList';
+import { CaseDocumentsList, DocStatusChip } from '../components/process/CaseDocumentsList';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { EmptyState, LoadingRows } from '../components/EmptyState';
 import { useCaseEngineSettings } from '../hooks/useCaseFields';
+import { caseDocumentRows } from '../utils/caseDocuments';
 import { caseRollup, fractionFromStatuses } from '../utils/componentProgress';
 import { ProcessActivitiesPanel } from '../components/process/ProcessActivitiesPanel';
 import { processService, processKeys, invalidateComponentData, type ProcessActivity, type StageAction } from '../services/process.service';
 import { extractApiError } from '../utils/extractApiError';
 import { resolveDisplayContact, displayName, formatDateTime, formatDateDMY } from '../utils/crm';
 import { PROCESS_RETURN_REASON_LABELS } from '../types';
-import type { MyComponentRow, ComponentDetail, ComponentProcessStatus, DocCase, DocCaseDocument, ProcessReturnReason, DocDocumentStatus, SelectedPolicyComponent } from '../types';
+import type { MyComponentRow, ComponentDetail, ComponentProcessStatus, DocCase, DocCaseDocument, ProcessReturnReason, SelectedPolicyComponent } from '../types';
 
 // ─── Status badge (copy-adapted from DocumentationPage CASE_STATUS_META) ───────
 const CASE_STATUS_META: Record<string, { label: string; color: string; bg: string }> = {
@@ -36,20 +38,6 @@ const CASE_STATUS_META: Record<string, { label: string; color: string; bg: strin
   CLOSED_NO_DOCS:            { label: 'Closed No Docs',     color: '#6b7280', bg: 'rgba(107,114,128,0.1)'},
 };
 
-const DOC_STATUS_META: Record<string, { label: string; color: string; bg: string }> = {
-  REQUESTED:          { label: 'Requested',          color: '#2563eb', bg: 'rgba(37,99,235,0.1)' },
-  PENDING_COLLECTION: { label: 'Collection Pending', color: '#d97706', bg: 'rgba(245,158,11,0.1)' },
-  RECEIVED:           { label: 'Received',           color: '#2563eb', bg: 'rgba(37,99,235,0.1)' },
-  UNDER_VERIFICATION: { label: 'Under Verification', color: '#475569', bg: 'rgba(71,85,105,0.1)' },
-  APPROVED:           { label: 'Approved',           color: '#059669', bg: 'rgba(5,150,105,0.1)' },
-  MANAGER_APPROVED:   { label: 'Manager Approved',   color: '#059669', bg: 'rgba(5,150,105,0.1)' },
-  REJECTED:           { label: 'Rejected',           color: '#dc2626', bg: 'rgba(220,38,38,0.1)' },
-  RE_REQUESTED:       { label: 'Re-Requested',       color: '#ea580c', bg: 'rgba(234,88,12,0.1)' },
-  EXPIRED:            { label: 'Expired',            color: '#9ca3af', bg: 'rgba(156,163,175,0.1)' },
-  NOT_APPLICABLE:     { label: 'N/A',                color: '#9ca3af', bg: 'rgba(156,163,175,0.1)' },
-  WAIVED:             { label: 'Waived',             color: '#0891b2', bg: 'rgba(8,145,178,0.1)' },
-};
-
 function CaseBadge({ status }: { status: string }) {
   const m = CASE_STATUS_META[status] ?? CASE_STATUS_META.ACTIVE;
   return (
@@ -57,18 +45,6 @@ function CaseBadge({ status }: { status: string }) {
       display: 'inline-block', padding: '2px 6px', borderRadius: 3,
       fontSize: 10, fontWeight: 600, background: m.bg, color: m.color,
       textTransform: 'uppercase', letterSpacing: '0.02em', whiteSpace: 'nowrap',
-    }}>
-      {m.label}
-    </span>
-  );
-}
-
-function DocStatusChip({ status }: { status: DocDocumentStatus }) {
-  const m = DOC_STATUS_META[status] ?? { label: status, color: '#6b7280', bg: 'rgba(107,114,128,0.1)' };
-  return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 7px',
-      borderRadius: 'var(--radius-full)', fontSize: 10, fontWeight: 600, background: m.bg, color: m.color, flexShrink: 0,
     }}>
       {m.label}
     </span>
@@ -454,7 +430,7 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
   const personName = `${docCase.lead.firstName} ${docCase.lead.lastName}`.trim();
   const contact = resolveDisplayContact(docCase.lead, []);
   const requirements = docCase.documents ?? [];
-  const uploaded = docCase.uploadedDocuments ?? [];
+  const documentRows = caseDocumentRows(requirements, docCase.uploadedDocuments ?? []);
   const notes = docCase.caseNotes ?? [];
   const events = docCase.events ?? [];
 
@@ -494,7 +470,7 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
     : t === 'timeline' ? 'Timeline'
     : t === 'stages' ? 'Stages'
     : t === 'requirements' ? `Requirements (${requirements.length})`
-    : t === 'documents' ? `Documents (${uploaded.length})`
+    : t === 'documents' ? `Documents (${documentRows.length})`
     : t === 'notes' ? 'Notes'
     : 'Activities';
 
@@ -699,15 +675,7 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
         {tab === 'documents' && (
           <div>
             <h3 className="type-ui" style={{ fontWeight: 600, marginBottom: 'var(--space-3)' }}>Documents</h3>
-            {uploaded.length === 0 ? (
-              <div className="surface" style={{ textAlign: 'center', padding: 'var(--space-8) 0', borderRadius: 'var(--radius-md)', color: 'var(--text-tertiary)', fontSize: 'var(--text-xs)' }}>No uploaded documents</div>
-            ) : uploaded.map(f => (
-              <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', background: 'var(--bg-subtle)', borderRadius: 8, marginBottom: 4 }}>
-                <FileText size={13} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-                <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.name}</span>
-                <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{f.status}</span>
-              </div>
-            ))}
+            <CaseDocumentsList rows={documentRows} />
           </div>
         )}
 
