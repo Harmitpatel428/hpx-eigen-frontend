@@ -2,6 +2,7 @@ import React from 'react';
 import { Document, Page, View, Text, StyleSheet, Font } from '@react-pdf/renderer';
 import { formatINRFull, formatDateDMY } from '../../utils/crm';
 import { toPaise } from '../../utils/invoiceTotals';
+import { INVOICE_STATUS, usableName } from '../../utils/invoiceLabels';
 import { Invoice } from '../../types';
 // Inter, the app's font (SIL Open Font License 1.1). The built-in Helvetica has no
 // rupee glyph and printed "¹" instead, so ₹72,500 read as 172,500.
@@ -229,18 +230,12 @@ function formatLocalDate(isoDate: string | null | undefined): string {
   return formatDateDMY(isoDate, { utc: true }) || '-';
 }
 
-/** '' for an empty or placeholder name: neither may be printed on a bill. */
-const printable = (name: string | null | undefined) => {
-  const text = name?.trim() ?? '';
-  return ['-', 'n/a', 'company not set'].includes(text.toLowerCase()) ? '' : text;
-};
-
 export function InvoicePdfDocument({ invoice }: InvoicePdfProps) {
   const statusColor = getStatusBadgeColor(invoice.status);
 
   const who = invoice.opportunity?.lead ?? invoice.opportunity?.contact;
-  const person = [who?.firstName, who?.lastName].map(printable).filter(Boolean).join(' ');
-  const billTo = printable(invoice.billingName) || person;
+  const person = [who?.firstName, who?.lastName].map(usableName).filter(Boolean).join(' ');
+  const billTo = usableName(invoice.billingName) || person;
   const secondLine = person.toLowerCase() === billTo.toLowerCase() ? '' : person;
   const opportunityTitle = invoice.opportunity?.title || 'Professional Services';
 
@@ -280,7 +275,7 @@ export function InvoicePdfDocument({ invoice }: InvoicePdfProps) {
               <View style={styles.badgeWrap}>
                 <View style={[styles.badge, { backgroundColor: statusColor }]}>
                   <Text style={styles.badgeText}>
-                    {invoice.status.replace('_', ' ')}
+                    {INVOICE_STATUS[invoice.status].label}
                   </Text>
                 </View>
               </View>

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { InvoicesPage } from './InvoicesPage';
 import { invoiceTotals } from '../utils/invoiceTotals';
 import { api } from '../services/api';
+import { toast } from '../components/notifications/notify';
 
 let granted: string[] = [];
 vi.mock('../auth/public', () => ({
@@ -199,5 +200,91 @@ describe('InvoicesPage', () => {
     expect(patch.mock.calls[0][1]).toMatchObject({ billingName: 'Neg Enterprises', amount: '999.99', dueDate: null, status: 'DRAFT' });
     expect(patch.mock.calls[0][1]).not.toHaveProperty('leadId');
     expect(patch.mock.calls[0][1]).not.toHaveProperty('idempotencyKey');
+  });
+});
+
+describe('InvoicesPage: client, saving and confirming', () => {
+  const amountBox = () => screen.getByLabelText(/Subtotal Amount/) as HTMLInputElement;
+
+  it('does not carry one client\'s amount over to the next', async () => {
+    renderPage();
+    await openForm();
+    type('Client', 'l1');
+    expect(amountBox().value).toBe('5000');
+    type('Client', 'l2');
+    expect(amountBox().value).toBe('');
+    type('Client', 'l1');
+    type('Client', '');
+    expect(amountBox().value).toBe('');
+    type('Client', 'l1');
+    type(/Subtotal Amount/, '700');
+    type('Client', 'l2');
+    expect(amountBox().value).toBe('700');
+  });
+
+  it('cannot be closed while a save is in flight', async () => {
+    post.mockReturnValue(new Promise(() => {}) as any);
+    renderPage();
+    await openForm();
+    type('Client', 'l2');
+    type(/Subtotal Amount/, '100');
+    save();
+    expect(await screen.findByRole('button', { name: 'Saving...' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true);
+  });
+
+  it('with no answer from the server it says so, stays open and refreshes the list', async () => {
+    post.mockRejectedValue(new Error('timeout'));
+    renderPage();
+    await openForm();
+    type('Client', 'l2');
+    type(/Subtotal Amount/, '100');
+    const listCalls = () => get.mock.calls.filter(c => c[0] === '/api/v1/invoices').length;
+    const before = listCalls();
+    save();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+      'We could not confirm the save. Check the invoice list before trying again.'));
+    await waitFor(() => expect(listCalls()).toBe(before + 1));
+    expect(screen.getByRole('button', { name: 'Save Invoice' })).toBeTruthy();
+  });
+
+  it('a refusal from the server is shown as is', async () => {
+    post.mockRejectedValue({ response: { data: { message: 'This request was already used for a different invoice.' } } });
+    renderPage();
+    await openForm();
+    type('Client', 'l2');
+    type(/Subtotal Amount/, '100');
+    save();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('This request was already used for a different invoice.'));
+  });
+
+  it('a draft cannot lose its number or date silently', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit draft' }));
+    expect(screen.queryByText('(Auto if empty)')).toBeNull();
+    type(/Invoice Number/, '');
+    type('Invoice Date', '');
+    save();
+    expect(await screen.findByText('Invoice number is required')).toBeTruthy();
+    expect(screen.getByText('Invoice date is required')).toBeTruthy();
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it('confirms sending with the total the server will calculate', async () => {
+    invoices = [invoice({ taxPercentage: '18', totalAmount: '1.00', invoiceNumber: null })];
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark as sent' }));
+    expect(screen.getByRole('dialog').textContent).toContain('i1 for ₹1,179.99.');
+  });
+
+  it('finds a client by the full name shown', async () => {
+    renderPage();
+    await openForm();
+    type('Search clients', 'asha rao');
+    await waitFor(() => expect(screen.queryByRole('option', { name: 'Neg Y' })).toBeNull());
+    expect(await screen.findByRole('option', { name: 'Asha Rao (Rao Traders)' })).toBeTruthy();
+    const searches = get.mock.calls.filter(c => c[0] === '/api/v1/leads').map(c => (c[1] as any).params.search);
+    expect(searches).toEqual([undefined, 'asha']);
   });
 });

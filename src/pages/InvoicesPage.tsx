@@ -6,8 +6,9 @@ import { DataTable, Column } from '../components/DataTable';
 import { Modal } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
 import { LoadError } from '../components/dashboard/OverviewSection';
-import { Invoice, InvoiceStatus, Lead } from '../types';
-import { formatINRFull, formatDate } from '../utils/crm';
+import { Invoice, Lead } from '../types';
+import { formatINRFull, formatDate, debounce } from '../utils/crm';
+import { INVOICE_STATUS, usableName } from '../utils/invoiceLabels';
 import { invoiceTotals, toPaise } from '../utils/invoiceTotals';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
@@ -19,24 +20,12 @@ import { Plus, X, ChevronDown, FileText, User, IndianRupee, Pencil, Send, Ban } 
 // invoice row's download control renders, not as part of the InvoicesPage chunk.
 const InvoiceDownloadLink = React.lazy(() => import('../components/pdf/InvoiceDownloadLink'));
 
-const INVOICE_STATUS: Record<InvoiceStatus, { label: string; pill: string }> = {
-  DRAFT: { label: 'Draft', pill: 'bg-[var(--bg-muted)] text-[var(--text-secondary)]' },
-  SENT: { label: 'Sent', pill: 'bg-[var(--bg-muted)] text-[var(--text-secondary)]' },
-  PARTIALLY_PAID: { label: 'Partially paid', pill: 'bg-[var(--color-info-tint)] text-[var(--color-info)]' },
-  PAID: { label: 'Paid', pill: 'bg-[var(--color-success-tint)] text-[var(--color-success)]' },
-  OVERDUE: { label: 'Overdue', pill: 'bg-[var(--color-danger-tint)] text-[var(--color-danger)]' },
-  CANCELLED: { label: 'Cancelled', pill: 'bg-[var(--bg-muted)] text-[var(--text-tertiary)]' },
-};
-
-/** A company name that is real, or ''. Old records hold placeholders. */
-const usableName = (name: string | null | undefined) => {
-  const text = name?.trim() ?? '';
-  return text === '-' || text.toLowerCase() === 'company not set' ? '' : text;
-};
 const personName = (p?: { firstName?: string; lastName?: string }) =>
   [p?.firstName, p?.lastName].filter(Boolean).join(' ');
 const clientLabel = (lead: Lead) =>
   usableName(lead.company) ? `${personName(lead)} (${usableName(lead.company)})` : personName(lead);
+
+const invoiceNo = (inv: Invoice) => inv.invoiceNumber || String(inv.id).slice(0, 8);
 
 const serverMessage = (err: any, fallback: string): string => err?.response?.data?.message || fallback;
 
@@ -47,7 +36,7 @@ const figure = z.string().trim();
 const optionalFigure = figure.transform(v => v || '0')
   .refine(v => DECIMAL.test(v), 'Enter zero or more, with at most two decimals');
 
-const invoiceSchema = z.object({
+const invoiceShape = {
   leadId: z.string().min(1, 'Choose a client'),
   billingName: z.string().trim().min(1, 'Billing name is required')
     .max(200, 'Billing name must be at most 200 characters')
@@ -63,11 +52,21 @@ const invoiceSchema = z.object({
   paymentTerms: z.string().max(200, 'Payment terms must be at most 200 characters'),
   internalNotes: z.string().max(5000, 'Internal notes must be at most 5000 characters'),
   status: z.enum(['DRAFT', 'SENT']),
-})
+};
+
+const withCrossChecks = (shape: typeof invoiceShape) => z.object(shape)
   .refine(f => toPaise(f.discount) <= toPaise(f.amount), { path: ['discount'], message: 'Discount cannot be more than the amount' })
   .refine(f => !f.dueDate || !f.invoiceDate || f.dueDate >= f.invoiceDate, { path: ['dueDate'], message: 'Due date cannot be before invoice date' });
 
-type InvoiceForm = z.infer<typeof invoiceSchema>;
+const createSchema = withCrossChecks(invoiceShape);
+// A draft already has both; an emptied one would be silently kept by the server.
+const editSchema = withCrossChecks({
+  ...invoiceShape,
+  invoiceNumber: invoiceShape.invoiceNumber.min(1, 'Invoice number is required'),
+  invoiceDate: invoiceShape.invoiceDate.min(1, 'Invoice date is required'),
+});
+
+type InvoiceForm = z.infer<typeof createSchema>;
 
 const INPUT = 'w-full bg-[var(--surface-overlay)] border border-[var(--border-medium)] rounded-lg py-2 px-3.5 text-sm text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] shadow-sm';
 const LABEL = 'block text-xs font-medium text-[var(--text-secondary)] mb-1.5';
@@ -80,20 +79,32 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
   const queryClient = useQueryClient();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [search, setSearch] = useState('');
+  const [term, setTerm] = useState('');
+  const [applyTerm] = useState(() => debounce(setTerm, 300));
   const [client, setClient] = useState<Lead>();
+  // The amount the last picked client filled in, so it does not follow to another client.
+  const [filled, setFilled] = useState('');
 
+  // The leads API matches the whole text against each field, so "Asha Rao" finds nothing:
+  // ask for the first word and match the rest here.
+  const words = term.toLowerCase().split(/\s+/).filter(Boolean);
   const clients = useQuery({
-    queryKey: ['invoice-clients', search.trim()],
-    queryFn: () => api.get('/api/v1/leads', { params: { search: search.trim() || undefined, pageSize: 50 } })
+    queryKey: ['invoice-clients', words[0] ?? ''],
+    queryFn: () => api.get('/api/v1/leads', { params: { search: words[0], pageSize: 50 } })
       .then(r => r.data.data as Lead[]),
     enabled: !invoice,
   });
-  const results = clients.data ?? [];
+  const found = clients.data ?? [];
+  // One word is left to the server, which also matches contacts and reformatted phone numbers.
+  const results = words.length < 2 ? found : found.filter(l => {
+    const text = [l.firstName, l.lastName, l.company, l.email, l.phone].join(' ').toLowerCase();
+    return words.every(w => text.includes(w));
+  });
   // Keep the chosen client selectable when a later search no longer returns it.
   const options = client && !results.some(l => l.id === client.id) ? [client, ...results] : results;
 
-  const { register, handleSubmit, setValue, control, formState: { errors } } = useForm<InvoiceForm>({
-    resolver: zodResolver(invoiceSchema),
+  const { register, handleSubmit, setValue, getValues, control, formState: { errors, isSubmitted } } = useForm<InvoiceForm>({
+    resolver: zodResolver(invoice ? editSchema : createSchema),
     defaultValues: {
       // A draft keeps its client; the value only satisfies the schema and is never sent.
       leadId: invoice ? invoice.opportunityId || invoice.id : '',
@@ -124,8 +135,13 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
   const pickClient = (id: string) => {
     const lead = options.find(l => l.id === id);
     setClient(lead);
-    setValue('billingName', usableName(lead?.company));
-    if (Number(lead?.expectedValue) > 0) setValue('amount', String(lead!.expectedValue));
+    const revalidate = { shouldValidate: isSubmitted };
+    setValue('billingName', usableName(lead?.company), revalidate);
+    const expected = Number(lead?.expectedValue) > 0 ? String(lead!.expectedValue) : '';
+    if (expected || (filled && getValues('amount') === filled)) {
+      setValue('amount', expected, revalidate);
+    }
+    setFilled(expected);
   };
 
   const save = useMutation({
@@ -141,11 +157,14 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
         : api.post('/api/v1/invoices', { ...body, leadId, idempotencyKey });
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['invoices'] });
       toast.success(invoice ? 'Invoice saved' : 'Invoice created');
       onClose();
     },
-    onError: (err) => toast.error(serverMessage(err, 'The invoice could not be saved. Try again.')),
+    // Without an answer the invoice may exist. The form stays open so a retry sends the same key.
+    onError: (err: any) => toast.error(err?.response
+      ? serverMessage(err, 'The invoice could not be saved. Try again.')
+      : 'We could not confirm the save. Check the invoice list before trying again.'),
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: ['invoices'] }); },
   });
 
   return (
@@ -153,7 +172,7 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
       <div role="dialog" aria-modal="true" aria-labelledby="inv-form-title" className="bg-[var(--surface-overlay)] w-full max-w-2xl rounded-2xl shadow-2xl border border-[var(--border-light)] overflow-hidden my-8">
         <div className="px-6 py-5 border-b border-[var(--border-light)] flex justify-between items-center bg-[var(--surface-overlay)] sticky top-0 z-10">
           <h2 id="inv-form-title" className="text-lg font-semibold text-[var(--text-primary)]">{invoice ? 'Edit Draft Invoice' : 'Create New Invoice'}</h2>
-          <button type="button" aria-label="Close" onClick={onClose} className="p-2 -mr-2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-muted)] rounded-lg transition-colors">
+          <button type="button" aria-label="Close" onClick={onClose} disabled={save.isPending} className="disabled:opacity-50 p-2 -mr-2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-muted)] rounded-lg transition-colors">
             <X size={20} />
           </button>
         </div>
@@ -173,7 +192,7 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
                 ) : (
                   <div>
                     <label htmlFor="inv-leadId" className={LABEL}>Client</label>
-                    <input type="search" aria-label="Search clients" placeholder="Search by name, company, email or phone" className={`${INPUT} mb-2`} value={search} onChange={e => setSearch(e.target.value)} />
+                    <input type="search" aria-label="Search clients" placeholder="Search by name, company, email or phone" className={`${INPUT} mb-2`} value={search} onChange={e => { setSearch(e.target.value); applyTerm(e.target.value); }} />
                     <div className="relative">
                       <select {...register('leadId', { onChange: e => pickClient(e.target.value) })} {...a11y('leadId')} className={`${INPUT} appearance-none pr-10`}>
                         <option value="">{clients.isPending ? 'Loading clients...' : 'Select client...'}</option>
@@ -189,7 +208,7 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
                       </p>
                     )}
                     {clients.isSuccess && results.length === 0 && (
-                      <p className="text-xs text-[var(--text-secondary)] mt-1">{search.trim() ? 'No clients match your search.' : 'No clients yet. Add a lead first.'}</p>
+                      <p className="text-xs text-[var(--text-secondary)] mt-1">{words.length ? 'No clients match your search.' : 'No clients yet. Add a lead first.'}</p>
                     )}
                     {error('leadId')}
                   </div>
@@ -212,7 +231,7 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
               <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-4 flex items-center gap-2"><FileText size={16} className="text-[var(--text-tertiary)]"/> Invoice Information</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label htmlFor="inv-invoiceNumber" className={LABEL}>Invoice Number <span className="text-[var(--text-tertiary)] font-normal">(Auto if empty)</span></label>
+                  <label htmlFor="inv-invoiceNumber" className={LABEL}>Invoice Number{!invoice && <span className="text-[var(--text-tertiary)] font-normal"> (Auto if empty)</span>}</label>
                   <input type="text" className={INPUT} {...register('invoiceNumber')} {...a11y('invoiceNumber')} placeholder="INV-..." />
                   {error('invoiceNumber')}
                 </div>
@@ -231,6 +250,7 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
                 <div>
                   <label htmlFor="inv-invoiceDate" className={LABEL}>Invoice Date</label>
                   <input type="date" className={INPUT} {...register('invoiceDate')} {...a11y('invoiceDate')} />
+                  {error('invoiceDate')}
                 </div>
                 <div>
                   <label htmlFor="inv-dueDate" className={LABEL}>Due Date</label>
@@ -293,7 +313,7 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
           </div>
 
           <div className="px-6 py-4 bg-[var(--bg-subtle)] border-t border-[var(--border-light)] flex justify-end gap-3 rounded-b-2xl">
-            <button type="button" className="px-4 py-2.5 rounded-lg text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)] transition-colors" onClick={onClose}>Cancel</button>
+            <button type="button" className="px-4 py-2.5 rounded-lg text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed" onClick={onClose} disabled={save.isPending}>Cancel</button>
             <button type="submit" className="px-5 py-2.5 rounded-lg text-sm font-semibold text-[var(--text-inverse)] bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed" disabled={save.isPending}>
               {save.isPending ? 'Saving...' : 'Save Invoice'}
             </button>
@@ -334,9 +354,9 @@ export function InvoicesPage() {
   });
 
   const columns: Column<Invoice>[] = [
-    { key: 'invoiceNumber', label: 'Invoice No.', render: (val, inv) => (
+    { key: 'invoiceNumber', label: 'Invoice No.', render: (_val, inv) => (
       <>
-        <span className="font-medium text-[var(--text-primary)]">{val || String(inv.id).slice(0, 8)}</span>
+        <span className="font-medium text-[var(--text-primary)]">{invoiceNo(inv)}</span>
         {inv.billingName && <span className="block text-xs text-[var(--text-tertiary)]">{inv.billingName}</span>}
       </>
     ) },
@@ -390,7 +410,9 @@ export function InvoicesPage() {
           <p className="text-sm text-[var(--text-tertiary)]">Create a new invoice to get started.</p>
         </div>
       ) : (
-        <div className="bg-[var(--surface-overlay)] rounded-xl border border-[var(--border-light)] shadow-sm overflow-hidden [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
+        // From md up the actions column stays in view while the rest scrolls; its cells need
+        // the row's own opaque background (the header cell already has one).
+        <div className="bg-[var(--surface-overlay)] rounded-xl border border-[var(--border-light)] shadow-sm overflow-hidden [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap md:[&_th:last-child]:sticky md:[&_th:last-child]:right-0 md:[&_td:last-child]:sticky md:[&_td:last-child]:right-0 md:[&_td:last-child]:bg-[var(--bg-app)] md:[&_tr:hover_td:last-child]:bg-[var(--bg-subtle)]">
           <DataTable
             data={invoices ?? []}
             columns={columns}
@@ -440,7 +462,10 @@ export function InvoicesPage() {
       >
         {confirm && (
           <p className="text-sm text-[var(--text-secondary)]">
-            {confirm.invoice.invoiceNumber} for {formatINRFull(Number(confirm.invoice.totalAmount))}.{' '}
+            {invoiceNo(confirm.invoice)} for {formatINRFull(confirm.status === 'SENT'
+              // the server recalculates a draft when it is sent
+              ? invoiceTotals(confirm.invoice).totalAmount / 100
+              : Number(confirm.invoice.totalAmount))}.{' '}
             {confirm.status === 'CANCELLED'
               ? 'Cancelling cannot be undone.'
               : 'The amounts are fixed after sending. This only changes the status; no email is sent.'}
