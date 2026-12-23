@@ -19,7 +19,8 @@ import { tokenStorage } from '../auth/storage/tokenStorage';
  * even if the server were wrong.
  */
 
-export type DocumentKind = 'file';
+/** Same stored files, two doors: 'file' needs Documentation access, 'process-file' Process access to the case. */
+export type DocumentKind = 'file' | 'process-file';
 
 /**
  * Closed map of kind -> content path. The client never builds an API path from a raw route param,
@@ -30,6 +31,7 @@ export type DocumentKind = 'file';
  */
 const CONTENT_PATH: Record<DocumentKind, (id: string) => string> = {
   file: (id) => `/api/v1/documentation/files/${encodeURIComponent(id)}/content`,
+  'process-file': (id) => `/api/v1/process/files/${encodeURIComponent(id)}/content`,
 };
 
 export function isDocumentKind(v: string | undefined): v is DocumentKind {
@@ -68,13 +70,21 @@ export type DocumentBlobState =
   | { status: 'too-large'; fileName: string; size: number | null }
   | { status: 'error'; code: 'unauthorized' | 'forbidden' | 'not-found' | 'unavailable' | 'unknown'; message: string };
 
-const MESSAGES: Record<Exclude<DocumentBlobState & { status: 'error' }, never>['code'], string> = {
+type ErrorCode = (DocumentBlobState & { status: 'error' })['code'];
+
+const MESSAGES: Record<ErrorCode, string> = {
   unauthorized: 'Your session has ended. Please sign in again.',
   forbidden: 'You do not have permission to view this document.',
-  'not-found': 'This document is not available.',
+  'not-found': 'This file is missing or no longer available.',
   unavailable: 'Document storage is temporarily unavailable. Please try again shortly.',
-  unknown: 'The document could not be opened.',
+  unknown: 'The document could not be loaded. Please try again.',
 };
+
+const errorCode = (status: number): ErrorCode =>
+  status === 401 ? 'unauthorized' :
+  status === 403 ? 'forbidden' :
+  status === 404 ? 'not-found' :
+  status === 503 ? 'unavailable' : 'unknown';
 
 function authHeader(): Record<string, string> {
   const token = tokenStorage.get()?.accessToken;
@@ -121,11 +131,7 @@ export function useDocumentBlob(
         });
 
         if (!res.ok) {
-          const code =
-            res.status === 401 ? 'unauthorized' :
-            res.status === 403 ? 'forbidden' :
-            res.status === 404 ? 'not-found' :
-            res.status === 503 ? 'unavailable' : 'unknown';
+          const code = errorCode(res.status);
           if (!cancelled) setState({ status: 'error', code, message: MESSAGES[code] });
           return;
         }
@@ -178,6 +184,30 @@ export function useDocumentBlob(
   }, [kind, id, enabled]);
 
   return state;
+}
+
+/**
+ * Save a document to the user's device under its original name, whatever its type. Rejects with a
+ * message ready to show.
+ *
+ * ponytail: held in memory until saved, fine under the 25 MB upload cap; use streamToDisk if it grows.
+ */
+export async function saveDocument(kind: DocumentKind, id: string): Promise<void> {
+  let code: ErrorCode = 'unknown';
+  try {
+    const res = await fetch(contentUrl(kind, id), { headers: authHeader() });
+    if (!res.ok) { code = errorCode(res.status); throw new Error(); }
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filenameFromDisposition(res.headers.get('Content-Disposition')) ?? 'document';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch {
+    throw new Error(MESSAGES[code]);
+  }
 }
 
 /**

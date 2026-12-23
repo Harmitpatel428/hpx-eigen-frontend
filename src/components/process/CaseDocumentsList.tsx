@@ -1,5 +1,8 @@
-import { FileText } from 'lucide-react';
+import { useState } from 'react';
+import { Download, Eye, FileText } from 'lucide-react';
 import { EmptyState } from '../EmptyState';
+import { toast } from '../notifications/notify';
+import { saveDocument } from '../../hooks/useDocumentBlob';
 import { formatDateDMY } from '../../utils/crm';
 import type { CaseDocumentRow } from '../../utils/caseDocuments';
 
@@ -29,6 +32,30 @@ export function DocStatusChip({ status }: { status: string }) {
   );
 }
 
+const ACTIONS: React.CSSProperties = { width: 184, flexShrink: 0, display: 'flex', justifyContent: 'flex-end', gap: 4 };
+const ACTION: React.CSSProperties = { height: 24, paddingInline: 8, fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 };
+
+function FileActions({ fileId, name }: { fileId: string; name: string }) {
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    try { await saveDocument('process-file', fileId); }
+    catch (e) { toast.error((e as Error).message); }
+    finally { setSaving(false); }
+  };
+  return (
+    <div style={ACTIONS}>
+      <button type="button" className="btn btn-ghost" style={ACTION} aria-label={`View ${name}`}
+        onClick={() => window.open(`/documents/process-file/${encodeURIComponent(fileId)}/preview`, '_blank', 'noopener')}>
+        <Eye size={12} /> View
+      </button>
+      <button type="button" className="btn btn-ghost" style={ACTION} aria-label={`Download ${name}`} disabled={saving} onClick={save}>
+        <Download size={12} /> {saving ? 'Downloading…' : 'Download'}
+      </button>
+    </div>
+  );
+}
+
 function Rows({ rows }: { rows: CaseDocumentRow[] }) {
   return (
     <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
@@ -40,13 +67,14 @@ function Rows({ rows }: { rows: CaseDocumentRow[] }) {
           <span style={{ width: 124, flexShrink: 0, textAlign: 'right', fontSize: 12, color: r.uploadedAt ? 'var(--text-secondary)' : 'var(--text-tertiary)' }}>
             {r.uploadedAt ? `Uploaded ${formatDateDMY(r.uploadedAt)}` : 'Not uploaded'}
           </span>
+          {r.fileId ? <FileActions fileId={r.fileId} name={r.name} /> : <span className="sm-hide" style={ACTIONS} />}
         </li>
       ))}
     </ul>
   );
 }
 
-// Read-only: Documentation owns these documents. Opening files from Process is a separate decision.
+// Documentation owns these documents: Process can open and save them, never change them.
 export function CaseDocumentsList({ rows }: { rows: CaseDocumentRow[] }) {
   if (rows.length === 0) return <EmptyState title="No documents" />;
   const files = rows.filter(r => r.kind === 'file');

@@ -36,7 +36,7 @@ export function DocumentPreviewPage() {
   // This route sits OUTSIDE ProtectedRoute on purpose (App.tsx): under it, the fetch could not start
   // until the app booted and /users/me returned — ~0.6 s on every open, and ~10.7 s when /users/me
   // stalled (both measured in prod). Nothing is weakened: the server re-checks the Bearer token,
-  // session, doc:view, tenant and case ACL on EVERY request. The client only needs a token to send.
+  // session, permission, tenant and case ACL on EVERY request. The client only needs a token to send.
   // Subscribe to auth state WITHOUT waiting on it (never gate on RESTORING — that was the slowdown).
   // A logout — here, in another tab, or a failed token refresh — changes this context and re-renders
   // the page; the token check below then sends the tab to /login and the document is discarded, as the
@@ -107,7 +107,7 @@ export function DocumentPreviewPage() {
     return (
       <Centered>
         <strong>{state.message}</strong>
-        {state.code === 'unavailable' && <button onClick={() => window.location.reload()}>Try again</button>}
+        {(state.code === 'unavailable' || state.code === 'unknown') && <button onClick={() => window.location.reload()}>Try again</button>}
       </Centered>
     );
   }
@@ -129,7 +129,7 @@ export function DocumentPreviewPage() {
               {saveError && <span style={{ color: '#b91c1c' }}>{saveError}</span>}
             </>
           )
-          : <span>Use “Download All” on the case to download this document.</span>}
+          : <span>Use “{kind === 'process-file' ? 'Download' : 'Download All'}” on the case to download this document.</span>}
       </Centered>
     );
   }

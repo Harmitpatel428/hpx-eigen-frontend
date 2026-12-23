@@ -108,6 +108,25 @@ describe('DocumentPreviewPage outside the guard', () => {
     expect(document.querySelector('iframe')).toBeNull();     // the document is gone from the tab
   });
 
+  it('a Process file is fetched from the Process route, not Documentation', async () => {
+    const fetchMock = vi.fn(async () => res(200));
+    vi.stubGlobal('fetch', fetchMock);
+    renderAt('/documents/process-file/doc-1/preview');
+    await waitFor(() => expect(document.querySelector('iframe')).toBeTruthy());
+    expect((fetchMock.mock.calls[0] as unknown[])[0]).toBe('/api/v1/process/files/doc-1/content');
+  });
+
+  it.each([
+    [404, 'This file is missing or no longer available.', false],
+    [503, 'Document storage is temporarily unavailable. Please try again shortly.', true],
+    [500, 'The document could not be loaded. Please try again.', true],
+  ])('on a %i says what happened; a retry is offered only when it can help', async (status, message, retry) => {
+    vi.stubGlobal('fetch', vi.fn(async () => res(status)));
+    renderAt('/documents/process-file/doc-1/preview');
+    await waitFor(() => expect(screen.getByText(message)).toBeTruthy());
+    expect(!!screen.queryByRole('button', { name: 'Try again' })).toBe(retry);
+  });
+
   it('on a 403 shows the permission message (the server enforces doc:view)', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => res(403)));
     renderAt('/documents/file/doc-1/preview');
