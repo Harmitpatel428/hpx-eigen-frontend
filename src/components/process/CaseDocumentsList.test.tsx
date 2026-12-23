@@ -5,6 +5,7 @@ vi.mock('../../auth/storage/tokenStorage', () => ({ tokenStorage: { get: () => (
 vi.mock('../../services/http', () => ({ API_BASE_URL: '' }));
 vi.mock('../notifications/notify', () => ({ toast: { error: vi.fn() } }));
 
+import userEvent from '@testing-library/user-event';
 import { toast } from '../notifications/notify';
 import { CaseDocumentsList } from './CaseDocumentsList';
 import { caseDocumentRows } from '../../utils/caseDocuments';
@@ -17,7 +18,7 @@ const req = (id: string, name: string, extra: object = {}) =>
 const file = (id: string, requirementId: string | null, createdAt: string, extra: object = {}) =>
   ({ id, requirementId, createdAt, name: `file-${id}`, originalFilename: `${id}.pdf`, status: 'RECEIVED', ...extra }) as unknown as CaseDocument;
 const show = (docs: DocCaseDocument[], files: CaseDocument[] = []) =>
-  render(<CaseDocumentsList rows={caseDocumentRows(docs, files)} />);
+  render(<CaseDocumentsList caseId="c1" rows={caseDocumentRows(docs, files)} pendingCount={0} fileCount={files.length} />);
 /** Row text without its buttons. */
 const text = () => screen.getAllByRole('listitem').map(li => {
   const row = li.cloneNode(true) as HTMLElement;
@@ -50,24 +51,24 @@ describe('CaseDocumentsList', () => {
   it('files tied to no listed requirement come after the requirements', () => {
     show([req('d1', 'PAN')], [file('loose', null, '2026-12-05T06:00:00Z'), file('orphan', 'deleted-req', '2026-12-06T06:00:00Z')]);
     expect(text()).toEqual(['PANRequestedNot uploaded', 'file-looseReceivedUploaded 05/12/2026', 'file-orphanReceivedUploaded 06/12/2026']);
-    expect(screen.getByText('Other files')).toBeTruthy();
+    expect(screen.getByText('General documents')).toBeTruthy();
   });
 
   it('only loose files: listed, not empty', () => {
     show([], [file('loose', null, '2026-12-05T06:00:00Z')]);
     expect(text()).toHaveLength(1);
-    expect(screen.queryByText('No documents')).toBeNull();
+    expect(screen.queryByText('No documents yet')).toBeNull();
   });
 
   it('empty state only with no requirements and no files', () => {
     show([]);
-    expect(screen.getByText('No documents')).toBeTruthy();
+    expect(screen.getByText('No documents yet')).toBeTruthy();
   });
 
   it('only a row with a stored file can be viewed or downloaded; nothing can be changed', () => {
     show([req('d1', 'PAN'), req('d2', 'GST')], [file('a', 'd1', '2026-12-03T06:00:00Z'), file('loose', null, '2026-12-05T06:00:00Z')]);
     expect(screen.getAllByRole('button').map(b => b.getAttribute('aria-label')))
-      .toEqual(['View PAN', 'Download PAN', 'View file-loose', 'Download file-loose']);
+      .toEqual([null, 'View PAN', 'Download PAN', 'View file-loose', 'Download file-loose']);
   });
 
   it('View opens the newest file in the viewer tab, through the Process route', () => {
@@ -76,6 +77,19 @@ describe('CaseDocumentsList', () => {
     show([req('d1', 'PAN')], [file('new', 'd1', '2026-12-19T06:00:00Z'), file('old', 'd1', '2026-12-03T06:00:00Z')]);
     fireEvent.click(screen.getByRole('button', { name: 'View PAN' }));
     expect(open).toHaveBeenCalledWith('/documents/process-file/new/preview', '_blank', 'noopener');
+  });
+
+  it('a double click on View opens one tab', async () => {
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    show([req('d1', 'PAN')], [file('a', 'd1', '2026-12-19T06:00:00Z')]);
+    await userEvent.dblClick(screen.getByRole('button', { name: 'View PAN' }));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('a long list ends up complete', () => {
+    show(Array.from({ length: 400 }, (_, i) => req(`d${i}`, `Doc ${i}`)));
+    expect(screen.getAllByRole('listitem')).toHaveLength(400);
   });
 
   describe('Download', () => {
@@ -114,6 +128,15 @@ describe('CaseDocumentsList', () => {
       download();
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
       await waitFor(() => expect((screen.getByRole('button', { name: 'Download PAN' }) as HTMLButtonElement).disabled).toBe(false));
+    });
+
+    it('a web page answered instead of the file is an error, never saved', async () => {
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html' } })));
+      show([req('d1', 'PAN')], [file('a', 'd1', '2026-12-03T06:00:00Z')]);
+      download();
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('The document could not be loaded. Please try again.'));
+      expect(click).not.toHaveBeenCalled();
     });
 
     it('offline: asks to try again', async () => {

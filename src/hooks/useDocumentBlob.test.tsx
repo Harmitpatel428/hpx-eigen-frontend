@@ -84,14 +84,27 @@ describe('useDocumentBlob', () => {
     expect(lastBlob!.type).toBe('application/pdf');
   });
 
-  it('never inlines html or svg, and stamps octet-stream regardless of the response type', async () => {
-    for (const ct of ['text/html', 'image/svg+xml', 'text/html; charset=utf-8']) {
+  it('never inlines svg or an unknown type, and stamps octet-stream regardless of the response type', async () => {
+    for (const ct of ['image/svg+xml', 'application/xhtml+xml', 'image/svg+xml; charset=utf-8']) {
       vi.stubGlobal('fetch', vi.fn(async () => res({ headers: { 'Content-Type': ct } })));
       const { result } = renderHook(() => useDocumentBlob('file', 'doc-h'));
       await waitFor(() => expect(result.current.status).toBe('ready'));
       expect({ ct, inline: (result.current as { inline: boolean }).inline }).toEqual({ ct, inline: false });
       expect({ ct, type: lastBlob!.type }).toEqual({ ct, type: 'application/octet-stream' });
     }
+  });
+
+  it('a 200 carrying a web page is an error, not a document', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => res({ headers: { 'Content-Type': 'text/html; charset=utf-8' } })));
+    const { result } = renderHook(() => useDocumentBlob('process-file', 'doc-page'));
+    await waitFor(() => expect(result.current).toMatchObject({ status: 'error', code: 'unknown' }));
+    expect(reads.blob).toBe(0);
+  });
+
+  it('an empty file says it is empty instead of handing the viewer nothing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => res({ bytes: new Uint8Array() })));
+    const { result } = renderHook(() => useDocumentBlob('process-file', 'doc-empty'));
+    await waitFor(() => expect(result.current).toMatchObject({ status: 'error', code: 'empty', message: 'This file is empty.' }));
   });
 
   it('builds the Blob in a single copy: reads res.blob(), never res.arrayBuffer()', async () => {
@@ -151,7 +164,7 @@ describe('useDocumentBlob', () => {
 
   it('maps status codes to explicit messages, never a blank state', async () => {
     const expected: Array<[number, string]> = [
-      [401, 'unauthorized'], [403, 'forbidden'], [404, 'not-found'], [503, 'unavailable'], [500, 'unknown'],
+      [400, 'not-found'], [401, 'unauthorized'], [403, 'forbidden'], [404, 'not-found'], [503, 'unavailable'], [500, 'unknown'],
     ];
     for (const [status, code] of expected) {
       vi.stubGlobal('fetch', vi.fn(async () => res({ status })));
@@ -230,7 +243,7 @@ describe('streamToDisk', () => {
     } as unknown as WritableStream<Uint8Array> & { abort: () => Promise<void> };
     const body = { pipeTo: vi.fn(async (w: unknown) => { chunks.push(PDF); expect(w).toBe(writable); }) };
     vi.stubGlobal('showSaveFilePicker', vi.fn(async () => ({ createWritable: async () => writable })));
-    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, body } as unknown as Response));
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, headers: new Headers(), body } as unknown as Response));
     vi.stubGlobal('fetch', fetchMock);
     await streamToDisk('file', 'doc-1', 'big.pdf');
     expect(fetchMock).toHaveBeenCalledTimes(1); // a FRESH request, not a reused aborted one

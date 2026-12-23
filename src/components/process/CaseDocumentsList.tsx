@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useDeferredValue, useState } from 'react';
 import { Download, Eye, FileText } from 'lucide-react';
+import { DownloadAllButton } from '../documentation/DownloadAllButton';
 import { EmptyState } from '../EmptyState';
 import { toast } from '../notifications/notify';
 import { saveDocument } from '../../hooks/useDocumentBlob';
@@ -24,19 +25,22 @@ export function DocStatusChip({ status }: { status: string }) {
   const m = DOC_STATUS_META[status] ?? { label: status, color: '#6b7280', bg: 'rgba(107,114,128,0.1)' };
   return (
     <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 7px',
-      borderRadius: 'var(--radius-full)', fontSize: 10, fontWeight: 600, background: m.bg, color: m.color, flexShrink: 0,
+      display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 8px',
+      borderRadius: 'var(--radius-full)', fontSize: 11, fontWeight: 600, background: m.bg, color: m.color, flexShrink: 0,
     }}>
+      <span style={{ width: 5, height: 5, borderRadius: '50%', background: 'currentColor', flexShrink: 0 }} />
       {m.label}
     </span>
   );
 }
 
-const ACTIONS: React.CSSProperties = { width: 184, flexShrink: 0, display: 'flex', justifyContent: 'flex-end', gap: 4 };
+const ACTIONS: React.CSSProperties = { width: 184, marginLeft: 'auto', flexShrink: 0, display: 'flex', justifyContent: 'flex-end', gap: 4 };
 const ACTION: React.CSSProperties = { height: 24, paddingInline: 8, fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 };
 
-function FileActions({ fileId, name }: { fileId: string; name: string }) {
+/** View and Download for one stored file. Without a file it only holds the column's place. */
+export function FileActions({ fileId, name }: { fileId: string | null; name: string }) {
   const [saving, setSaving] = useState(false);
+  if (!fileId) return <span className="sm-hide" style={ACTIONS} />;
   const save = async () => {
     setSaving(true);
     try { await saveDocument('process-file', fileId); }
@@ -46,7 +50,9 @@ function FileActions({ fileId, name }: { fileId: string; name: string }) {
   return (
     <div style={ACTIONS}>
       <button type="button" className="btn btn-ghost" style={ACTION} aria-label={`View ${name}`}
-        onClick={() => window.open(`/documents/process-file/${encodeURIComponent(fileId)}/preview`, '_blank', 'noopener')}>
+        // e.detail 2 = the second click of a double click
+        onClick={e => e.detail < 2 && window.open(
+          `/documents/process-file/${encodeURIComponent(fileId)}/preview`, '_blank', 'noopener')}>
         <Eye size={12} /> View
       </button>
       <button type="button" className="btn btn-ghost" style={ACTION} aria-label={`Download ${name}`} disabled={saving} onClick={save}>
@@ -56,36 +62,71 @@ function FileActions({ fileId, name }: { fileId: string; name: string }) {
   );
 }
 
-function Rows({ rows }: { rows: CaseDocumentRow[] }) {
+/** A long list paints its first screens at once and fills in the rest right after. */
+const FIRST_PAINT = 40;
+
+// The two row looks of the Documentation case workspace: a bordered requirement, a filled file.
+const LOOK: Record<CaseDocumentRow['kind'], { row: React.CSSProperties; name: React.CSSProperties; height: number }> = {
+  requirement: { height: 46, name: { fontSize: 13, fontWeight: 500 }, row: { gap: 10, padding: '10px 14px', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-md)', marginBottom: 8 } },
+  file:        { height: 36, name: { fontSize: 12 }, row: { gap: 8, padding: '6px 8px', background: 'var(--bg-subtle)', borderRadius: 8, marginBottom: 4 } },
+};
+
+function Rows({ rows: all }: { rows: CaseDocumentRow[] }) {
+  const rows = useDeferredValue(all, all.slice(0, FIRST_PAINT));
   return (
     <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-      {rows.map(r => (
-        <li key={r.id} className="sm-wrap" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', padding: 'var(--space-2) var(--space-3)', background: 'var(--bg-subtle)', borderRadius: 'var(--radius-md)', marginBottom: 'var(--space-1)' }}>
-          <FileText size={13} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-          <span title={r.name} className="sm-name sm-text" style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</span>
-          <DocStatusChip status={r.status} />
-          <span style={{ width: 124, flexShrink: 0, textAlign: 'right', fontSize: 12, color: r.uploadedAt ? 'var(--text-secondary)' : 'var(--text-tertiary)' }}>
-            {r.uploadedAt ? `Uploaded ${formatDateDMY(r.uploadedAt)}` : 'Not uploaded'}
-          </span>
-          {r.fileId ? <FileActions fileId={r.fileId} name={r.name} /> : <span className="sm-hide" style={ACTIONS} />}
-        </li>
-      ))}
+      {rows.map(r => {
+        const look = LOOK[r.kind];
+        return (
+          <li key={r.id} className="sm-wrap" style={{ display: 'flex', alignItems: 'center', contentVisibility: 'auto', containIntrinsicSize: `auto ${look.height}px`, ...look.row }}>
+            {r.kind === 'requirement'
+              ? <span role="img" aria-label={r.isMandatory ? 'Mandatory' : 'Optional'} title={r.isMandatory ? 'Mandatory' : 'Optional'}
+                  style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: r.isMandatory ? '#dc2626' : '#9ca3af' }} />
+              : <FileText size={13} aria-hidden="true" style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />}
+            <span title={r.name} className="sm-name sm-text" style={{ flex: 1, minWidth: 0, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', ...look.name }}>{r.name}</span>
+            <DocStatusChip status={r.status} />
+            <span style={{ width: 124, flexShrink: 0, textAlign: 'right', fontSize: 11, color: r.uploadedAt ? 'var(--text-secondary)' : 'var(--text-tertiary)' }}>
+              {r.uploadedAt ? `Uploaded ${formatDateDMY(r.uploadedAt)}` : 'Not uploaded'}
+            </span>
+            <FileActions fileId={r.fileId} name={r.name} />
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
 // Documentation owns these documents: Process can open and save them, never change them.
-export function CaseDocumentsList({ rows }: { rows: CaseDocumentRow[] }) {
-  if (rows.length === 0) return <EmptyState title="No documents" />;
+export function CaseDocumentsList({ caseId, rows, pendingCount, fileCount }: {
+  caseId: string; rows: CaseDocumentRow[]; pendingCount: number;
+  /** Stored files, older ones of the same requirement included: what Download All will save. */
+  fileCount: number;
+}) {
   const files = rows.filter(r => r.kind === 'file');
   return (
     <>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
+        <h3 style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>Documents</h3>
+        {rows.length > 0 && (
+          <span style={{
+            fontSize: 12, fontWeight: 600, padding: '3px 10px', borderRadius: 6,
+            color: pendingCount > 0 ? '#d97706' : '#059669',
+            background: pendingCount > 0 ? 'rgba(245,158,11,0.1)' : 'rgba(5,150,105,0.1)',
+          }}>
+            {pendingCount > 0 ? `${pendingCount} Pending` : 'All documents received'}
+          </span>
+        )}
+        <div style={{ marginLeft: 'auto' }}>
+          <DownloadAllButton department="process" caseId={caseId} docCount={fileCount} />
+        </div>
+      </div>
+      {rows.length === 0 && <EmptyState title="No documents yet">Documentation has not added any documents to this case.</EmptyState>}
       <Rows rows={rows.filter(r => r.kind === 'requirement')} />
       {files.length > 0 && (
-        <>
-          <h4 style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-tertiary)', margin: 'var(--space-4) 0 var(--space-2)' }}>Other files</h4>
+        <div style={{ marginTop: 16 }}>
+          <h4 style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-tertiary)', marginBottom: 8 }}>General documents</h4>
           <Rows rows={files} />
-        </>
+        </div>
       )}
     </>
   );

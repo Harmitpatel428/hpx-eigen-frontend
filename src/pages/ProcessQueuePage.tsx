@@ -11,11 +11,13 @@ import { Modal } from '../components/Modal';
 import { ContextPanel } from '../components/layout/ContextPanel';
 import { AssigneeSelectModal } from '../components/process/AssigneeSelectModal';
 import { PolicyComponentList, ComponentStatusChip } from '../components/process/PolicyComponentList';
-import { CaseDocumentsList, DocStatusChip } from '../components/process/CaseDocumentsList';
+import { KpiCard } from '../components/dashboard/KpiCard';
+import { CaseDocumentsList, DocStatusChip, FileActions } from '../components/process/CaseDocumentsList';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { EmptyState, LoadingRows } from '../components/EmptyState';
 import { useCaseEngineSettings } from '../hooks/useCaseFields';
 import { caseDocumentRows } from '../utils/caseDocuments';
+import { buildPendingNames } from '../utils/pendingReminder';
 import { caseRollup, fractionFromStatuses } from '../utils/componentProgress';
 import { ProcessActivitiesPanel } from '../components/process/ProcessActivitiesPanel';
 import { processService, processKeys, invalidateComponentData, type ProcessActivity, type StageAction } from '../services/process.service';
@@ -60,7 +62,7 @@ function Avatar({ first, last }: { first: string; last: string }) {
       width: 22, height: 22, borderRadius: 4, flexShrink: 0,
       background: 'linear-gradient(135deg,#1e293b 0%,#334155 100%)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontSize: 9, fontWeight: 700, color: '#fff',
+      fontSize: 9, fontWeight: 700, color: '#fff', letterSpacing: '0.02em',
     }}>
       {initials(first, last)}
     </div>
@@ -76,6 +78,9 @@ function relativeTime(iso: string) {
   if (h < 24) return `${h}h ago`;
   return `${Math.floor(h / 24)}d ago`;
 }
+
+/** IN_PROGRESS -> In progress */
+const readable = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, ' ');
 
 const assignedName = (c: DocCase) =>
   [c.assignedUser?.firstName, c.assignedUser?.lastName].filter(Boolean).join(' ') || c.assignedUser?.emailHandle || '—';
@@ -181,7 +186,7 @@ function ProcessActivitiesTab({ caseId }: { caseId: string }) {
         <form onSubmit={e => { e.preventDefault(); if (subject.trim()) addMut.mutate(); }}
           style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <select className="input" value={type} onChange={e => setType(e.target.value)} style={{ width: 120 }} aria-label="Activity type">
-            {['FOLLOW_UP', 'CALL', 'MEETING', 'NOTE', 'OTHER'].map(t => <option key={t} value={t}>{t.replace('_', ' ')}</option>)}
+            {['FOLLOW_UP', 'CALL', 'MEETING', 'NOTE', 'OTHER'].map(t => <option key={t} value={t}>{readable(t)}</option>)}
           </select>
           <input className="input" style={{ flex: 1, minWidth: 160 }} placeholder="Subject…" value={subject} onChange={e => setSubject(e.target.value)} aria-label="Activity subject" />
           <input className="input" type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} aria-label="Schedule (optional)" style={{ width: 190 }} />
@@ -200,7 +205,7 @@ function ProcessActivitiesTab({ caseId }: { caseId: string }) {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)' }}>{a.subject}</div>
                 <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
-                  {a.type.replace('_', ' ')}
+                  {readable(a.type)}
                   {a.state === 'PENDING' && a.scheduledAt ? ` · due ${fmt(a.scheduledAt)}` : a.completedAt ? ` · done ${fmt(a.completedAt)}` : ''}
                   {actorName(a) ? ` · ${actorName(a)}` : ''}
                 </div>
@@ -249,14 +254,14 @@ function RequirementProcessStatus({ caseId, req, readOnly }: { caseId: string; r
 // ─── Stages tab (Case Operations Engine, Phase 1c) ────────────────────────────
 const STAGE_META: Record<string, { label: string; color: string }> = {
   PENDING: { label: 'Pending', color: 'var(--text-tertiary)' },
-  READY: { label: 'Ready', color: '#2563eb' },
-  IN_PROGRESS: { label: 'In progress', color: '#7c3aed' },
+  READY: { label: 'Ready', color: '#475569' },
+  IN_PROGRESS: { label: 'In progress', color: '#2563eb' },
   WAITING_EXTERNAL: { label: 'Waiting on external', color: '#d97706' },
   BLOCKED: { label: 'Blocked', color: '#dc2626' },
-  COMPLETED: { label: 'Completed', color: '#16a34a' },
+  COMPLETED: { label: 'Completed', color: '#059669' },
   SKIPPED: { label: 'Skipped', color: 'var(--text-tertiary)' },
 };
-const SLA_COLOR: Record<string, string> = { ON_TRACK: '#16a34a', AT_RISK: '#d97706', OVERDUE: '#dc2626' };
+const SLA_COLOR: Record<string, string> = { ON_TRACK: '#059669', AT_RISK: '#d97706', OVERDUE: '#dc2626' };
 
 // Stage actions offered per status, gated by the Phase-1c perms (backend re-enforces).
 function stageActions(status: string, can: (p: string) => boolean): { action: StageAction; label: string }[] {
@@ -340,7 +345,7 @@ function StagesTab({ caseId }: { caseId: string }) {
               <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)' }}>{s.label || s.key}</div>
               <div style={{ fontSize: 11, color: meta.color }}>
                 {meta.label}
-                {s.slaState && SLA_COLOR[s.slaState] ? <span style={{ color: SLA_COLOR[s.slaState], marginLeft: 6 }}>● {s.slaState.replace('_', ' ')}</span> : null}
+                {s.slaState && SLA_COLOR[s.slaState] ? <span style={{ color: SLA_COLOR[s.slaState], marginLeft: 6 }}>● {readable(s.slaState)}</span> : null}
               </div>
             </div>
             {actions.map(a => (
@@ -355,19 +360,24 @@ function StagesTab({ caseId }: { caseId: string }) {
 }
 
 // ─── Manager Components tab helpers ───────────────────────────────────────────
-const REQ_ROW: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: '1px solid var(--border-light)', borderRadius: 8, marginBottom: 6 };
+const REQ_ROW: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-md)', marginBottom: 8 };
 const MICRO: React.CSSProperties = { fontSize: 11, color: 'var(--text-tertiary)' };
 
-function RequirementRow({ caseId, d, readOnly, micro }: { caseId: string; d: ReqLike & Pick<DocCaseDocument, 'name' | 'isMandatory' | 'status'>; readOnly: boolean; micro?: React.ReactNode }) {
+function RequirementRow({ caseId, d, readOnly, micro, file }: {
+  caseId: string; d: ReqLike & Pick<DocCaseDocument, 'name' | 'isMandatory' | 'status'>; readOnly: boolean; micro?: React.ReactNode;
+  /** Its stored file, null when there is none; left out where the row shows no file at all. */
+  file?: { id: string } | null;
+}) {
   return (
     <div className="sm-wrap" style={REQ_ROW}>
       <span style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: d.isMandatory ? 'var(--color-danger)' : 'var(--text-tertiary)' }} title={d.isMandatory ? 'Mandatory' : 'Optional'} />
       <div className="sm-name" style={{ flex: 1, minWidth: 0 }}>
-        <div className="sm-text" style={{ fontSize: 13, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name}</div>
+        <div className="sm-text" style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name}</div>
         {micro && <div style={MICRO}>{micro}</div>}
       </div>
       <DocStatusChip status={d.status} />
       <RequirementProcessStatus caseId={caseId} req={d} readOnly={readOnly} />
+      {file !== undefined && <FileActions fileId={file?.id ?? null} name={d.name} />}
     </div>
   );
 }
@@ -479,7 +489,7 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
   const tabLabel = (t: DetailTab) =>
     t === 'overview' ? 'Overview'
     : t === 'components' ? `Components (${selections.length})`
-    : t === 'timeline' ? 'Timeline'
+    : t === 'timeline' ? 'History'
     : t === 'stages' ? 'Stages'
     : t === 'requirements' ? `Requirements (${requirements.length})`
     : t === 'documents' ? `Documents (${documentRows.length})`
@@ -489,7 +499,7 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
   const infoRow = (icon: React.ReactNode, label: string, value: React.ReactNode) => (
     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, color: 'var(--text-secondary)', padding: '4px 0' }}>
       <span style={{ color: 'var(--text-tertiary)', flexShrink: 0, marginTop: 1, display: 'flex' }}>{icon}</span>
-      <span style={{ color: 'var(--text-tertiary)', minWidth: 110, flexShrink: 0 }}>{label}</span>
+      <span style={{ color: 'var(--text-tertiary)', minWidth: 84, flexShrink: 0 }}>{label}</span>
       <span style={{ color: 'var(--text-primary)', minWidth: 0, wordBreak: 'break-word' }}>{value}</span>
     </div>
   );
@@ -512,20 +522,26 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
           </button>
         </div>
         {personName && (
-          <div title={personName} style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginTop: 'var(--space-1)', paddingLeft: 'var(--space-8)' }}>
+          <div title={personName} style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginTop: 'var(--space-1)', paddingLeft: 'var(--space-8)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {personName}
           </div>
         )}
-        {docCase.caseNumber && (
-          <div style={{ marginTop: 'var(--space-1)', paddingLeft: 'var(--space-8)', marginBottom: 'var(--space-4)' }}>
-            <span style={{ fontFamily: 'monospace', fontSize: 'var(--text-micro)', fontWeight: 600, letterSpacing: '0.04em', color: 'var(--text-tertiary)' }}>
-              {docCase.caseNumber}
-            </span>
-          </div>
-        )}
+        <div style={{ marginTop: 'var(--space-1)', paddingLeft: 'var(--space-8)', marginBottom: 'var(--space-4)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+          {docCase.caseNumber && (
+            <>
+              <span style={{ fontFamily: 'monospace', fontSize: 'var(--text-micro)', fontWeight: 600, letterSpacing: '0.04em', color: 'var(--text-tertiary)' }}>
+                {docCase.caseNumber}
+              </span>
+              <button type="button" className="btn btn-ghost" style={{ height: 22, paddingInline: 'var(--space-2)', fontSize: 'var(--text-micro)' }}
+                onClick={() => { navigator.clipboard.writeText(docCase.caseNumber!); toast.success('Case ID copied'); }}>
+                Copy
+              </button>
+            </>
+          )}
+        </div>
 
         {/* Tabs */}
-        <div role="tablist" aria-label="Case sections" onKeyDown={onTabKeyDown} style={{ display: 'flex', borderBottom: '1px solid var(--border-medium)', marginTop: 'var(--space-3)', overflowX: 'auto' }}>
+        <div role="tablist" aria-label="Case sections" onKeyDown={onTabKeyDown} style={{ display: 'flex', borderBottom: '1px solid var(--border-medium)', overflowX: 'auto' }}>
           {TABS.map((t, idx) => (
             <button key={t} role="tab" id={`process-tab-${t}`} ref={el => { tabRefs.current[idx] = el; }}
               aria-selected={tab === t} aria-controls={`process-panel-${t}`} tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)}
@@ -542,11 +558,11 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
       </div>
 
       {/* Tab content */}
-      <div role="tabpanel" id={`process-panel-${tab}`} aria-labelledby={`process-tab-${tab}`} style={{ flex: 1, overflowY: 'auto', padding: 'var(--space-6)' }}>
+      <div role="tabpanel" id={`process-panel-${tab}`} aria-labelledby={`process-tab-${tab}`} tabIndex={0} style={{ flex: 1, overflowY: 'auto', padding: 'var(--space-6)' }}>
         {tab === 'overview' && (
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-3)' }}>
-              <h3 className="type-ui" style={{ fontWeight: 600 }}>Case details</h3>
+              <h3 className="type-ui" style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Case details</h3>
               {canAssign && (
                 <button type="button" className="btn btn-secondary" style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}
                   onClick={() => setShowAssign(true)}>
@@ -578,15 +594,15 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
                 [manual.BLOCKED, 'blocked'], [manual.NONE, 'no Process status'],
               ] as const).filter(([n]) => n > 0).map(([n, l]) => `${n} ${l}`);
               const row = (label: string, value: React.ReactNode, extra?: React.ReactNode) => (
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, padding: '4px 0' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8, fontSize: 13, padding: '4px 0' }}>
                   <span style={{ color: 'var(--text-tertiary)', minWidth: 190, flexShrink: 0 }}>{label}</span>
-                  <span style={{ flex: 1, minWidth: 0, color: 'var(--text-primary)' }}>{value}</span>
+                  <span style={{ flex: '1 1 140px', minWidth: 0, color: 'var(--text-primary)' }}>{value}</span>
                   {extra}
                 </div>
               );
               return (
                 <>
-                  <h3 className="type-ui" style={{ fontWeight: 600, marginBottom: 'var(--space-3)' }}>Process progress</h3>
+                  <h3 className="type-ui" style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 'var(--space-3)' }}>Process progress</h3>
                   <div className="surface" style={{ padding: 'var(--space-4) var(--space-6)', borderRadius: 'var(--radius-md)', marginBottom: 'var(--space-4)' }}>
                     {row('Component requirements received', (
                       <>
@@ -598,7 +614,7 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
                     {row('Components', `${count('COMPLETED')} completed · ${count('IN_PROGRESS')} in progress · ${count('NOT_STARTED')} not started`)}
                     {blocked > 0 && row('Blocked', <span style={{ color: 'var(--color-danger)' }}>{`⚠ ${blocked} requirement${blocked === 1 ? '' : 's'}`}</span>)}
                     {(I > 0 || U > 0) && row(I > 0 ? 'Needs reassignment' : 'Unassigned', I > 0 ? `${U + I}` : `${U} component${U === 1 ? '' : 's'}`,
-                      !frozen && <button type="button" className="btn btn-ghost" style={{ height: 24, padding: '0 10px', fontSize: 12 }} onClick={() => setTab('components')}>View →</button>)}
+                      !frozen && <button type="button" className="btn btn-ghost" style={{ height: 24, padding: '0 10px', fontSize: 12 }} onClick={() => setTab('components')}>View</button>)}
                     {manualTotal > 0 && (
                       <div style={{ borderTop: '1px solid var(--border-light)', marginTop: 'var(--space-2)', paddingTop: 'var(--space-2)' }}>
                         {row('Manually added requirements', (
@@ -615,11 +631,11 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
             })()}
 
             {/* Process handoff state */}
-            <h3 className="type-ui" style={{ fontWeight: 600, marginBottom: 'var(--space-3)' }}>Process handoff</h3>
+            <h3 className="type-ui" style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 'var(--space-3)' }}>Process handoff</h3>
             <div className="surface" style={{ padding: 'var(--space-4) var(--space-6)', borderRadius: 'var(--radius-md)' }}>
               {infoRow(<ArrowRight size={14} />, 'Status', <CaseBadge status={docCase.status} />)}
               {infoRow(<Clock size={14} />, 'Transferred', docCase.processHandoffAt ? formatDateTime(docCase.processHandoffAt) : '—')}
-              {infoRow(<User size={14} />, 'Handed off by', docCase.processHandoffByName ?? docCase.processHandoffBy ?? '—')}
+              {infoRow(<User size={14} />, 'Handed off by', docCase.processHandoffByName ?? '—')}
               {docCase.handoverRemarks && infoRow(<FileText size={14} />, 'Remarks', docCase.handoverRemarks)}
               {docCase.processReturnReasonCode && infoRow(<ArrowRight size={14} />, 'Return reason',
                 `${PROCESS_RETURN_REASON_LABELS[docCase.processReturnReasonCode]}${docCase.processReturnReasonNote ? ` — ${docCase.processReturnReasonNote}` : ''}`)}
@@ -654,16 +670,23 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
 
         {tab === 'timeline' && (
           <div>
-            <h3 className="type-ui" style={{ fontWeight: 600, marginBottom: 'var(--space-3)' }}>Timeline</h3>
+            <h3 className="type-ui" style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 'var(--space-3)' }}>History</h3>
             {events.length === 0 ? (
               <div className="surface" style={{ textAlign: 'center', padding: 'var(--space-8) 0', borderRadius: 'var(--radius-md)', color: 'var(--text-tertiary)', fontSize: 'var(--text-xs)' }}>No events yet</div>
             ) : (
-              <div className="surface" style={{ padding: 'var(--space-4) var(--space-6)', borderRadius: 'var(--radius-md)' }}>
+              <div className="surface" style={{ position: 'relative', padding: 'var(--space-4) var(--space-6) var(--space-4) calc(var(--space-6) + 20px)', borderRadius: 'var(--radius-md)' }}>
+                <div style={{ position: 'absolute', left: 'calc(var(--space-6) + 10.5px)', top: 'calc(var(--space-4) + 8px)', bottom: 'calc(var(--space-4) + 8px)', width: 1, background: 'var(--border-medium)' }} />
                 {events.map(ev => (
-                  <div key={ev.id} style={{ marginBottom: 14, paddingLeft: 14, borderLeft: '2px solid var(--border-medium)' }}>
-                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)' }}>
-                      {ev.eventType.charAt(0) + ev.eventType.slice(1).toLowerCase().replace(/_/g, ' ')}
-                    </div>
+                  <div key={ev.id} style={{ position: 'relative', marginBottom: 16 }}>
+                    <div style={{ position: 'absolute', left: -13, top: 4, width: 8, height: 8, borderRadius: '50%', background: 'var(--color-accent)', border: '2px solid var(--bg-app)' }} />
+                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 2 }}>{readable(ev.eventType)}</div>
+                    {ev.fromStatus && ev.toStatus && (
+                      <div style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <DocStatusChip status={ev.fromStatus} />
+                        <ArrowRight size={10} />
+                        <DocStatusChip status={ev.toStatus} />
+                      </div>
+                    )}
                     {ev.remarks && <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>{ev.remarks}</div>}
                     <div style={{ fontSize: 10, color: 'var(--text-tertiary)', marginTop: 2 }}>{relativeTime(ev.createdAt)}</div>
                   </div>
@@ -675,7 +698,7 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
 
         {tab === 'requirements' && (
           <div>
-            <h3 className="type-ui" style={{ fontWeight: 600, marginBottom: 'var(--space-3)' }}>Requirements</h3>
+            <h3 className="type-ui" style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 'var(--space-3)' }}>Requirements</h3>
             {requirements.length === 0 ? (
               <div className="surface" style={{ textAlign: 'center', padding: 'var(--space-8) 0', borderRadius: 'var(--radius-md)', color: 'var(--text-tertiary)', fontSize: 'var(--text-xs)' }}>No requirements</div>
             ) : requirements.map(d => (
@@ -685,15 +708,12 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
         )}
 
         {tab === 'documents' && (
-          <div>
-            <h3 className="type-ui" style={{ fontWeight: 600, marginBottom: 'var(--space-3)' }}>Documents</h3>
-            <CaseDocumentsList rows={documentRows} />
-          </div>
+          <CaseDocumentsList caseId={caseId} rows={documentRows} pendingCount={buildPendingNames(requirements).length} fileCount={docCase.uploadedDocuments?.length ?? 0} />
         )}
 
         {tab === 'notes' && (
           <div>
-            <h3 className="type-ui" style={{ fontWeight: 600, marginBottom: 'var(--space-3)' }}>Notes</h3>
+            <h3 className="type-ui" style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 'var(--space-3)' }}>Notes</h3>
             {notes.length === 0 ? (
               <div className="surface" style={{ textAlign: 'center', padding: 'var(--space-8) 0', borderRadius: 'var(--radius-md)', color: 'var(--text-tertiary)', fontSize: 'var(--text-xs)' }}>No notes</div>
             ) : notes.map(n => (
@@ -810,12 +830,12 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
       </div>
 
       <div style={{ padding: '0 var(--space-6) var(--space-6)' }}>
-        <h3 className="type-ui" style={{ fontWeight: 600, marginBottom: 'var(--space-3)' }}>Requirements</h3>
+        <h3 className="type-ui" style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 'var(--space-3)' }}>Requirements</h3>
         {d.requirements.map(r => (
-          <RequirementRow key={r.id} caseId={d.case.id} d={r} readOnly={d.case.frozen}
+          <RequirementRow key={r.id} caseId={d.case.id} d={r} readOnly={d.case.frozen} file={r.file}
             micro={r.sharedWith.length > 0 ? (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <Link2 size={11} aria-hidden="true" />
+                <Link2 size={11} aria-hidden="true" style={{ flexShrink: 0 }} />
                 {`Shared with ${r.sharedWith.map(s => `${s.componentName} (${s.assigneeName ?? 'Unassigned'})`).join(', ')} — a change here applies to all of them`}
               </span>
             ) : undefined} />
@@ -828,12 +848,21 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
   );
 }
 
+// top: -32 cancels <main>'s 32px top padding so the header pins flush under the TopBar, as on /documentation.
+const LIST_HEADER: React.CSSProperties = {
+  gap: 12, padding: '6px 12px', position: 'sticky', top: -32, zIndex: 2,
+  background: 'var(--bg-app)', borderBottom: '1px solid var(--border-medium)',
+};
+
 const COMP_GRID = 'minmax(180px,1.6fr) minmax(160px,1.4fr) 110px 150px 48px 16px';
 const COMP_ORDER: Record<ComponentProcessStatus, number> = { NOT_STARTED: 0, IN_PROGRESS: 1, COMPLETED: 2 };
 type CompFilter = '' | ComponentProcessStatus | 'BLOCKED';
-const COMP_PILLS: { key: CompFilter; label: string }[] = [
-  { key: '', label: 'All' }, { key: 'NOT_STARTED', label: 'Not started' }, { key: 'IN_PROGRESS', label: 'In progress' },
-  { key: 'COMPLETED', label: 'Completed' }, { key: 'BLOCKED', label: 'Blocked' },
+const COMP_PILLS: { key: CompFilter; label: string; color: string; bg: string }[] = [
+  { key: '',            label: 'All',         color: 'var(--text-primary)', bg: 'var(--bg-muted)' },
+  { key: 'NOT_STARTED', label: 'Not started', color: '#475569', bg: 'rgba(71,85,105,0.1)' },
+  { key: 'IN_PROGRESS', label: 'In progress', color: '#2563eb', bg: 'rgba(37,99,235,0.1)' },
+  { key: 'COMPLETED',   label: 'Completed',   color: '#059669', bg: 'rgba(5,150,105,0.1)' },
+  { key: 'BLOCKED',     label: 'Blocked',     color: '#dc2626', bg: 'rgba(220,38,38,0.1)' },
 ];
 const isBlocked = (r: MyComponentRow) => r.requirementStatuses.includes('BLOCKED');
 
@@ -875,32 +904,33 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
           Case {caseLabel} <X size={12} aria-hidden="true" />
         </button>
       )}
-      <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-6)', flexWrap: 'wrap' }}>
+      <div style={TILES}>
         <Tile label="Not started" value={count('NOT_STARTED')} />
         <Tile label="In progress" value={count('IN_PROGRESS')} />
         <Tile label="Completed" value={count('COMPLETED')} />
         <Tile label="Blocked" value={count('BLOCKED')} />
       </div>
-      <div style={{ display: 'flex', gap: 6, padding: 6, marginBottom: 'var(--space-4)', overflowX: 'auto' }}>
+      <div style={{ display: 'flex', gap: 6, padding: 6, marginBottom: 'var(--space-4)', overflowX: 'auto', scrollbarWidth: 'none' }}>
         {COMP_PILLS.map(p => {
           const active = filter === p.key;
           const n = count(p.key);
           return (
             <button key={p.key} type="button" aria-pressed={active} onClick={() => setFilter(active ? '' : p.key)}
-              className={`stage-pill${active ? ' stage-pill--active' : ''}`}>
-              <span className="stage-pill-dot" />
+              className={`stage-pill${active ? ' stage-pill--active' : ''}`}
+              style={active ? { color: p.color, background: p.bg, borderColor: p.color } : undefined}>
+              <span className="stage-pill-dot" style={active ? { background: p.color, opacity: 1 } : undefined} />
               {p.label}
               {n > 0 && <span className="stage-pill-count">{n}</span>}
             </button>
           );
         })}
       </div>
-      <div style={{ marginBottom: 'var(--space-3)', position: 'relative', width: 220 }}>
+      <div style={{ marginBottom: 'var(--space-3)', position: 'relative', width: 190 }}>
         <Search size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)', pointerEvents: 'none' }} />
         <input className="input" style={{ width: '100%', paddingLeft: 30, height: 28, fontSize: 13 }}
           placeholder="Search components…" value={search} onChange={e => setSearch(e.target.value)} aria-label="Search components" />
       </div>
-      <div className="sm-hide" style={{ display: 'grid', gridTemplateColumns: COMP_GRID, gap: 12, padding: '6px 12px', borderBottom: '1px solid var(--border-medium)' }}>
+      <div className="sm-hide" style={{ display: 'grid', gridTemplateColumns: COMP_GRID, ...LIST_HEADER }}>
         {['Case', 'Policy · Component', 'Status', 'Received', '', ''].map((h, i) => (
           <div key={i} style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.02em', color: 'var(--text-tertiary)' }}>{h}</div>
         ))}
@@ -939,12 +969,11 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
   );
 }
 
+const TILES: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 'var(--space-4)', marginBottom: 'var(--space-6)' };
+
 // ─── KPI tile ─────────────────────────────────────────────────────────────────
 const Tile: React.FC<{ label: string; value: number | string }> = ({ label, value }) => (
-  <div data-testid={`kpi-${label.toLowerCase()}`} className="surface-elevated" style={{ padding: 'var(--space-4)', minWidth: 130, borderRadius: 'var(--radius-xl)' }}>
-    <div style={{ fontSize: 12, color: 'var(--text-tertiary)', fontWeight: 600 }}>{label}</div>
-    <div style={{ fontSize: 26, fontWeight: 800 }}>{value}</div>
-  </div>
+  <div data-testid={`kpi-${label.toLowerCase()}`}><KpiCard title={label} value={value} /></div>
 );
 
 // ─── Dense case row ───────────────────────────────────────────────────────────
@@ -968,7 +997,7 @@ function CaseRow({ docCase, onOpen, actions }: { docCase: DocCase; onOpen: () =>
           </div>
         </div>
       </div>
-      <div><CaseBadge status={docCase.status} /></div>
+      <div style={{ display: 'flex', alignItems: 'center' }}><CaseBadge status={docCase.status} /></div>
       <div style={{ fontSize: 12, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
         {assignedName(docCase)}
       </div>
@@ -981,13 +1010,13 @@ function CaseRow({ docCase, onOpen, actions }: { docCase: DocCase; onOpen: () =>
 }
 
 // ─── Status filter pills — buckets match the counts/dashboard keys ────────────
-const PILL_DEFS: { key: string; label: string; countKey?: 'incoming' | 'processing' | 'completed' | 'returned' | 'overdue' }[] = [
-  { key: '',           label: 'All Cases' },
-  { key: 'incoming',   label: 'Incoming',   countKey: 'incoming' },
-  { key: 'processing', label: 'Processing', countKey: 'processing' },
-  { key: 'completed',  label: 'Completed',  countKey: 'completed' },
-  { key: 'returned',   label: 'Returned',   countKey: 'returned' },
-  { key: 'overdue',    label: 'Overdue',    countKey: 'overdue' },
+const PILL_DEFS: { key: string; label: string; color: string; bg: string; countKey?: 'incoming' | 'processing' | 'completed' | 'returned' | 'overdue' }[] = [
+  { key: '',           label: 'All Cases',  color: 'var(--text-primary)', bg: 'var(--bg-muted)' },
+  { key: 'incoming',   label: 'Incoming',   color: '#d97706', bg: 'rgba(245,158,11,0.1)', countKey: 'incoming' },
+  { key: 'processing', label: 'Processing', color: '#2563eb', bg: 'rgba(37,99,235,0.1)',  countKey: 'processing' },
+  { key: 'completed',  label: 'Completed',  color: '#059669', bg: 'rgba(5,150,105,0.1)',  countKey: 'completed' },
+  { key: 'returned',   label: 'Returned',   color: '#dc2626', bg: 'rgba(220,38,38,0.1)',  countKey: 'returned' },
+  { key: 'overdue',    label: 'Overdue',    color: '#dc2626', bg: 'rgba(220,38,38,0.1)',  countKey: 'overdue' },
 ];
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -1098,7 +1127,7 @@ export const ProcessQueuePage: React.FC = () => {
     if (c.processHandoffState === 'COMPLETED') {
       return (
         <span style={{
-          display: 'inline-block', padding: '2px 8px', borderRadius: 3, fontSize: 10, fontWeight: 600,
+          display: 'inline-block', padding: '2px 6px', borderRadius: 3, fontSize: 10, fontWeight: 600,
           background: 'rgba(5,150,105,0.1)', color: '#059669', textTransform: 'uppercase', letterSpacing: '0.02em',
         }}>
           Process complete
@@ -1135,13 +1164,20 @@ export const ProcessQueuePage: React.FC = () => {
   };
 
   return (
-    <div style={{ padding: 'var(--space-8)' }}>
-      <h1 className="type-title" style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em', marginBottom: 'var(--space-5)' }}>
-        Process
-      </h1>
+    <div>
+      <div style={{ marginBottom: 'var(--space-5)' }}>
+        <h1 className="type-title" style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em' }}>
+          {view === 'activities' ? 'Activities' : 'Process'}
+        </h1>
+        {view === 'cases' && counts && (
+          <p className="type-body" style={{ fontSize: 13, color: 'var(--text-tertiary)', marginTop: 3 }}>
+            {counts.incoming + counts.processing + counts.completed + counts.returned} total · {counts.incoming} incoming
+          </p>
+        )}
+      </div>
 
       {viewAll ? (
-        <div role="tablist" aria-label="Process view" onKeyDown={onViewKeyDown} style={{ display: 'flex', gap: 4, marginBottom: 'var(--space-4)' }}>
+        <div role="tablist" aria-label="Process view" onKeyDown={onViewKeyDown} style={{ display: 'flex', gap: 4, marginBottom: 'var(--space-3)' }}>
           {VIEWS.map((v, i) => (
             <button key={v} ref={el => { viewTabs.current[i] = el; }} type="button" role="tab" aria-selected={view === v}
               tabIndex={view === v ? 0 : -1} onClick={() => setView(v)}
@@ -1156,7 +1192,7 @@ export const ProcessQueuePage: React.FC = () => {
           ))}
         </div>
       ) : (
-        <h2 className="type-ui" style={{ fontWeight: 600, marginBottom: 'var(--space-4)' }}>My components</h2>
+        <h2 className="type-ui" style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>My components</h2>
       )}
 
       {view === 'activities' ? <ProcessActivitiesPanel onOpenCase={setSelectedCaseId} />
@@ -1167,7 +1203,7 @@ export const ProcessQueuePage: React.FC = () => {
       ) : (
       <>
       {/* KPI tiles */}
-      <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-6)', flexWrap: 'wrap' }}>
+      <div style={TILES}>
         <Tile label="Incoming"   value={dashError ? '—' : counts?.incoming ?? 0} />
         <Tile label="Processing" value={dashError ? '—' : counts?.processing ?? 0} />
         <Tile label="Completed"  value={dashError ? '—' : counts?.completed ?? 0} />
@@ -1177,25 +1213,28 @@ export const ProcessQueuePage: React.FC = () => {
 
       {/* Operational metrics — last 30 days (Phase 2b) */}
       {report && (
-        <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-6)', flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ fontSize: 11, color: 'var(--text-tertiary)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Last 30 days</span>
-          <Tile label="Median time in process" value={report.timeInProcess.sampleCount ? `${report.timeInProcess.medianDays}d` : '—'} />
-          <Tile label="Completed (30d)"        value={report.completedInWindow} />
-          <Tile label="Blocked requirements"   value={report.blockedRequirements} />
-          <Tile label="Blocked cases"          value={report.blockedCases} />
-        </div>
+        <>
+          <h2 style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-tertiary)', marginBottom: 'var(--space-2)' }}>Last 30 days</h2>
+          <div style={TILES}>
+            <Tile label="Median time in process" value={report.timeInProcess.sampleCount ? `${report.timeInProcess.medianDays}d` : '—'} />
+            <Tile label="Completed"        value={report.completedInWindow} />
+            <Tile label="Blocked requirements"   value={report.blockedRequirements} />
+            <Tile label="Blocked cases"          value={report.blockedCases} />
+          </div>
+        </>
       )}
 
       {/* Filter pills */}
-      <div style={{ display: 'flex', gap: 6, padding: 6, marginBottom: 'var(--space-4)', overflowX: 'auto' }}>
+      <div style={{ display: 'flex', gap: 6, padding: 6, marginBottom: 'var(--space-4)', overflowX: 'auto', scrollbarWidth: 'none' }}>
         {PILL_DEFS.map(pill => {
           const active = statusBucket === pill.key;
           const count = pill.countKey ? counts?.[pill.countKey] ?? 0 : undefined;
           return (
             <button key={pill.key} type="button" aria-pressed={active}
               onClick={() => setStatusBucket(active ? '' : pill.key)}
-              className={`stage-pill${active ? ' stage-pill--active' : ''}`}>
-              <span className="stage-pill-dot" />
+              className={`stage-pill${active ? ' stage-pill--active' : ''}`}
+              style={active ? { color: pill.color, background: pill.bg, borderColor: pill.color } : undefined}>
+              <span className="stage-pill-dot" style={active ? { background: pill.color, opacity: 1 } : undefined} />
               {pill.label}
               {count !== undefined && count > 0 && <span className="stage-pill-count">{count}</span>}
             </button>
@@ -1204,14 +1243,14 @@ export const ProcessQueuePage: React.FC = () => {
       </div>
 
       {/* Search */}
-      <div style={{ marginBottom: 'var(--space-3)', position: 'relative', width: 220 }}>
+      <div style={{ marginBottom: 'var(--space-3)', position: 'relative', width: 190 }}>
         <Search size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)', pointerEvents: 'none' }} />
         <input className="input" style={{ width: '100%', paddingLeft: 30, height: 28, fontSize: 13 }}
           placeholder="Search cases…" value={rawSearch} onChange={e => setRawSearch(e.target.value)} aria-label="Search process cases" />
       </div>
 
       {/* List header */}
-      <div className="sm-hide" style={{ display: 'grid', gridTemplateColumns: CASE_GRID, gap: 12, padding: '6px 12px', borderBottom: '1px solid var(--border-medium)' }}>
+      <div className="sm-hide" style={{ display: 'grid', gridTemplateColumns: CASE_GRID, ...LIST_HEADER }}>
         {['Lead', 'Status', 'Assigned', ''].map((h, i) => (
           <div key={i} style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.02em', color: 'var(--text-tertiary)', textAlign: i === 3 ? 'right' : 'left' }}>{h}</div>
         ))}
@@ -1227,9 +1266,9 @@ export const ProcessQueuePage: React.FC = () => {
         </p>
       ) : cases.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-tertiary)' }}>
-          <FileText size={40} style={{ marginBottom: 12, opacity: 0.3 }} />
-          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>No cases</div>
-          <div style={{ fontSize: 13 }}>{rawSearch ? 'No cases match your search' : 'No cases in this view.'}</div>
+          <FileText size={40} style={{ margin: '0 auto 12px', opacity: 0.3 }} />
+          <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>No cases</div>
+          <div style={{ fontSize: 13 }}>{rawSearch ? 'No cases match your search' : 'Cases handed over by Documentation appear here'}</div>
         </div>
       ) : (
         cases.map(c => (
@@ -1240,7 +1279,7 @@ export const ProcessQueuePage: React.FC = () => {
       )}
 
       {/* Component panel (row click or ?component= deep link) */}
-      <ContextPanel isOpen={!!componentId} onClose={closeComponent} width={960} hideCloseButton ariaLabel="Component">
+      <ContextPanel isOpen={!!componentId} onClose={closeComponent} width={1040} hideCloseButton ariaLabel="Component">
         {componentId && (
           <ComponentPanel selectionId={componentId} viewAll={viewAll} engineOff={engineOff} onClose={closeComponent}
             onOpenCase={id => { closeComponent(); setSelectedCaseId(id); }} />
@@ -1248,7 +1287,7 @@ export const ProcessQueuePage: React.FC = () => {
       </ContextPanel>
 
       {/* Detail panel */}
-      <ContextPanel isOpen={!!openCase} onClose={() => setSelectedCaseId(null)} width={960} hideCloseButton ariaLabel="Process case">
+      <ContextPanel isOpen={!!openCase} onClose={() => setSelectedCaseId(null)} width={1040} hideCloseButton ariaLabel="Process case">
         {openCase && <ProcessCaseDetailPanel key={openCase.link} caseId={openCase.id} initialTab={openCase.tab} onClose={() => setSelectedCaseId(null)} />}
       </ContextPanel>
 

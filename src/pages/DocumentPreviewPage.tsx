@@ -19,9 +19,9 @@ import {
 function Centered({ children }: { children: React.ReactNode }) {
   return (
     <div style={{
-      display: 'flex', flexDirection: 'column', gap: '12px', height: '100vh',
+      display: 'flex', flexDirection: 'column', gap: '12px', width: '100%', height: '100vh',
       alignItems: 'center', justifyContent: 'center', padding: '24px', textAlign: 'center',
-      font: '14px/1.5 system-ui, sans-serif', color: '#374151',
+      fontSize: 14, color: 'var(--text-secondary)',
     }}>
       {children}
     </div>
@@ -88,16 +88,13 @@ export function DocumentPreviewPage() {
   }
 
   if (!valid) {
-    return <Centered><strong>This document link is not valid.</strong></Centered>;
+    return <Centered><strong style={{ color: 'var(--text-primary)' }}>This document link is not valid.</strong></Centered>;
   }
 
   if (state.status === 'loading') {
     return (
       <Centered>
-        <div style={{
-          width: 32, height: 32, border: '2px solid #e5e7eb', borderTopColor: '#111827',
-          borderRadius: '50%', animation: 'spin 1s linear infinite',
-        }} />
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-gray-900" />
         <span>Opening document…</span>
       </Centered>
     );
@@ -106,8 +103,8 @@ export function DocumentPreviewPage() {
   if (state.status === 'error') {
     return (
       <Centered>
-        <strong>{state.message}</strong>
-        {(state.code === 'unavailable' || state.code === 'unknown') && <button onClick={() => window.location.reload()}>Try again</button>}
+        <strong style={{ color: 'var(--text-primary)' }}>{state.message}</strong>
+        {(state.code === 'unavailable' || state.code === 'unknown') && <button type="button" className="btn btn-secondary" onClick={() => window.location.reload()}>Try again</button>}
       </Centered>
     );
   }
@@ -115,7 +112,7 @@ export function DocumentPreviewPage() {
   if (state.status === 'too-large') {
     return (
       <Centered>
-        <strong>{state.fileName}</strong>
+        <strong style={{ color: 'var(--text-primary)' }}>{state.fileName}</strong>
         <span>
           This file is {state.size !== null ? fmtMB(state.size) : 'of an unknown size'} and is too
           large to preview in the browser.
@@ -123,10 +120,10 @@ export function DocumentPreviewPage() {
         {canStreamToDisk()
           ? (
             <>
-              <button onClick={onSave} disabled={saving}>
+              <button type="button" className="btn btn-primary" onClick={onSave} disabled={saving}>
                 {saving ? 'Saving…' : 'Save to disk'}
               </button>
-              {saveError && <span style={{ color: '#b91c1c' }}>{saveError}</span>}
+              {saveError && <span style={{ color: 'var(--color-danger)' }}>{saveError}</span>}
             </>
           )
           : <span>Use “{kind === 'process-file' ? 'Download' : 'Download All'}” on the case to download this document.</span>}
@@ -138,16 +135,16 @@ export function DocumentPreviewPage() {
   if (!state.inline) {
     return (
       <Centered>
-        <strong>{state.fileName}</strong>
+        <strong style={{ color: 'var(--text-primary)' }}>{state.fileName}</strong>
         <span>This file type cannot be previewed, so it has been downloaded.</span>
-        <a href={state.blobUrl} download={state.fileName}>Download again</a>
+        <a className="btn btn-secondary" href={state.blobUrl} download={state.fileName}>Download again</a>
       </Centered>
     );
   }
 
   if (state.contentType.startsWith('image/')) {
     return (
-      <div style={{ display: 'flex', height: '100vh', alignItems: 'center', justifyContent: 'center', background: '#111827' }}>
+      <div style={{ display: 'flex', width: '100vw', height: '100vh', alignItems: 'center', justifyContent: 'center', background: '#111827' }}>
         <img src={state.blobUrl} alt={state.fileName} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
       </div>
     );

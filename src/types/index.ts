@@ -710,6 +710,8 @@ export interface ComponentDetail {
     status: DocDocumentStatus;
     processRequirementStatus: ProcessReqStatus;
     sharedWith: { componentName: string; assigneeName: string | null }[];
+    /** Its newest stored file; absent from a backend older than this field. */
+    file?: { id: string; uploadedAt: string } | null;
   }[];
 }
 export interface SelectedPolicyComponent {

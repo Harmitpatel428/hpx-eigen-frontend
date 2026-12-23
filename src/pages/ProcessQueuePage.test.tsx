@@ -167,7 +167,7 @@ describe('ProcessQueuePage', () => {
       renderPage();
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toContain('Forbidden');
-      expect(screen.queryByText('No cases in this view.')).toBeNull();
+      expect(screen.queryByText('Cases handed over by Documentation appear here')).toBeNull();
     });
 
     it('shows "—" tiles when the dashboard counts fail to load', async () => {
@@ -589,6 +589,18 @@ describe('ProcessQueuePage', () => {
         expect(screen.getByText('Atmanirbhar 2022 MSME · GreenVolt Pvt Ltd · HPX-7K2Q-91XA')).toBeTruthy();
         expect(screen.getByText('Assigned to you · since 18/12/2026')).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Open case' })).toBeNull();
+      });
+
+      it('a requirement with a stored file can be opened and saved; one without offers neither', async () => {
+        const [first, ...rest] = reqs();
+        await open(detail({ requirements: [{ ...first, file: { id: 'f1', uploadedAt: '2026-12-20T10:00:00.000Z' } }, ...rest.map(r => ({ ...r, file: null }))] }));
+        const tab = vi.spyOn(window, 'open').mockReturnValue(null);
+        const views = screen.getAllByRole('button', { name: /^View / });
+        expect(views.length).toBe(1);
+        expect(screen.getAllByRole('button', { name: /^Download / }).length).toBe(1);
+        fireEvent.click(views[0]);
+        expect(tab).toHaveBeenCalledWith('/documents/process-file/f1/preview', '_blank', 'noopener');
+        tab.mockRestore();
       });
 
       it('Start work → componentAction(start)', async () => {

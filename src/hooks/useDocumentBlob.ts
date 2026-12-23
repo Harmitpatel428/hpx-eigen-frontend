@@ -68,7 +68,7 @@ export type DocumentBlobState =
   | { status: 'loading' }
   | { status: 'ready'; blobUrl: string; fileName: string; contentType: string; inline: boolean }
   | { status: 'too-large'; fileName: string; size: number | null }
-  | { status: 'error'; code: 'unauthorized' | 'forbidden' | 'not-found' | 'unavailable' | 'unknown'; message: string };
+  | { status: 'error'; code: 'unauthorized' | 'forbidden' | 'not-found' | 'empty' | 'unavailable' | 'unknown'; message: string };
 
 type ErrorCode = (DocumentBlobState & { status: 'error' })['code'];
 
@@ -76,15 +76,19 @@ const MESSAGES: Record<ErrorCode, string> = {
   unauthorized: 'Your session has ended. Please sign in again.',
   forbidden: 'You do not have permission to view this document.',
   'not-found': 'This file is missing or no longer available.',
+  empty: 'This file is empty.',
   unavailable: 'Document storage is temporarily unavailable. Please try again shortly.',
   unknown: 'The document could not be loaded. Please try again.',
 };
 
-const errorCode = (status: number): ErrorCode =>
-  status === 401 ? 'unauthorized' :
-  status === 403 ? 'forbidden' :
-  status === 404 ? 'not-found' :
-  status === 503 ? 'unavailable' : 'unknown';
+/** Why this response is not a document, or null. The API never serves text/html, so HTML means a page
+ *  (the app itself, a proxy error) answered in its place, and a 200 on it is not success. */
+const refusal = (res: Response): ErrorCode | null =>
+  res.status === 401 ? 'unauthorized' :
+  res.status === 403 ? 'forbidden' :
+  res.status === 404 || res.status === 400 ? 'not-found' :
+  res.status === 503 ? 'unavailable' :
+  !res.ok || mimeEssence(res.headers.get('Content-Type')) === 'text/html' ? 'unknown' : null;
 
 function authHeader(): Record<string, string> {
   const token = tokenStorage.get()?.accessToken;
@@ -130,8 +134,9 @@ export function useDocumentBlob(
           signal: controller.signal,
         });
 
-        if (!res.ok) {
-          const code = errorCode(res.status);
+        const code = refusal(res);
+        if (code) {
+          controller.abort();
           if (!cancelled) setState({ status: 'error', code, message: MESSAGES[code] });
           return;
         }
@@ -158,6 +163,7 @@ export function useDocumentBlob(
         // PDF, measured in prod.
         const raw = await res.blob();
         if (cancelled) return;
+        if (raw.size === 0) { setState({ status: 'error', code: 'empty', message: MESSAGES.empty }); return; }
 
         // The Blob type comes from OUR whitelist, never from the response: this is what makes an
         // inline html/svg blob on the app origin impossible.
@@ -186,6 +192,18 @@ export function useDocumentBlob(
   return state;
 }
 
+/** Hand bytes to the browser's own save. */
+export function saveBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 /**
  * Save a document to the user's device under its original name, whatever its type. Rejects with a
  * message ready to show.
@@ -196,15 +214,9 @@ export async function saveDocument(kind: DocumentKind, id: string): Promise<void
   let code: ErrorCode = 'unknown';
   try {
     const res = await fetch(contentUrl(kind, id), { headers: authHeader() });
-    if (!res.ok) { code = errorCode(res.status); throw new Error(); }
-    const url = URL.createObjectURL(await res.blob());
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filenameFromDisposition(res.headers.get('Content-Disposition')) ?? 'document';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    const refused = refusal(res);
+    if (refused) { code = refused; throw new Error(); }
+    saveBlob(await res.blob(), filenameFromDisposition(res.headers.get('Content-Disposition')) ?? 'document');
   } catch {
     throw new Error(MESSAGES[code]);
   }
@@ -243,7 +255,7 @@ export async function streamToDisk(kind: DocumentKind, id: string, fileName: str
   const writable = await handle.createWritable();
   try {
     const res = await fetch(contentUrl(kind, id), { headers: authHeader() });
-    if (!res.ok || !res.body) throw new Error('Could not start the download.');
+    if (refusal(res) || !res.body) throw new Error('Could not start the download.');
     await res.body.pipeTo(writable);
   } catch (err) {
     // createWritable() already created/truncated the target file. Without abort() the user is left

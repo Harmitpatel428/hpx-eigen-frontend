@@ -59,4 +59,30 @@ describe('DownloadAllButton', () => {
     fireEvent.click(screen.getByRole('button'));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('This case has no documents to download.'));
   });
+
+  it('Process asks its own route, and a Hindi name survives', async () => {
+    const names: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
+    const fetchMock = vi.fn().mockResolvedValue(streamResponse([[1]], { 'X-Total-Bytes': '1',
+      'Content-Disposition': "attachment; filename=\"_-documents.zip\"; filename*=UTF-8''%E0%A4%86%E0%A4%B0-documents.zip" }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    render(<DownloadAllButton department="process" caseId="c1" docCount={1} />);
+    fireEvent.click(screen.getByRole('button'));
+    await waitFor(() => expect(names).toEqual(['आर-documents.zip']));
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/process/cases/c1/documents/download-all');
+  });
+
+  it.each([
+    ['the connection drops partway', () => ({ ok: true, status: 200, headers: new Headers({ 'X-Total-Bytes': '9' }),
+      body: new ReadableStream({ start(c) { c.enqueue(new Uint8Array([1])); c.error(new TypeError('network error')); } }) })],
+    ['a web page comes back instead of the ZIP', () => streamResponse([[60]], { 'Content-Type': 'text/html' })],
+  ])('saves nothing and says so when %s', async (_, response) => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    vi.mocked(toast.error).mockClear();
+    global.fetch = vi.fn().mockResolvedValue(response()) as unknown as typeof fetch;
+    render(<DownloadAllButton caseId="c1" docCount={3} />);
+    fireEvent.click(screen.getByRole('button'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('The download did not finish. Try again, or download the files one at a time.'));
+    expect(click).not.toHaveBeenCalled();
+  });
 });

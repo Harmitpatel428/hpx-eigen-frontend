@@ -3,6 +3,9 @@ import { Download } from 'lucide-react';
 import { toast } from '../notifications/notify';
 import { tokenStorage } from '../../auth/storage/tokenStorage';
 import { API_BASE_URL } from '../../services/http';
+import { filenameFromDisposition, mimeEssence, saveBlob } from '../../hooks/useDocumentBlob';
+
+const UNFINISHED = 'The download did not finish. Try again, or download the files one at a time.';
 
 /**
  * Streams the case's documents as one ZIP. Tracks received bytes against the X-Total-Bytes header for a
@@ -12,7 +15,11 @@ import { API_BASE_URL } from '../../services/http';
  * for the 5 MB-capped documents here. If cases ever hold hundreds of MB, switch to the File System Access
  * streaming API (showSaveFilePicker + WritableStream) to avoid holding it all in memory.
  */
-export function DownloadAllButton({ caseId, docCount }: { caseId: string; docCount: number }) {
+export function DownloadAllButton({ caseId, docCount, department = 'documentation' }: {
+  caseId: string; docCount: number;
+  /** Whose access rule the server applies; each department has its own route. */
+  department?: 'documentation' | 'process';
+}) {
   const [progress, setProgress] = useState<number | null>(null); // null = idle; -1 = indeterminate; 0-100 = %
 
   const busy = progress !== null;
@@ -21,12 +28,14 @@ export function DownloadAllButton({ caseId, docCount }: { caseId: string; docCou
     setProgress(0);
     try {
       const token = tokenStorage.get()?.accessToken;
-      const res = await fetch(`${API_BASE_URL}/api/v1/documentation/cases/${caseId}/documents/download-all`, {
+      const res = await fetch(`${API_BASE_URL}/api/v1/${department}/cases/${caseId}/documents/download-all`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok || !res.body) {
-        throw new Error(res.status === 409 ? 'This case has no documents to download.' : 'Could not prepare the download.');
+        toast.error(res.status === 409 ? 'This case has no documents to download.' : 'Could not prepare the download.');
+        return;
       }
+      if (mimeEssence(res.headers.get('Content-Type')) === 'text/html') throw new Error(); // a page answered, not the API
 
       const total = Number(res.headers.get('X-Total-Bytes')) || 0;
       const reader = res.body.getReader();
@@ -42,20 +51,11 @@ export function DownloadAllButton({ caseId, docCount }: { caseId: string; docCou
         }
       }
 
-      const blob = new Blob(chunks as BlobPart[], { type: 'application/zip' });
-      const cd = res.headers.get('Content-Disposition') ?? '';
-      const filename = /filename="?([^"]+)"?/.exec(cd)?.[1] ?? 'documents.zip';
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      saveBlob(new Blob(chunks as BlobPart[], { type: 'application/zip' }),
+        filenameFromDisposition(res.headers.get('Content-Disposition')) ?? 'documents.zip');
       toast.success('Documents downloaded');
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Download failed.');
+    } catch {
+      toast.error(UNFINISHED);
     } finally {
       setProgress(null);
     }
