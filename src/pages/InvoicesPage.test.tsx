@@ -20,7 +20,8 @@ const invoice = (over: object = {}) => ({
   id: 'i1', invoiceNumber: 'INV-000001', billingName: 'Neg Enterprises', invoiceDate: '2026-12-01T00:00:00.000Z',
   dueDate: null, amount: '999.99', taxPercentage: '0', discount: '0', otherCharges: '0', taxAmount: '0',
   totalAmount: '999.99', paidAmount: '400.50', refundedAmount: '0.00', balance: '599.49', status: 'DRAFT',
-  paymentTerms: null, internalNotes: null, opportunity: { lead: { firstName: 'Neg', lastName: 'Y' } }, ...over,
+  paymentTerms: null, internalNotes: null, updatedAt: '2026-12-01T10:00:00.123Z',
+  opportunity: { lead: { firstName: 'Neg', lastName: 'Y' } }, ...over,
 });
 const LEADS = [
   { id: 'l1', firstName: 'Neg', lastName: 'Y', company: 'Company not set', expectedValue: '5000' },
@@ -35,7 +36,7 @@ const patch = vi.mocked(api.patch);
 function renderPage(permissions = ['invoice:view', 'invoice:create', 'invoice:edit']) {
   granted = permissions;
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(<QueryClientProvider client={qc}><InvoicesPage /></QueryClientProvider>);
+  return { qc, ...render(<QueryClientProvider client={qc}><InvoicesPage /></QueryClientProvider>) };
 }
 const type = (label: string | RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -118,15 +119,51 @@ describe('InvoicesPage', () => {
     expect(screen.getAllByRole('button', { name: 'Cancel invoice' })).toHaveLength(1);
   });
 
-  it('marking as sent asks first and sends only the status', async () => {
+  it('offers Cancel on an issued invoice whose total is 0, but not on a cancelled one', async () => {
+    invoices = [
+      invoice({ status: 'PAID', totalAmount: '0', paidAmount: '0.00', balance: '0.00' }),
+      invoice({ id: 'i2', invoiceNumber: 'INV-000002', status: 'CANCELLED', paidAmount: '0.00' }),
+    ];
+    renderPage();
+    const row = (await screen.findByText('INV-000001')).closest('tr')!;
+    expect(within(row).getByRole('button', { name: 'Cancel invoice' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Cancel invoice' })).toHaveLength(1);
+  });
+
+  it('marking as sent asks first and sends only the status and the version seen', async () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Mark as sent' }));
     const dialog = screen.getByRole('dialog');
     expect(dialog.textContent).toContain('no email is sent');
     expect(patch).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Mark as sent' }));
-    await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/v1/invoices/i1', { status: 'SENT' }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/v1/invoices/i1', { status: 'SENT', updatedAt: '2026-12-01T10:00:00.123Z' }));
   });
+
+  it('cancelling sends no version', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel invoice' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel invoice' }));
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+    expect((patch.mock.calls[0][1] as any).updatedAt).toBeUndefined();
+  });
+
+  it.each([['Edit draft', 'Save Invoice'], ['Mark as sent', 'Mark as sent']])(
+    '%s sends the version from when it was opened; a 409 shows the message and refreshes the list', async (open, confirm) => {
+      const message = 'Someone else changed this invoice. Close this and open it again.';
+      patch.mockRejectedValue({ response: { status: 409, data: { message } } });
+      const qc = renderPage().qc;
+      fireEvent.click(await screen.findByRole('button', { name: open }));
+      invoices = [invoice({ amount: '10.00', totalAmount: '10.00', updatedAt: '2026-12-02T10:00:00.000Z' })];
+      await qc.invalidateQueries({ queryKey: ['invoices'] });
+      await screen.findAllByText('₹10.00');
+      const listCalls = () => get.mock.calls.filter(c => c[0] === '/api/v1/invoices').length;
+      const before = listCalls();
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: confirm }));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+      expect(patch.mock.calls[0][1]).toMatchObject({ updatedAt: '2026-12-01T10:00:00.123Z' });
+      await waitFor(() => expect(listCalls()).toBe(before + 1));
+    });
 
   it('a client without a company cannot be saved until a billing name is typed', async () => {
     renderPage();
@@ -249,6 +286,27 @@ describe('InvoicesPage: client, saving and confirming', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save Invoice' })).toHaveProperty('disabled', false));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(listCalls()).toBe(before + 2));
+  });
+
+  it('when editing, no answer sends people to the list, not to a second save', async () => {
+    patch.mockRejectedValue(new Error('timeout'));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit draft' }));
+    save();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+      'We could not confirm the save. Check the invoice list before trying again.'));
+  });
+
+  it('without access to clients it says so, without Retry', async () => {
+    get.mockImplementation((async (url: string) => {
+      if (url === '/api/v1/leads') throw { response: { status: 403, data: { message: "You don't have permission." } } };
+      return { data: { data: invoices } };
+    }) as any);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /New Invoice/ }));
+    expect((await screen.findByRole('alert')).textContent)
+      .toBe('You do not have access to clients, so you cannot create an invoice. Ask your administrator.');
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it('a refusal from the server is shown as is', async () => {

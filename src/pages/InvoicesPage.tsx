@@ -159,19 +159,21 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
         invoiceDate: invoiceDate || undefined,
       };
       return invoice
-        ? api.patch(`/api/v1/invoices/${invoice.id}`, body)
+        ? api.patch(`/api/v1/invoices/${invoice.id}`, { ...body, updatedAt: invoice.updatedAt })
         : api.post('/api/v1/invoices', { ...body, leadId, idempotencyKey });
     },
     onSuccess: () => {
       toast.success(invoice ? 'Invoice saved' : 'Invoice created');
       onClose();
     },
-    // Without an answer the invoice may exist. The form stays open so a retry sends the same key.
+    // Without an answer the save may have happened. A new invoice can be sent again (same key);
+    // an edit cannot, because an invoice that went out as Sent no longer takes one.
     onError: (err: any) => {
       if (!err?.response) unanswered.current = true;
       toast.error(err?.response
         ? serverMessage(err, 'The invoice could not be saved. Try again.')
-        : 'We could not confirm the save. Press Save Invoice again; it will not be saved twice.');
+        : invoice ? 'We could not confirm the save. Check the invoice list before trying again.'
+          : 'We could not confirm the save. Press Save Invoice again; it will not be saved twice.');
     },
     onSettled: refresh,
   });
@@ -219,7 +221,9 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
                     </div>
                     {clients.isError && (
                       <p role="alert" className="text-xs text-[var(--color-danger)] mt-1 font-medium">
-                        We could not load clients. <button type="button" className="underline" onClick={() => { void clients.refetch(); }}>Retry</button>
+                        {(clients.error as any)?.response?.status === 403
+                          ? 'You do not have access to clients, so you cannot create an invoice. Ask your administrator.'
+                          : <>We could not load clients. <button type="button" className="underline" onClick={() => { void clients.refetch(); }}>Retry</button></>}
                       </p>
                     )}
                     {clients.isSuccess && results.length === 0 && (
@@ -358,7 +362,8 @@ export function InvoicesPage() {
 
   const changeStatus = useMutation({
     mutationFn: ({ invoice, status }: { invoice: Invoice; status: 'SENT' | 'CANCELLED' }) =>
-      api.patch(`/api/v1/invoices/${invoice.id}`, { status }),
+      // Sending fixes the amounts, so it must be the version shown in the dialog.
+      api.patch(`/api/v1/invoices/${invoice.id}`, status === 'SENT' ? { status, updatedAt: invoice.updatedAt } : { status }),
     onSuccess: (_res, { status }) => {
       toast.success(status === 'SENT' ? 'Invoice marked as sent' : 'Invoice cancelled');
       setConfirm(null);
@@ -441,8 +446,8 @@ export function InvoicesPage() {
                     {action('Mark as sent', <Send size={15} />, () => setConfirm({ invoice, status: 'SENT' }))}
                   </>
                 )}
-                {canEdit && (invoice.status === 'DRAFT' || invoice.status === 'SENT'
-                  || (invoice.status === 'OVERDUE' && Number(invoice.paidAmount) === 0))
+                {canEdit && (invoice.status === 'DRAFT'
+                  || (invoice.status !== 'CANCELLED' && Number(invoice.paidAmount) === 0))
                   && action('Cancel invoice', <Ban size={15} />, () => setConfirm({ invoice, status: 'CANCELLED' }))}
                 <Suspense fallback={
                   <span className="inline-flex items-center justify-center w-9 h-9">

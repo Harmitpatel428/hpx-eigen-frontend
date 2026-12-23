@@ -51,16 +51,20 @@ export function RecycleBinPage() {
 
   const permanentDeleteMutation = useMutation({
     mutationFn: (ids: string[]) => ids.length === 1 ? leadService.permanentDelete(ids[0]).then(() => ({ count: 1 })) : leadService.bulkPermanentDelete(ids),
-    onSuccess: (_res, ids) => {
+    onSuccess: ({ count }, ids) => {
       queryClient.invalidateQueries({ queryKey: ['leads-deleted'] });
       queryClient.invalidateQueries({ queryKey: ['lead-assignment-summary'] });
-      toast.success(`${ids.length} lead${ids.length !== 1 ? 's' : ''} permanently deleted`);
+      if (count < ids.length) {
+        toast.warning(`${count} of ${ids.length} leads permanently deleted. Leads with a deal, an invoice or a documentation case are kept.`);
+      } else {
+        toast.success(`${ids.length} lead${ids.length !== 1 ? 's' : ''} permanently deleted`);
+      }
       setSelectedIds(new Set());
       setConfirmAction(null);
     },
     onError: (err: any) => {
       // Keep the dialog open — the action did not succeed
-      toast.error(err?.response?.data?.error?.message ?? 'Failed to delete lead permanently.');
+      toast.error(err?.response?.data?.message ?? 'Failed to delete lead permanently.');
     },
   });
 

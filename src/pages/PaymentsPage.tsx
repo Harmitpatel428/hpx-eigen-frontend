@@ -101,7 +101,8 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
     refetchOnMount: 'always',
   });
   // Cached balances may be old: nothing is offered until the fetch made on opening is done.
-  const loading = canViewInvoices && !invoices.isFetchedAfterMount;
+  // isLoading: Retry after a failure, when there is still nothing to show.
+  const loading = canViewInvoices && (!invoices.isFetchedAfterMount || invoices.isLoading);
 
   const { register, handleSubmit, setValue, setError, control, formState: { errors, isSubmitted } } = useForm<PaymentForm>({
     resolver: zodResolver(paymentSchema),

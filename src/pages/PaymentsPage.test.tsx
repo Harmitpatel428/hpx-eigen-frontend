@@ -347,6 +347,22 @@ describe('PaymentsPage: recording a payment', () => {
     expect(await within(dialog()).findByText('No invoices are waiting for payment')).toBeTruthy();
   });
 
+  it('after Retry the select says it is loading, not that there is nothing', async () => {
+    let answer: () => void = () => {};
+    get.mockImplementation(((url: string) => {
+      if (url === '/api/v1/payments') return Promise.resolve({ data: { data: payments } });
+      return invoiceCalls() === 1 ? Promise.reject(new Error('500'))
+        : new Promise(resolve => { answer = () => resolve({ data: { data: invoices } }); });
+    }) as any);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Record Payment' }));
+    fireEvent.click(await within(dialog()).findByRole('button', { name: 'Retry' }));
+    expect(await within(dialog()).findByRole('option', { name: 'Loading invoices...' })).toBeTruthy();
+    expect(screen.getByLabelText('Invoice')).toHaveProperty('disabled', true);
+    answer();
+    expect(await within(dialog()).findByRole('option', { name: /INV-000001/ })).toBeTruthy();
+  });
+
   it('without invoice:view it says so and asks for no invoices', async () => {
     renderPage(['payment:view', 'payment:create']);
     fireEvent.click(await screen.findByRole('button', { name: 'Record Payment' }));
