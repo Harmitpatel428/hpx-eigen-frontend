@@ -14,9 +14,8 @@ const plural = (n: number, one: string) => `${formatNumber(n)} ${n === 1 ? one :
 /** Open deals exist but none has a value: the total is unknown, not ₹0. */
 const valueUnknown = (m: SalesMetrics) => m.activeDeals > 0 && m.dealsWithoutValue === m.activeDeals;
 
+/** Always this sentence, ₹0 included; the card and the note under it say when values are missing. */
 function headline(m: SalesMetrics): React.ReactNode {
-  if (m.activeDeals === 0) return 'You have no open deals.';
-  if (valueUnknown(m)) return `You have ${plural(m.activeDeals, 'open deal')}, with no values entered yet.`;
   return <>Your active pipeline is currently sitting at <span style={{ color: 'var(--color-success)' }}>{formatCurrency(m.pipelineValue, m.currency)}</span>.</>;
 }
 

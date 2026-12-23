@@ -672,7 +672,7 @@ ul, ol { list-style: none; }
 
 /* ─── Overview ───────────────────────────────────────────────────────────── */
 .overview-page { display: flex; flex-direction: column; gap: var(--space-16); animation: appFadeIn 180ms ease-out; }
-.overview-headline { max-width: 1000px; margin: 0; font-size: clamp(32px, 5vw, var(--text-3xl)); font-weight: var(--font-medium); letter-spacing: -0.03em; line-height: 1.1; color: var(--text-primary); overflow-wrap: anywhere; }
+.overview-headline { max-width: 800px; margin: 0; font-size: clamp(32px, 6vw, var(--text-4xl)); font-weight: var(--font-medium); letter-spacing: -0.03em; line-height: 1.1; color: var(--text-primary); overflow-wrap: anywhere; }
 .overview-page .type-subtitle { font-size: clamp(24px, 3vw, var(--text-2xl)); }
 .kpi-card-link { transition: border-color var(--transition-fast); }
 .kpi-card-link:hover { border-color: var(--border-strong) !important; }

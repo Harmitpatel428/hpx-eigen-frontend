@@ -124,12 +124,20 @@ describe('OverviewPage — unknown is not zero', () => {
     expect(card('Sales', 'Avg Velocity').text).toContain('No won deals yet');
   });
 
-  it('does not claim ₹0 when no open deal has a value', async () => {
+  it('keeps the pipeline sentence at ₹0, and says when that is because values are missing', async () => {
     vi.mocked(get).mockResolvedValue({ ...SALES, pipelineValue: 0, dealsWithoutValue: 4 } as any);
-    const { container } = renderPage(['opportunity:view']);
+    renderPage(['opportunity:view']);
     await settled();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/^Good \w+\. Your active pipeline is currently sitting at ₹0\.$/);
     expect(card('Sales', 'Pipeline Value').text).toContain('No values yet');
-    expect(container.textContent).not.toContain('₹');
+    expect(screen.getByText('4 deals have no value')).toBeTruthy();
+  });
+
+  it('keeps the pipeline sentence when there are no deals at all', async () => {
+    vi.mocked(get).mockResolvedValue({ ...SALES, pipelineValue: 0, activeDeals: 0, dealsWithoutValue: 0, pipelineByStage: [] } as any);
+    renderPage(['opportunity:view']);
+    await settled();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Your active pipeline is currently sitting at ₹0.');
   });
 });
 
