@@ -1,7 +1,17 @@
 import React from 'react';
-import { Document, Page, View, Text, StyleSheet } from '@react-pdf/renderer';
+import { Document, Page, View, Text, StyleSheet, Font } from '@react-pdf/renderer';
 import { formatINRFull, formatDateDMY } from '../../utils/crm';
+import { toPaise } from '../../utils/invoiceTotals';
 import { Invoice } from '../../types';
+// Inter, the app's font (SIL Open Font License 1.1). The built-in Helvetica has no
+// rupee glyph and printed "¹" instead, so ₹72,500 read as 172,500.
+import inter400 from './fonts/inter-400.woff';
+import inter600 from './fonts/inter-600.woff';
+
+Font.register({
+  family: 'Inter',
+  fonts: [{ src: inter400, fontWeight: 400 }, { src: inter600, fontWeight: 600 }],
+});
 
 interface InvoicePdfProps {
   invoice: Invoice;
@@ -11,7 +21,7 @@ const styles = StyleSheet.create({
   page: {
     padding: 48,
     fontSize: 11,
-    fontFamily: 'Helvetica',
+    fontFamily: 'Inter',
     color: '#475569',
     backgroundColor: '#ffffff',
   },
@@ -32,7 +42,7 @@ const styles = StyleSheet.create({
   },
   brandName: {
     fontSize: 20,
-    fontFamily: 'Helvetica-Bold',
+    fontWeight: 600,
     color: '#0f172a',
     letterSpacing: 1,
     marginBottom: 4,
@@ -47,7 +57,7 @@ const styles = StyleSheet.create({
   },
   invoiceTitle: {
     fontSize: 28,
-    fontFamily: 'Helvetica-Bold',
+    fontWeight: 600,
     color: '#0f172a',
     letterSpacing: -0.5,
   },
@@ -64,12 +74,12 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
-    fontFamily: 'Helvetica-Bold',
+    fontWeight: 600,
   },
   metaValue: {
     fontSize: 11,
     color: '#0f172a',
-    fontFamily: 'Helvetica-Bold',
+    fontWeight: 600,
   },
   badgeWrap: {
     flexDirection: 'row',
@@ -81,7 +91,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontSize: 9,
-    fontFamily: 'Helvetica-Bold',
+    fontWeight: 600,
     color: '#ffffff',
   },
   billToSection: {
@@ -89,7 +99,7 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     fontSize: 8,
-    fontFamily: 'Helvetica-Bold',
+    fontWeight: 600,
     color: '#94a3b8',
     textTransform: 'uppercase',
     letterSpacing: 0.8,
@@ -97,7 +107,7 @@ const styles = StyleSheet.create({
   },
   billToName: {
     fontSize: 13,
-    fontFamily: 'Helvetica-Bold',
+    fontWeight: 600,
     color: '#0f172a',
     marginBottom: 4,
   },
@@ -120,7 +130,7 @@ const styles = StyleSheet.create({
   },
   tableHeaderText: {
     fontSize: 9,
-    fontFamily: 'Helvetica-Bold',
+    fontWeight: 600,
     color: '#64748b',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -176,12 +186,12 @@ const styles = StyleSheet.create({
   },
   grandTotalLabel: {
     fontSize: 13,
-    fontFamily: 'Helvetica-Bold',
+    fontWeight: 600,
     color: '#0f172a',
   },
   grandTotalValue: {
     fontSize: 13,
-    fontFamily: 'Helvetica-Bold',
+    fontWeight: 600,
     color: '#0f172a',
   },
   footer: {
@@ -214,35 +224,31 @@ function getStatusBadgeColor(status: string): string {
   }
 }
 
-function safeNumber(value: number | string | undefined | null): number {
-  return Number(value) || 0;
-}
-
 function formatLocalDate(isoDate: string | null | undefined): string {
   if (!isoDate) return '-';
   return formatDateDMY(isoDate, { utc: true }) || '-';
 }
 
+/** '' for an empty or placeholder name: neither may be printed on a bill. */
+const printable = (name: string | null | undefined) => {
+  const text = name?.trim() ?? '';
+  return ['-', 'n/a', 'company not set'].includes(text.toLowerCase()) ? '' : text;
+};
+
 export function InvoicePdfDocument({ invoice }: InvoicePdfProps) {
   const statusColor = getStatusBadgeColor(invoice.status);
 
-  const lead    = invoice.opportunity?.lead;
-  const contact = invoice.opportunity?.contact;
-
-  const customerName = lead
-    ? `${lead.firstName ?? ''} ${lead.lastName ?? ''}`.trim() || 'N/A'
-    : contact
-    ? `${contact.firstName ?? ''} ${contact.lastName ?? ''}`.trim() || 'N/A'
-    : 'N/A';
-
-  const customerCompany = lead?.company || contact?.company || '-';
+  const who = invoice.opportunity?.lead ?? invoice.opportunity?.contact;
+  const person = [who?.firstName, who?.lastName].map(printable).filter(Boolean).join(' ');
+  const billTo = printable(invoice.billingName) || person;
+  const secondLine = person.toLowerCase() === billTo.toLowerCase() ? '' : person;
   const opportunityTitle = invoice.opportunity?.title || 'Professional Services';
 
-  const amount     = safeNumber(invoice.amount);
-  const taxAmount  = safeNumber(invoice.taxAmount);
-  const total      = safeNumber(invoice.totalAmount);
-  const discount   = safeNumber(invoice.discount);
-  const subtotal   = amount - discount;
+  const amount   = Number(invoice.amount);
+  const discount = Number(invoice.discount) || 0;
+  const subtotal = (toPaise(invoice.amount) - toPaise(invoice.discount)) / 100;
+  const cancelled = invoice.status === 'CANCELLED';
+  const due = !cancelled && invoice.dueDate ? formatLocalDate(invoice.dueDate) : '';
 
   return (
     <Document>
@@ -293,8 +299,8 @@ export function InvoicePdfDocument({ invoice }: InvoicePdfProps) {
         {/* Bill To */}
         <View style={styles.billToSection}>
           <Text style={styles.sectionLabel}>Bill To</Text>
-          <Text style={styles.billToName}>{customerName}</Text>
-          <Text style={styles.billToCompany}>{customerCompany}</Text>
+          <Text style={styles.billToName}>{billTo}</Text>
+          {secondLine ? <Text style={styles.billToCompany}>{secondLine}</Text> : null}
         </View>
 
         {/* Line Items Table */}
@@ -329,30 +335,41 @@ export function InvoicePdfDocument({ invoice }: InvoicePdfProps) {
             </View>
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>
-                GST ({safeNumber(invoice.taxPercentage).toFixed(0)}%)
+                GST ({Number(invoice.taxPercentage) || 0}%)
               </Text>
-              <Text style={styles.totalValue}>{formatINRFull(taxAmount)}</Text>
+              <Text style={styles.totalValue}>{formatINRFull(Number(invoice.taxAmount) || 0)}</Text>
             </View>
-            {safeNumber(invoice.otherCharges) > 0 && (
+            {Number(invoice.otherCharges) > 0 && (
               <View style={styles.totalRow}>
                 <Text style={styles.totalLabel}>Other Charges</Text>
                 <Text style={styles.totalValue}>
-                  {formatINRFull(safeNumber(invoice.otherCharges))}
+                  {formatINRFull(Number(invoice.otherCharges))}
                 </Text>
               </View>
             )}
             <View style={styles.divider} />
             <View style={styles.grandTotalRow}>
-              <Text style={styles.grandTotalLabel}>Total Due</Text>
-              <Text style={styles.grandTotalValue}>{formatINRFull(total)}</Text>
+              <Text style={styles.grandTotalLabel}>Total</Text>
+              <Text style={styles.grandTotalValue}>{formatINRFull(Number(invoice.totalAmount))}</Text>
             </View>
+            <View style={styles.divider} />
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Paid</Text>
+              <Text style={styles.totalValue}>{formatINRFull(Number(invoice.paidAmount))}</Text>
+            </View>
+            {!cancelled && (
+              <View style={styles.grandTotalRow}>
+                <Text style={styles.grandTotalLabel}>Balance Due</Text>
+                <Text style={styles.grandTotalValue}>{formatINRFull(Number(invoice.balance))}</Text>
+              </View>
+            )}
           </View>
         </View>
 
         {/* Footer */}
         <View style={styles.footer}>
           <Text style={styles.footerLeft}>
-            Thank you for your business. Payment due by {formatLocalDate(invoice.dueDate)}.
+            Thank you for your business.{due ? ` Payment due by ${due}.` : ''}
           </Text>
           <Text style={styles.footerRight}>
             HPX Eigen CRM {String.fromCharCode(169)} {new Date().getFullYear()}

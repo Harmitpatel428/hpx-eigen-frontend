@@ -371,7 +371,11 @@ export interface Invoice {
   invoiceNotes: string | null;
   termsConditions: string | null;
   attachments: string[];
-  status: InvoiceStatus;
+  status: InvoiceStatus; // worked out by the server from payments and due date
+  billingName: string | null;
+  paidAmount: string;
+  refundedAmount: string;
+  balance: string;
   dueDate: string | null;
   invoiceDate: string;
   invoiceNumber: string | null;

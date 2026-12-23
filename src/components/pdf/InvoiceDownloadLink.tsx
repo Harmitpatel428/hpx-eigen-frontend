@@ -1,31 +1,39 @@
-import { PDFDownloadLink } from '@react-pdf/renderer';
+import { useState } from 'react';
+import { pdf } from '@react-pdf/renderer';
 import { Download } from 'lucide-react';
 import type { Invoice } from '../../types';
+import { toast } from '../notifications/notify';
 import { InvoicePdfDocument } from './InvoicePdfDocument';
 
 // Isolated so it can be React.lazy()'d: pulls the heavy @react-pdf/renderer bundle
-// into its own chunk that loads only when an invoice row actually renders a
-// download control, instead of being parsed as part of the InvoicesPage chunk.
-// UI/behavior identical to the previous inline PDFDownloadLink.
+// into its own chunk, instead of being parsed as part of the InvoicesPage chunk.
+// The PDF is built on click, not once per row on load.
 export default function InvoiceDownloadLink({ invoice }: { invoice: Invoice }) {
+  const [busy, setBusy] = useState(false);
+
+  const download = async () => {
+    setBusy(true);
+    try {
+      const url = URL.createObjectURL(await pdf(<InvoicePdfDocument invoice={invoice} />).toBlob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `Invoice-${invoice.invoiceNumber || invoice.id.slice(0, 8)}.pdf`;
+      link.click();
+      // Some browsers read the blob after click() returns.
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch {
+      toast.error('The PDF could not be made. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <PDFDownloadLink
-      document={<InvoicePdfDocument invoice={invoice} />}
-      fileName={`Invoice-${invoice.invoiceNumber || invoice.id.slice(0, 8)}.pdf`}
-    >
-      {({ loading }) => (
-        <button
-          className="inline-flex items-center justify-center p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-          disabled={loading}
-          title={loading ? 'Preparing PDF...' : 'Download Invoice PDF'}
-        >
-          {loading ? (
-            <span className="w-4 h-4 border-2 border-slate-300 border-t-slate-600 rounded-full animate-spin" />
-          ) : (
-            <Download size={15} />
-          )}
-        </button>
-      )}
-    </PDFDownloadLink>
+    <button type="button" className="btn btn-icon" disabled={busy} onClick={() => { void download(); }}
+      title={busy ? 'Preparing PDF...' : 'Download PDF'} aria-label="Download PDF" aria-busy={busy}>
+      {busy
+        ? <span className="w-4 h-4 border-2 border-[var(--border-medium)] border-t-[var(--text-primary)] rounded-full animate-spin" />
+        : <Download size={15} />}
+    </button>
   );
 }
