@@ -13,6 +13,7 @@ vi.mock('../services/api', () => ({ api: { get: vi.fn(), post: vi.fn(), patch: v
 vi.mock('../components/notifications/notify', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const UNCONFIRMED = 'We could not confirm the save. Check the payment list before trying again.';
+const UNCONFIRMED_FORM = 'We could not confirm the save. Press Record Payment again; it will not be saved twice.';
 const invoice = (id: string, no: number, status: string, balance: string, over: object = {}) => ({
   id, invoiceNumber: `INV-00000${no}`, billingName: 'Asha Traders', status,
   totalAmount: '100000.00', paidAmount: '40000.00', balance, ...over,
@@ -30,9 +31,9 @@ const post = vi.mocked(api.post);
 const patch = vi.mocked(api.patch);
 
 const ALL = ['payment:view', 'payment:create', 'payment:edit', 'invoice:view'];
-function renderPage(permissions = ALL) {
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+function renderPage(permissions = ALL, qc = newClient()) {
   granted = permissions;
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(<QueryClientProvider client={qc}><PaymentsPage /></QueryClientProvider>);
 }
 const type = (label: string | RegExp, value: string) =>
@@ -107,12 +108,22 @@ describe('PaymentsPage: the list', () => {
     expect(screen.queryByRole('button', { name: 'Record Payment' })).toBeNull();
   });
 
-  it('marks a pending payment received and reloads payments and invoices', async () => {
+  it.each([
+    ['Mark as received', 'RECEIVED', 'Mark ₹40,000.00 on INV-000001 as received? The invoice balance goes down by this amount. This cannot be undone, only refunded.'],
+    ['Mark as failed', 'FAILED', 'Mark ₹40,000.00 on INV-000001 as failed? It will not count towards the invoice. This cannot be undone; record a new payment if the money arrives later.'],
+  ])('%s asks first, then sends %s and reloads', async (label, status, question) => {
     payments = [payment({ status: 'PENDING' })];
-    renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Mark as received' }));
-    await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/v1/payments/p1aaaaaa-0000', { status: 'RECEIVED' }));
+    const qc = newClient();
+    const invalidate = vi.spyOn(qc, 'invalidateQueries');
+    renderPage(ALL, qc);
+    fireEvent.click(await screen.findByRole('button', { name: label }));
+    expect(dialog().textContent).toContain(question);
+    expect(patch).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog()).getByRole('button', { name: label }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/v1/payments/p1aaaaaa-0000', { status }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(paymentCalls()).toBe(2));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['invoices'] });
   });
 
   it('a refund asks first, naming the amount and invoice, then sends REFUNDED', async () => {
@@ -198,7 +209,9 @@ describe('PaymentsPage: recording a payment', () => {
   });
 
   it('sends money as text and a plain date, then reloads payments and invoices', async () => {
-    renderPage();
+    const qc = newClient();
+    const invalidate = vi.spyOn(qc, 'invalidateQueries');
+    renderPage(ALL, qc);
     await openForm();
     type('Invoice', 'i1');
     type('Date Paid', '2026-12-20');
@@ -212,7 +225,9 @@ describe('PaymentsPage: recording a payment', () => {
       idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
     }]);
     await waitFor(() => expect(paymentCalls()).toBe(before[0] + 1));
-    expect(invoiceCalls()).toBeGreaterThan(before[1]);
+    await waitFor(() => expect(invoiceCalls()).toBe(before[1] + 1));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payments'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['invoices'] });
   });
 
   it('every attempt of one form sends one key; a reopened form sends a new one', async () => {
@@ -254,7 +269,7 @@ describe('PaymentsPage: recording a payment', () => {
     // it did reach the server: the invoice is now paid in full
     invoices = [invoice('i1', 1, 'PAID', '0.00', { paidAmount: '100000.00' })];
     save();
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(UNCONFIRMED));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(UNCONFIRMED_FORM));
     expect(await within(dialog()).findByText('Balance: ₹0.00')).toBeTruthy();
     expect(value('Invoice')).toBe('i1');
     // only the same payment: a different amount is checked against the balance
@@ -262,10 +277,48 @@ describe('PaymentsPage: recording a payment', () => {
     save();
     expect(await screen.findByText('Amount cannot be more than the remaining balance of ₹0.00.')).toBeTruthy();
     expect(post).toHaveBeenCalledTimes(1);
-    type('Amount (₹)', '60000.00');
+    type('Amount (₹)', '60000'); // the same money, written differently
     save();
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
-    expect(post.mock.calls[1][1]).toEqual(post.mock.calls[0][1]);
+    expect(post.mock.calls[1][1]).toEqual({ ...(post.mock.calls[0][1] as object), amount: '60000' });
+  });
+
+  it('closing after no answer reloads payments and invoices again', async () => {
+    post.mockRejectedValue(new Error('timeout'));
+    const qc = newClient();
+    const invalidate = vi.spyOn(qc, 'invalidateQueries');
+    renderPage(ALL, qc);
+    await openForm();
+    type('Invoice', 'i1');
+    save();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(UNCONFIRMED_FORM));
+    await waitFor(() => expect(within(dialog()).getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', false));
+    invalidate.mockClear();
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Close' }));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payments'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['invoices'] });
+  });
+
+  it('does not offer cached balances while the list is being fetched on opening', async () => {
+    const qc = newClient();
+    qc.setQueryData(['invoices', 't1'], [invoice('i1', 1, 'SENT', '100000.00')]);
+    let answer!: () => void;
+    get.mockImplementation(((url: string) => url === '/api/v1/payments'
+      ? Promise.resolve({ data: { data: payments } })
+      : new Promise(resolve => { answer = () => resolve({ data: { data: invoices } }); })) as any);
+    renderPage(ALL, qc);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record Payment' }));
+    const select = screen.getByLabelText('Invoice') as HTMLSelectElement;
+    expect(select.disabled).toBe(true);
+    expect(within(select).getByRole('option', { name: 'Loading invoices...' })).toBeTruthy();
+    expect(within(select).getAllByRole('option')).toHaveLength(1);
+    answer();
+    await waitFor(() => expect(select.disabled).toBe(false));
+    // a later background refetch leaves it usable
+    void qc.invalidateQueries({ queryKey: ['invoices'] });
+    await waitFor(() => expect(invoiceCalls()).toBe(2));
+    expect(select.disabled).toBe(false);
+    expect(within(select).getByRole('option', { name: /balance ₹60,000.00/ })).toBeTruthy();
   });
 
   it('a refusal from the server is shown as is and the form stays open', async () => {

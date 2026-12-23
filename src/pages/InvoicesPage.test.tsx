@@ -234,7 +234,7 @@ describe('InvoicesPage: client, saving and confirming', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true);
   });
 
-  it('with no answer from the server it says so, stays open and refreshes the list', async () => {
+  it('with no answer from the server it says so, stays open and refreshes the list, again on closing', async () => {
     post.mockRejectedValue(new Error('timeout'));
     renderPage();
     await openForm();
@@ -244,9 +244,11 @@ describe('InvoicesPage: client, saving and confirming', () => {
     const before = listCalls();
     save();
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
-      'We could not confirm the save. Check the invoice list before trying again.'));
+      'We could not confirm the save. Press Save Invoice again; it will not be saved twice.'));
     await waitFor(() => expect(listCalls()).toBe(before + 1));
-    expect(screen.getByRole('button', { name: 'Save Invoice' })).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save Invoice' })).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(listCalls()).toBe(before + 2));
   });
 
   it('a refusal from the server is shown as is', async () => {
@@ -271,6 +273,15 @@ describe('InvoicesPage: client, saving and confirming', () => {
     expect(patch).not.toHaveBeenCalled();
   });
 
+  it('a draft that never had a number can be saved without one', async () => {
+    invoices = [invoice({ invoiceNumber: null })];
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit draft' }));
+    save();
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+    expect((patch.mock.calls[0][1] as any).invoiceNumber).toBeUndefined();
+  });
+
   it('confirms sending with the total the server will calculate', async () => {
     invoices = [invoice({ taxPercentage: '18', totalAmount: '1.00', invoiceNumber: null })];
     renderPage();
@@ -286,5 +297,23 @@ describe('InvoicesPage: client, saving and confirming', () => {
     expect(await screen.findByRole('option', { name: 'Asha Rao (Rao Traders)' })).toBeTruthy();
     const searches = get.mock.calls.filter(c => c[0] === '/api/v1/leads').map(c => (c[1] as any).params.search);
     expect(searches).toEqual([undefined, 'asha']);
+  });
+
+  const lastSearch = () => (get.mock.calls.filter(c => c[0] === '/api/v1/leads').at(-1)![1] as any).params.search;
+
+  it('sends the longest word of a name', async () => {
+    renderPage();
+    await openForm();
+    type('Search clients', 'Shree Ganesh Traders');
+    await waitFor(() => expect(lastSearch()).toBe('traders'));
+  });
+
+  it('sends a phone number whole and leaves the matching to the server', async () => {
+    renderPage();
+    await openForm();
+    type('Search clients', '+91 98765 43210');
+    await waitFor(() => expect(lastSearch()).toBe('+91 98765 43210'));
+    // the leads returned carry no phone here, so filtering in the browser would hide them
+    expect(await screen.findByRole('option', { name: 'Neg Y' })).toBeTruthy();
   });
 });

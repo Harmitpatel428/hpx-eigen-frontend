@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
 import { useAuth } from '../auth/public';
@@ -27,8 +27,21 @@ const PAYMENT_STATUS: Record<PaymentStatus, { label: string; pill: string }> = {
   REFUNDED: { label: 'Refunded', pill: INVOICE_STATUS.SENT.pill },
   CANCELLED: { label: 'Cancelled', pill: INVOICE_STATUS.CANCELLED.pill },
 };
-const CHANGED: Partial<Record<PaymentStatus, string>> = {
-  RECEIVED: 'Payment marked as received', FAILED: 'Payment marked as failed', REFUNDED: 'Refund recorded',
+type Change = 'RECEIVED' | 'FAILED' | 'REFUNDED';
+/** Each change is final, so each is asked about first. */
+const CHANGES: Record<Change, { title: string; keep: string; confirm: string; done: string; question: (amount: string, no: string) => string }> = {
+  RECEIVED: {
+    title: 'Mark as received?', keep: 'Not yet', confirm: 'Mark as received', done: 'Payment marked as received',
+    question: (amount, no) => `Mark ${amount} on ${no} as received? The invoice balance goes down by this amount. This cannot be undone, only refunded.`,
+  },
+  FAILED: {
+    title: 'Mark as failed?', keep: 'Not yet', confirm: 'Mark as failed', done: 'Payment marked as failed',
+    question: (amount, no) => `Mark ${amount} on ${no} as failed? It will not count towards the invoice. This cannot be undone; record a new payment if the money arrives later.`,
+  },
+  REFUNDED: {
+    title: 'Record a refund?', keep: 'Keep payment', confirm: 'Record refund', done: 'Refund recorded',
+    question: (amount, no) => `Refund ${amount} on ${no}. The invoice balance goes back up by this amount. This records a refund but does not move money.`,
+  },
 };
 
 const invoiceNo = (p: Payment) => p.invoice?.invoiceNumber || p.invoiceId.slice(0, 8);
@@ -39,9 +52,9 @@ const rupees = (value: string) => formatINRFull(Number(value));
 const todayInIndia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 
 // Without an answer the change may have been made.
-const failureMessage = (err: any, fallback: string): string => err?.response
+const failureMessage = (err: any, fallback: string, unanswered: string): string => err?.response
   ? err.response.data?.message || fallback
-  : 'We could not confirm the save. Check the payment list before trying again.';
+  : unanswered;
 
 const refreshMoney = (queryClient: ReturnType<typeof useQueryClient>) => {
   void queryClient.invalidateQueries({ queryKey: ['payments'] });
@@ -78,6 +91,7 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
   const canViewInvoices = permissions.can('invoice:view');
   const queryClient = useQueryClient();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const unanswered = useRef(false);
 
   // Same key and shape as the Invoices page; balances must be current here.
   const invoices = useQuery({
@@ -86,6 +100,8 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
     enabled: canViewInvoices,
     refetchOnMount: 'always',
   });
+  // Cached balances may be old: nothing is offered until the fetch made on opening is done.
+  const loading = canViewInvoices && !invoices.isFetchedAfterMount;
 
   const { register, handleSubmit, setValue, setError, control, formState: { errors, isSubmitted } } = useForm<PaymentForm>({
     resolver: zodResolver(paymentSchema),
@@ -117,14 +133,25 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
       onClose();
     },
     // The form stays open so a retry sends the same key.
-    onError: (err) => toast.error(failureMessage(err, 'The payment could not be saved. Try again.')),
+    onError: (err: any) => {
+      if (!err?.response) unanswered.current = true;
+      // Sending again from this form is safe (same key); closing it and starting over is not.
+      toast.error(failureMessage(err, 'The payment could not be saved. Try again.',
+        'We could not confirm the save. Press Record Payment again; it will not be saved twice.'));
+    },
     onSettled: () => refreshMoney(queryClient),
   });
+
+  // The server may have saved it since the last refresh.
+  const close = () => {
+    if (unanswered.current) refreshMoney(queryClient);
+    onClose();
+  };
 
   const submit = (data: PaymentForm) => {
     // An unanswered attempt may be what used up the balance: the server has the key and decides.
     const retry = save.error && !(save.error as any).response
-      && save.variables?.invoiceId === data.invoiceId && save.variables.amount === data.amount;
+      && save.variables?.invoiceId === data.invoiceId && toPaise(save.variables.amount) === toPaise(data.amount);
     if (!retry && selected && toPaise(data.amount) > toPaise(selected.balance)) {
       setError('amount', { message: `Amount cannot be more than the remaining balance of ${rupees(selected.balance)}.` }, { shouldFocus: true });
       return;
@@ -137,7 +164,7 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
       <div role="dialog" aria-modal="true" aria-labelledby="pay-form-title" className="bg-[var(--surface-overlay)] w-full max-w-2xl rounded-2xl shadow-2xl border border-[var(--border-light)] overflow-hidden my-8">
         <div className="px-6 py-5 border-b border-[var(--border-light)] flex justify-between items-center bg-[var(--surface-overlay)] sticky top-0 z-10">
           <h2 id="pay-form-title" className="text-lg font-semibold text-[var(--text-primary)]">Record New Payment</h2>
-          <button type="button" aria-label="Close" onClick={onClose} disabled={save.isPending} className="disabled:opacity-50 p-2 -mr-2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-muted)] rounded-lg transition-colors">
+          <button type="button" aria-label="Close" onClick={close} disabled={save.isPending} className="disabled:opacity-50 p-2 -mr-2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-muted)] rounded-lg transition-colors">
             <X size={20} />
           </button>
         </div>
@@ -155,9 +182,9 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
                 <div>
                   <label htmlFor="pay-invoiceId" className={LABEL}>Invoice</label>
                   <div className="relative">
-                    <select className={`${INPUT} appearance-none pr-10`} {...register('invoiceId', { onChange: e => pickInvoice(e.target.value) })} {...a11y('invoiceId')}>
-                      <option value="">{invoices.isLoading ? 'Loading invoices...' : 'Select invoice...'}</option>
-                      {options.map(inv => (
+                    <select className={`${INPUT} appearance-none pr-10`} {...register('invoiceId', { onChange: e => pickInvoice(e.target.value) })} {...a11y('invoiceId')} disabled={loading}>
+                      <option value="">{loading ? 'Loading invoices...' : 'Select invoice...'}</option>
+                      {!loading && options.map(inv => (
                         <option key={inv.id} value={inv.id}>{[inv.invoiceNumber || inv.id.slice(0, 8), inv.billingName, `balance ${rupees(inv.balance)}`].filter(Boolean).join(' · ')}</option>
                       ))}
                     </select>
@@ -170,7 +197,7 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
                       We could not load invoices. <button type="button" className="underline" onClick={() => { void invoices.refetch(); }}>Retry</button>
                     </p>
                   )}
-                  {invoices.isSuccess && options.length === 0 && (
+                  {!loading && invoices.isSuccess && options.length === 0 && (
                     <p className="text-xs text-[var(--text-secondary)] mt-1">No invoices are waiting for payment</p>
                   )}
                   {error('invoiceId')}
@@ -200,18 +227,18 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
                   <label htmlFor="pay-amount" className={LABEL}>Amount (₹)</label>
-                  <input type="text" inputMode="decimal" className="w-full bg-[var(--surface-overlay)] border border-[var(--border-medium)] rounded-lg py-2 px-3.5 text-sm text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] shadow-sm" {...register('amount')} {...a11y('amount')} />
+                  <input type="text" inputMode="decimal" className={INPUT} {...register('amount')} {...a11y('amount')} />
                   {error('amount')}
                 </div>
                 <div>
                   <label htmlFor="pay-paidAt" className={LABEL}>Date Paid</label>
-                  <input type="date" max={todayInIndia()} className="w-full bg-[var(--surface-overlay)] border border-[var(--border-medium)] rounded-lg py-2 px-3.5 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] shadow-sm" {...register('paidAt')} {...a11y('paidAt')} />
+                  <input type="date" max={todayInIndia()} className={INPUT} {...register('paidAt')} {...a11y('paidAt')} />
                   {error('paidAt')}
                 </div>
                 <div>
                   <label htmlFor="pay-method" className={LABEL}>Payment Method</label>
                   <div className="relative">
-                    <select className="w-full bg-[var(--surface-overlay)] border border-[var(--border-medium)] rounded-lg py-2 pl-3.5 pr-10 text-sm text-[var(--text-primary)] appearance-none focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] shadow-sm" {...register('method')} {...a11y('method')}>
+                    <select className={`${INPUT} appearance-none pr-10`} {...register('method')} {...a11y('method')}>
                       {Object.entries(METHODS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
                     <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-[var(--text-tertiary)]">
@@ -223,7 +250,7 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
                 <div>
                   <label htmlFor="pay-status" className={LABEL}>Status</label>
                   <div className="relative">
-                    <select className="w-full bg-[var(--surface-overlay)] border border-[var(--border-medium)] rounded-lg py-2 pl-3.5 pr-10 text-sm text-[var(--text-primary)] appearance-none focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] shadow-sm" {...register('status')} {...a11y('status')}>
+                    <select className={`${INPUT} appearance-none pr-10`} {...register('status')} {...a11y('status')}>
                       <option value="RECEIVED">Received</option>
                       <option value="PENDING">Pending</option>
                       <option value="FAILED">Failed</option>
@@ -245,28 +272,28 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5">
                 <div>
                   <label htmlFor="pay-referenceNumber" className={LABEL}>Reference / UTR Number</label>
-                  <input type="text" className="w-full bg-[var(--surface-overlay)] border border-[var(--border-medium)] rounded-lg py-2 px-3.5 text-sm text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] shadow-sm" {...register('referenceNumber')} {...a11y('referenceNumber')} placeholder="e.g. UTR123456" />
+                  <input type="text" className={INPUT} {...register('referenceNumber')} {...a11y('referenceNumber')} placeholder="e.g. UTR123456" />
                   {error('referenceNumber')}
                 </div>
                 <div>
                   <label htmlFor="pay-bankName" className={LABEL}>Bank Name</label>
-                  <input type="text" className="w-full bg-[var(--surface-overlay)] border border-[var(--border-medium)] rounded-lg py-2 px-3.5 text-sm text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] shadow-sm" {...register('bankName')} {...a11y('bankName')} placeholder="e.g. HDFC Bank" />
+                  <input type="text" className={INPUT} {...register('bankName')} {...a11y('bankName')} placeholder="e.g. HDFC Bank" />
                   {error('bankName')}
                 </div>
                 <div>
                   <label htmlFor="pay-chequeNumber" className={LABEL}>Cheque Number</label>
-                  <input type="text" className="w-full bg-[var(--surface-overlay)] border border-[var(--border-medium)] rounded-lg py-2 px-3.5 text-sm text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] shadow-sm" {...register('chequeNumber')} {...a11y('chequeNumber')} placeholder="If applicable" />
+                  <input type="text" className={INPUT} {...register('chequeNumber')} {...a11y('chequeNumber')} placeholder="If applicable" />
                   {error('chequeNumber')}
                 </div>
                 <div>
                   <label htmlFor="pay-receivedBy" className={LABEL}>Received By</label>
-                  <input type="text" className="w-full bg-[var(--surface-overlay)] border border-[var(--border-medium)] rounded-lg py-2 px-3.5 text-sm text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] shadow-sm" {...register('receivedBy')} {...a11y('receivedBy')} placeholder="Name of recipient" />
+                  <input type="text" className={INPUT} {...register('receivedBy')} {...a11y('receivedBy')} placeholder="Name of recipient" />
                   {error('receivedBy')}
                 </div>
               </div>
               <div>
                 <label htmlFor="pay-notes" className={LABEL}>Notes</label>
-                <textarea className="w-full bg-[var(--surface-overlay)] border border-[var(--border-medium)] rounded-lg py-2 px-3.5 text-sm text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] shadow-sm resize-y" rows={2} {...register('notes')} {...a11y('notes')} placeholder="Any additional notes..." />
+                <textarea className={`${INPUT} resize-y`} rows={2} {...register('notes')} {...a11y('notes')} placeholder="Any additional notes..." />
                 {error('notes')}
               </div>
             </section>
@@ -274,7 +301,7 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
           </div>
 
           <div className="px-6 py-4 bg-[var(--bg-subtle)] border-t border-[var(--border-light)] flex justify-end gap-3 rounded-b-2xl">
-            <button type="button" className="px-4 py-2.5 rounded-lg text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed" onClick={onClose} disabled={save.isPending}>Cancel</button>
+            <button type="button" className="px-4 py-2.5 rounded-lg text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed" onClick={close} disabled={save.isPending}>Cancel</button>
             {canViewInvoices && (
               <button type="submit" className="px-5 py-2.5 rounded-lg text-sm font-semibold text-[var(--text-inverse)] bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed" disabled={save.isPending}>
                 {save.isPending ? 'Saving...' : 'Record Payment'}
@@ -294,7 +321,7 @@ export function PaymentsPage() {
   const canCreate = permissions.can('payment:create');
   const canEdit = permissions.can('payment:edit');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [refund, setRefund] = useState<Payment | null>(null);
+  const [confirm, setConfirm] = useState<{ payment: Payment; status: Change } | null>(null);
 
   const queryClient = useQueryClient();
   const { data: payments, isLoading, isError, refetch } = useQuery({
@@ -304,17 +331,18 @@ export function PaymentsPage() {
   });
 
   const changeStatus = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: PaymentStatus }) =>
-      api.patch(`/api/v1/payments/${id}`, { status }),
+    mutationFn: ({ payment, status }: { payment: Payment; status: Change }) =>
+      api.patch(`/api/v1/payments/${payment.id}`, { status }),
     onSuccess: (_res, { status }) => {
-      toast.success(CHANGED[status]!);
-      setRefund(null);
+      toast.success(CHANGES[status].done);
+      setConfirm(null);
     },
-    onError: (err) => toast.error(failureMessage(err, 'The payment could not be changed. Try again.')),
+    onError: (err) => toast.error(failureMessage(err, 'The payment could not be changed. Try again.',
+      'We could not confirm the save. Check the payment list before trying again.')),
     // Also after a refusal: the row on screen may be out of date.
     onSettled: () => refreshMoney(queryClient),
   });
-  const closeRefund = () => { if (!changeStatus.isPending) setRefund(null); };
+  const closeConfirm = () => { if (!changeStatus.isPending) setConfirm(null); };
 
   const columns: Column<Payment>[] = [
     { key: 'referenceNumber', label: 'Ref No.', render: (val) => <span className="font-medium text-[var(--text-primary)]">{val || '–'}</span> },
@@ -334,8 +362,8 @@ export function PaymentsPage() {
     { key: 'paidAt', label: 'Date', render: (val) => val ? formatDate(String(val), { utc: true }) : '-' },
   ];
 
-  const action = (label: string, icon: React.ReactNode, onClick: () => void) => (
-    <button type="button" className="btn btn-icon" title={label} aria-label={label} disabled={changeStatus.isPending} onClick={onClick}>{icon}</button>
+  const action = (label: string, icon: React.ReactNode, payment: Payment, status: Change) => (
+    <button type="button" className="btn btn-icon" title={label} aria-label={label} disabled={changeStatus.isPending} onClick={() => setConfirm({ payment, status })}>{icon}</button>
   );
 
   if (!canView) {
@@ -383,11 +411,11 @@ export function PaymentsPage() {
               <div className="flex items-center gap-1">
                 {p.status === 'PENDING' && (
                   <>
-                    {action('Mark as received', <CheckCircle2 size={15} />, () => changeStatus.mutate({ id: p.id, status: 'RECEIVED' }))}
-                    {action('Mark as failed', <XCircle size={15} />, () => changeStatus.mutate({ id: p.id, status: 'FAILED' }))}
+                    {action('Mark as received', <CheckCircle2 size={15} />, p, 'RECEIVED')}
+                    {action('Mark as failed', <XCircle size={15} />, p, 'FAILED')}
                   </>
                 )}
-                {p.status === 'RECEIVED' && action('Refund', <Undo2 size={15} />, () => setRefund(p))}
+                {p.status === 'RECEIVED' && action('Refund', <Undo2 size={15} />, p, 'REFUNDED')}
               </div>
             ) : undefined}
           />
@@ -397,21 +425,20 @@ export function PaymentsPage() {
       {isModalOpen && <PaymentFormModal tenantId={tenantId} onClose={() => setIsModalOpen(false)} />}
 
       <Modal
-        isOpen={!!refund}
-        onClose={closeRefund}
+        isOpen={!!confirm}
+        onClose={closeConfirm}
         size="sm"
-        title="Record a refund?"
-        footer={refund && (
+        title={confirm ? CHANGES[confirm.status].title : ''}
+        footer={confirm && (
           <div className="flex justify-end gap-3">
-            <button type="button" className="btn btn-secondary" disabled={changeStatus.isPending} onClick={closeRefund}>Keep payment</button>
-            <button type="button" className="btn btn-primary" disabled={changeStatus.isPending} onClick={() => changeStatus.mutate({ id: refund.id, status: 'REFUNDED' })}>Record refund</button>
+            <button type="button" className="btn btn-secondary" disabled={changeStatus.isPending} onClick={closeConfirm}>{CHANGES[confirm.status].keep}</button>
+            <button type="button" className="btn btn-primary" disabled={changeStatus.isPending} onClick={() => changeStatus.mutate(confirm)}>{CHANGES[confirm.status].confirm}</button>
           </div>
         )}
       >
-        {refund && (
+        {confirm && (
           <p className="text-sm text-[var(--text-secondary)]">
-            Refund {formatINRFull(Number(refund.amount))} on {invoiceNo(refund)}. The invoice balance goes back up by this amount.
-            This records a refund but does not move money.
+            {CHANGES[confirm.status].question(formatINRFull(Number(confirm.payment.amount)), invoiceNo(confirm.payment))}
           </p>
         )}
       </Modal>

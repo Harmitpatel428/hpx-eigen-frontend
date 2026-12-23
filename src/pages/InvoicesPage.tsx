@@ -1,4 +1,4 @@
-import React, { useState, Suspense } from 'react';
+import React, { useRef, useState, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
 import { useAuth } from '../auth/public';
@@ -59,11 +59,12 @@ const withCrossChecks = (shape: typeof invoiceShape) => z.object(shape)
   .refine(f => !f.dueDate || !f.invoiceDate || f.dueDate >= f.invoiceDate, { path: ['dueDate'], message: 'Due date cannot be before invoice date' });
 
 const createSchema = withCrossChecks(invoiceShape);
-// A draft already has both; an emptied one would be silently kept by the server.
+// An emptied date or number would be silently kept by the server. Old drafts may have no number.
+const draftShape = { ...invoiceShape, invoiceDate: invoiceShape.invoiceDate.min(1, 'Invoice date is required') };
+const unnumberedSchema = withCrossChecks(draftShape);
 const editSchema = withCrossChecks({
-  ...invoiceShape,
+  ...draftShape,
   invoiceNumber: invoiceShape.invoiceNumber.min(1, 'Invoice number is required'),
-  invoiceDate: invoiceShape.invoiceDate.min(1, 'Invoice date is required'),
 });
 
 type InvoiceForm = z.infer<typeof createSchema>;
@@ -78,6 +79,7 @@ const FieldError = ({ id, message }: { id: string; message?: string }) =>
 function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const unanswered = useRef(false);
   const [search, setSearch] = useState('');
   const [term, setTerm] = useState('');
   const [applyTerm] = useState(() => debounce(setTerm, 300));
@@ -86,11 +88,13 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
   const [filled, setFilled] = useState('');
 
   // The leads API matches the whole text against each field, so "Asha Rao" finds nothing:
-  // ask for the first word and match the rest here.
-  const words = term.toLowerCase().split(/\s+/).filter(Boolean);
+  // ask for the longest word and match the rest here. A phone number goes whole.
+  const trimmed = term.trim().toLowerCase();
+  const words = /^[\d\s+()-]+$/.test(trimmed) ? [trimmed] : trimmed.split(/\s+/).filter(Boolean);
+  const query = words.reduce((longest, w) => w.length > longest.length ? w : longest, '');
   const clients = useQuery({
-    queryKey: ['invoice-clients', words[0] ?? ''],
-    queryFn: () => api.get('/api/v1/leads', { params: { search: words[0], pageSize: 50 } })
+    queryKey: ['invoice-clients', query],
+    queryFn: () => api.get('/api/v1/leads', { params: { search: query || undefined, pageSize: 50 } })
       .then(r => r.data.data as Lead[]),
     enabled: !invoice,
   });
@@ -104,7 +108,7 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
   const options = client && !results.some(l => l.id === client.id) ? [client, ...results] : results;
 
   const { register, handleSubmit, setValue, getValues, control, formState: { errors, isSubmitted } } = useForm<InvoiceForm>({
-    resolver: zodResolver(invoice ? editSchema : createSchema),
+    resolver: zodResolver(!invoice ? createSchema : invoice.invoiceNumber ? editSchema : unnumberedSchema),
     defaultValues: {
       // A draft keeps its client; the value only satisfies the schema and is never sent.
       leadId: invoice ? invoice.opportunityId || invoice.id : '',
@@ -144,6 +148,8 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
     setFilled(expected);
   };
 
+  const refresh = () => { void queryClient.invalidateQueries({ queryKey: ['invoices'] }); };
+
   const save = useMutation({
     mutationFn: ({ leadId, dueDate, invoiceNumber, invoiceDate, ...fields }: InvoiceForm): Promise<unknown> => {
       const body = {
@@ -161,18 +167,27 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
       onClose();
     },
     // Without an answer the invoice may exist. The form stays open so a retry sends the same key.
-    onError: (err: any) => toast.error(err?.response
-      ? serverMessage(err, 'The invoice could not be saved. Try again.')
-      : 'We could not confirm the save. Check the invoice list before trying again.'),
-    onSettled: () => { void queryClient.invalidateQueries({ queryKey: ['invoices'] }); },
+    onError: (err: any) => {
+      if (!err?.response) unanswered.current = true;
+      toast.error(err?.response
+        ? serverMessage(err, 'The invoice could not be saved. Try again.')
+        : 'We could not confirm the save. Press Save Invoice again; it will not be saved twice.');
+    },
+    onSettled: refresh,
   });
+
+  // The server may have saved it since the last refresh.
+  const close = () => {
+    if (unanswered.current) refresh();
+    onClose();
+  };
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
       <div role="dialog" aria-modal="true" aria-labelledby="inv-form-title" className="bg-[var(--surface-overlay)] w-full max-w-2xl rounded-2xl shadow-2xl border border-[var(--border-light)] overflow-hidden my-8">
         <div className="px-6 py-5 border-b border-[var(--border-light)] flex justify-between items-center bg-[var(--surface-overlay)] sticky top-0 z-10">
           <h2 id="inv-form-title" className="text-lg font-semibold text-[var(--text-primary)]">{invoice ? 'Edit Draft Invoice' : 'Create New Invoice'}</h2>
-          <button type="button" aria-label="Close" onClick={onClose} disabled={save.isPending} className="disabled:opacity-50 p-2 -mr-2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-muted)] rounded-lg transition-colors">
+          <button type="button" aria-label="Close" onClick={close} disabled={save.isPending} className="disabled:opacity-50 p-2 -mr-2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-muted)] rounded-lg transition-colors">
             <X size={20} />
           </button>
         </div>
@@ -313,7 +328,7 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
           </div>
 
           <div className="px-6 py-4 bg-[var(--bg-subtle)] border-t border-[var(--border-light)] flex justify-end gap-3 rounded-b-2xl">
-            <button type="button" className="px-4 py-2.5 rounded-lg text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed" onClick={onClose} disabled={save.isPending}>Cancel</button>
+            <button type="button" className="px-4 py-2.5 rounded-lg text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed" onClick={close} disabled={save.isPending}>Cancel</button>
             <button type="submit" className="px-5 py-2.5 rounded-lg text-sm font-semibold text-[var(--text-inverse)] bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed" disabled={save.isPending}>
               {save.isPending ? 'Saving...' : 'Save Invoice'}
             </button>
