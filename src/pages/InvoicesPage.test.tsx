@@ -150,7 +150,7 @@ describe('InvoicesPage', () => {
 
   it.each([['Edit draft', 'Save Invoice'], ['Mark as sent', 'Mark as sent']])(
     '%s sends the version from when it was opened; a 409 shows the message and refreshes the list', async (open, confirm) => {
-      const message = 'Someone else changed this invoice. Close this and open it again.';
+      const message = 'This invoice was changed after you opened it. Close this and open it again.';
       patch.mockRejectedValue({ response: { status: 409, data: { message } } });
       const qc = renderPage().qc;
       fireEvent.click(await screen.findByRole('button', { name: open }));
@@ -164,6 +164,22 @@ describe('InvoicesPage', () => {
       expect(patch.mock.calls[0][1]).toMatchObject({ updatedAt: '2026-12-01T10:00:00.123Z' });
       await waitFor(() => expect(listCalls()).toBe(before + 1));
     });
+
+  it('after a save, sending uses the saved amount and version even before the list has reloaded', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit draft' }));
+    const { opportunity: _omitted, ...saved } = invoice({ taxPercentage: '18', totalAmount: '1179.99', updatedAt: '2026-12-02T10:00:00.000Z' });
+    patch.mockResolvedValue({ data: { data: saved } } as any);
+    get.mockImplementation(() => new Promise(() => {}) as any); // the reload never answers
+    save();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await screen.findByText('₹1,179.99');
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as sent' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('₹1,179.99');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Mark as sent' }));
+    await waitFor(() => expect(patch).toHaveBeenLastCalledWith('/api/v1/invoices/i1', { status: 'SENT', updatedAt: '2026-12-02T10:00:00.000Z' }));
+  });
 
   it('a client without a company cannot be saved until a billing name is typed', async () => {
     renderPage();

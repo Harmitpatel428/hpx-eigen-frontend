@@ -151,7 +151,7 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
   const refresh = () => { void queryClient.invalidateQueries({ queryKey: ['invoices'] }); };
 
   const save = useMutation({
-    mutationFn: ({ leadId, dueDate, invoiceNumber, invoiceDate, ...fields }: InvoiceForm): Promise<unknown> => {
+    mutationFn: ({ leadId, dueDate, invoiceNumber, invoiceDate, ...fields }: InvoiceForm): Promise<{ data: { data?: Partial<Invoice> } }> => {
       const body = {
         ...fields,
         dueDate: dueDate || null,
@@ -162,8 +162,13 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
         ? api.patch(`/api/v1/invoices/${invoice.id}`, { ...body, updatedAt: invoice.updatedAt })
         : api.post('/api/v1/invoices', { ...body, leadId, idempotencyKey });
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success(invoice ? 'Invoice saved' : 'Invoice created');
+      // Show the saved row at once: "Mark as sent" may be pressed before the list has reloaded.
+      if (invoice) {
+        queryClient.setQueriesData<Invoice[]>({ queryKey: ['invoices'] }, list =>
+          list?.map(row => row.id === invoice.id ? { ...row, ...res.data?.data } : row));
+      }
       onClose();
     },
     // Without an answer the save may have happened. A new invoice can be sent again (same key);
