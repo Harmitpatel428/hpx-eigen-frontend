@@ -2,12 +2,12 @@ import { useState, useCallback, useEffect, useMemo, useRef, type CSSProperties }
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Search, Plus, ListFilter, ArrowDownToLine, ArrowUpFromLine,
+  Search, Plus, ArrowDownToLine, ArrowUpFromLine,
   X, Trash2,
   Building2, Calendar, MapPin,
   Copy, Check, UserCheck, ChevronDown, Users,
 } from 'lucide-react';
-import type { Lead, LeadStage, LeadSource, LeadPriority, CustomFieldDef } from '../types';
+import type { Lead, LeadStage, CustomFieldDef } from '../types';
 import { LEAD_STAGE_LABELS as STAGE_LABELS } from '../domain/leadStage';
 import { effectiveStageForSearch } from '../domain/leadsQuery';
 import { leadService } from '../services/lead.service';
@@ -25,6 +25,7 @@ import { LeadDetailPanel } from '../components/leads/LeadDetailPanel';
 import { LeadImportWizard } from '../components/leads/LeadImportWizard';
 import { LeadAssignModal } from '../components/leads/LeadAssignModal';
 import { DeleteConfirm } from '../components/leads/DeleteConfirm';
+import { LeadFiltersButton } from '../components/leads/LeadFiltersButton';
 import { StageFilterPills, STAGE_COLORS } from '../components/leads/StageFilterPills';
 import { ActivitiesPage } from './ActivitiesPage';
 import { WaitingAuthorityBadge } from '../components/leads/WaitingAuthorityBadge';
@@ -32,6 +33,7 @@ import { exportCSV } from '../utils/csv';
 import { mergeLeadOwner, displayName, formatDateDMY } from '../utils/crm';
 import { loadColourfulFilters, loadStageFilter, saveStageFilter } from '../utils/salesDashboardPrefs';
 import type { AssignmentSummary, DealFilter } from '../services/lead.service';
+import { assigneeQuery, LEAD_FILTER_KEYS, readLeadFilters, type LeadFilters } from '../domain/leadFilters';
 import { normaliseCaseIdInput, isValidCaseId } from '../domain/caseId';
 
 // ============================================================================
@@ -40,26 +42,7 @@ import { normaliseCaseIdInput, isValidCaseId } from '../domain/caseId';
 
 // STAGE_LABELS now single-sourced from domain/leadStage (audit S-07).
 
-// Advanced-filter options for the Filters panel (audit S-03). Values match the
-// backend LeadSource / LeadPriority enums; the list query sends them through.
-const SOURCE_FILTER_OPTIONS: { value: LeadSource; label: string }[] = [
-  { value: 'WEBSITE', label: 'Website' },
-  { value: 'REFERRAL', label: 'Referral' },
-  { value: 'COLD_CALL', label: 'Cold Call' },
-  { value: 'EMAIL_CAMPAIGN', label: 'Email Campaign' },
-  { value: 'SOCIAL_MEDIA', label: 'Social Media' },
-  { value: 'TRADE_SHOW', label: 'Trade Show' },
-  { value: 'OTHER', label: 'Other' },
-];
-const PRIORITY_FILTER_OPTIONS: { value: LeadPriority; label: string }[] = [
-  { value: 'CRITICAL', label: 'Critical' },
-  { value: 'HIGH', label: 'High' },
-  { value: 'MEDIUM', label: 'Medium' },
-  { value: 'LOW', label: 'Low' },
-];
-
-
-// ?deal= and ?stage= come from the Overview cards and bars.
+// ?deal=, ?stage= and the filters come from the Overview and Pipeline cards and bars.
 const DEAL_FILTER_LABELS: Record<DealFilter, string> = {
   open: 'Open deals',
   no_value: 'Open deals with no value',
@@ -114,8 +97,9 @@ export function LeadsPage() {
     if (Object.keys(STAGE_LABELS).includes(linked)) return linked as LeadStage;
     return dealFilter ? '' : loadStageFilter();
   });
-  const dropParam = useCallback((key: string) => setSearchParams(prev => {
-    const n = new URLSearchParams(prev); n.delete(key); return n;
+  // Several keys in one call: a second setSearchParams in the same tick would undo the first.
+  const dropParam = useCallback((...keys: string[]) => setSearchParams(prev => {
+    const n = new URLSearchParams(prev); keys.forEach(k => n.delete(k)); return n;
   }, { replace: true }), [setSearchParams]);
   const setSelectedStage = useCallback((stage: LeadStage | '') => {
     saveStageFilter(stage);
@@ -124,13 +108,17 @@ export function LeadsPage() {
   }, [dropParam]);
   const [colourfulFilters] = useState(loadColourfulFilters);
   const [assignmentFilter, setAssignmentFilter] = useState<'all' | 'assigned' | 'unassigned'>('all');
-  // Role/assignee dropdown: '' = All · 'UNASSIGNED' · `user:<id>` · `role:<id>`
-  const [assigneeFilter, setAssigneeFilter] = useState('');
+  const { permissions } = useAuth();
+  const canAssign = permissions.can('lead:assign');
+  // Source, priority and assignee: a link sets them, then the controls decide.
+  const [filters, setFilters] = useState(() => readLeadFilters(searchParams, canAssign));
+  const { source: sourceFilter, priority: priorityFilter, assignee: assigneeFilter } = filters;
+  const changeFilters = useCallback((change: Partial<LeadFilters>) => {
+    setFilters(prev => ({ ...prev, ...change }));
+    dropParam(...LEAD_FILTER_KEYS.filter(k => k in change));
+  }, [dropParam]);
+  const setAssigneeFilter = (assignee: string) => changeFilters({ assignee });
   const [showAssigneeDropdown, setShowAssigneeDropdown] = useState(false);
-  // Advanced filters (Filters panel — audit S-03). '' = no constraint.
-  const [showFilters, setShowFilters] = useState(false);
-  const [sourceFilter, setSourceFilter] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState('');
   const activeFilterCount = (sourceFilter ? 1 : 0) + (priorityFilter ? 1 : 0);
   const [page, setPage] = useState(1);
   const [allLeads, setAllLeads] = useState<Lead[]>([]);
@@ -142,12 +130,7 @@ export function LeadsPage() {
   const filterKey = `${debouncedSearch}||${effectiveStage}||${assigneeFilter}||${sourceFilter}||${priorityFilter}||${dealFilter ?? ''}`;
   const prevFilterKey = useRef(filterKey);
 
-  const assigneeParams = useMemo(() => {
-    if (assigneeFilter.startsWith('user:')) return { ownerId: assigneeFilter.slice(5) };
-    if (assigneeFilter === 'UNASSIGNED')    return { ownerId: 'UNASSIGNED' };
-    if (assigneeFilter.startsWith('role:')) return { roleId: assigneeFilter.slice(5) };
-    return {};
-  }, [assigneeFilter]);
+  const assigneeParams = useMemo(() => assigneeQuery(assigneeFilter), [assigneeFilter]);
 
   const { data: leadsResponse, isLoading, isFetching } = useQuery({
     queryKey: ['leads', { search: debouncedSearch, stage: effectiveStage, page, assignee: assigneeFilter, source: sourceFilter, priority: priorityFilter, deal: dealFilter }],
@@ -185,8 +168,6 @@ export function LeadsPage() {
     staleTime: 30_000,
   });
 
-  const { permissions } = useAuth();
-  const canAssign = permissions.can('lead:assign');
   const { data: assignmentSummary } = useQuery<AssignmentSummary>({
     queryKey: ['lead-assignment-summary'],
     queryFn: () => leadService.assignmentSummary(),
@@ -545,39 +526,8 @@ export function LeadsPage() {
           )}
           {/* FILTERS — real popover wired to the list query (Source + Priority,
               both server-supported). Previously an inert button (audit S-03). */}
-          <div style={{ position: 'relative' }}>
-            <button
-              className="btn-ghost"
-              aria-expanded={showFilters}
-              aria-haspopup="true"
-              onClick={() => setShowFilters(v => !v)}
-              style={{ height: 28, padding: '0 8px', fontSize: 13, color: activeFilterCount > 0 ? 'var(--color-primary)' : 'var(--text-secondary)' }}
-            >
-              <ListFilter size={14} style={{ marginRight: 4 }} /> Filters{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ''}
-            </button>
-            {showFilters && (
-              <>
-                <div onClick={() => setShowFilters(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
-                <div role="dialog" aria-label="Lead filters" style={{ position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 50, width: 240, background: 'var(--bg-app)', border: '1px solid var(--border-medium)', borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,0.12)', padding: 12 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-tertiary)', marginBottom: 8 }}>Filters</div>
-                  <label style={{ display: 'block', fontSize: 11, color: 'var(--text-secondary)', marginBottom: 4 }}>Source</label>
-                  <select value={sourceFilter} onChange={e => setSourceFilter(e.target.value)} aria-label="Filter by source" style={{ width: '100%', height: 30, fontSize: 13, marginBottom: 10, background: 'transparent', border: '1px solid var(--border-medium)', borderRadius: 6, color: 'var(--text-primary)' }}>
-                    <option value="">All sources</option>
-                    {SOURCE_FILTER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
-                  <label style={{ display: 'block', fontSize: 11, color: 'var(--text-secondary)', marginBottom: 4 }}>Priority</label>
-                  <select value={priorityFilter} onChange={e => setPriorityFilter(e.target.value)} aria-label="Filter by priority" style={{ width: '100%', height: 30, fontSize: 13, marginBottom: 12, background: 'transparent', border: '1px solid var(--border-medium)', borderRadius: 6, color: 'var(--text-primary)' }}>
-                    <option value="">All priorities</option>
-                    {PRIORITY_FILTER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <button onClick={() => { setSourceFilter(''); setPriorityFilter(''); }} disabled={activeFilterCount === 0} style={{ fontSize: 12, color: activeFilterCount ? 'var(--text-secondary)' : 'var(--text-tertiary)', background: 'none', border: 'none', cursor: activeFilterCount ? 'pointer' : 'default', padding: 0 }}>Clear</button>
-                    <button onClick={() => setShowFilters(false)} style={{ fontSize: 12, fontWeight: 600, color: '#fff', background: '#0f172a', border: 'none', borderRadius: 6, padding: '5px 12px', cursor: 'pointer' }}>Done</button>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
+          <LeadFiltersButton source={sourceFilter} priority={priorityFilter} count={activeFilterCount} onChange={changeFilters}
+            className="btn-ghost" style={{ height: 28, padding: '0 8px', fontSize: 13, color: activeFilterCount > 0 ? 'var(--color-primary)' : 'var(--text-secondary)' }} />
           {/* Import creates leads — the server requires lead:create, so don't offer it to roles without it. */}
           {permissions.can('lead:create') && (
             <button className="btn-ghost" style={{ height: 28, padding: '0 8px', fontSize: 13, color: 'var(--text-secondary)' }} onClick={() => setShowImportWizard(true)}><ArrowDownToLine size={14} style={{ marginRight: 4 }} /> Import</button>

@@ -1,10 +1,14 @@
-import { Link } from 'react-router-dom';
-import { Target, Trophy, Filter, Activity } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Target, Trophy, Activity } from 'lucide-react';
 import { useAuth } from '../auth/context/AuthContext';
 import { useDashboardMetrics, type SalesMetrics } from '../hooks/useDashboardMetrics';
 import { SELECTABLE_STAGES, stageLabel } from '../domain/leadStage';
+import { LEAD_FILTER_KEYS, readLeadFilters, type LeadFilters } from '../domain/leadFilters';
+import { leadService } from '../services/lead.service';
 import type { LeadStage } from '../types';
-import { formatCurrency, formatNumber } from '../utils/crm';
+import { displayName, formatCurrency, formatNumber } from '../utils/crm';
+import { FilterSelect, LeadFiltersButton } from '../components/leads/LeadFiltersButton';
 import { LoadError } from '../components/dashboard/OverviewSection';
 import { StageBarChart } from '../components/dashboard/StageBarChart';
 
@@ -17,24 +21,35 @@ const days = (n: number | null) => (n === null ? '—' : n < 1 ? '<1d' : `${n}d`
 const noValue = (n: number, kind: string) => `${formatNumber(n)} ${kind} ${n === 1 ? 'deal has' : 'deals have'} no value`;
 
 /** One card per open stage (a legacy stage only while deals sit in it), then Won. */
-function stageCards(m: SalesMetrics) {
+function stageCards(m: SalesMetrics, leadsLink: (query: string) => string) {
   const listed: LeadStage[] = SELECTABLE_STAGES.filter(s => s !== 'DISQUALIFIED');
   const legacy = m.pipelineByStage.map(s => s.stage as LeadStage).filter(s => !listed.includes(s));
   const open = [...listed, ...legacy].map(stage => {
     const s = m.pipelineByStage.find(x => x.stage === stage);
     return {
       label: stageLabel(stage), count: s?.count ?? 0, value: s?.value ?? 0, days: s ? s.avgDaysInStage : null,
-      caption: 'Avg. time in stage', to: `/leads?deal=open&stage=${stage}`,
+      caption: 'Avg. time in stage', to: leadsLink(`deal=open&stage=${stage}`),
     };
   });
   return [...open, {
     label: 'Won', count: m.wonCount, value: m.wonValue, days: m.avgVelocityDays,
-    caption: 'Creation to won, last 90 days', to: '/leads?deal=won',
+    caption: 'Creation to won, last 90 days', to: leadsLink('deal=won'),
   }];
 }
 
 export function PipelineAnalyticsPage() {
   const { permissions } = useAuth();
+  const canView = permissions.can('opportunity:view');
+  const canAssign = permissions.can('lead:assign');
+  // Kept in the address, so Back from a lead list and a refresh both return to the same figures.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filters = readLeadFilters(searchParams, canAssign);
+  const changeFilters = (change: Partial<LeadFilters>) => setSearchParams(prev => {
+    const next = new URLSearchParams(prev);
+    Object.entries(change).forEach(([key, value]) => (value ? next.set(key, value) : next.delete(key)));
+    return next;
+  }, { replace: true });
+
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
@@ -42,15 +57,16 @@ export function PipelineAnalyticsPage() {
           <h1 className="type-title">Pipeline</h1>
           <p className="type-body">Performance and Forecasting</p>
         </div>
-        <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
-          <button className="btn btn-secondary">
-            <Filter size={16} /> Filters
-          </button>
-        </div>
+        {canView && (
+          <LeadFiltersButton source={filters.source} priority={filters.priority} count={LEAD_FILTER_KEYS.filter(k => filters[k]).length}
+            onChange={changeFilters} className="btn btn-secondary" panelClassName="left-0 sm:left-auto sm:right-0">
+            {canAssign && <AssigneeSelect value={filters.assignee} onChange={assignee => changeFilters({ assignee })} />}
+          </LeadFiltersButton>
+        )}
       </div>
 
-      {permissions.can('opportunity:view')
-        ? <PipelineFigures />
+      {canView
+        ? <PipelineFigures filters={filters} />
         : <p className="type-body">Your role has no pipeline figures to show. Ask your administrator to give it access to Sales.</p>}
     </div>
   );
@@ -59,13 +75,31 @@ export function PipelineAnalyticsPage() {
 const labelStyle = { color: 'var(--text-tertiary)', marginBottom: 'var(--space-2)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' };
 const captionStyle = { color: 'var(--text-secondary)', marginTop: 'var(--space-2)' };
 
-/** The figures Overview shows, from the same request, so the two pages cannot disagree. */
-function PipelineFigures() {
-  const { data: m, isError, refetch } = useDashboardMetrics();
+/** The same choices as the Role / Assignee menu on Leads. */
+function AssigneeSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const { data } = useQuery({ queryKey: ['lead-assignment-summary'], queryFn: () => leadService.assignmentSummary(), staleTime: 30_000 });
+  return (
+    <FilterSelect label="Assignee" all="All assignees" value={value} onChange={onChange}>
+      <option value="UNASSIGNED">Unassigned</option>
+      {(data?.roleGroups ?? []).map(g => (
+        <optgroup key={g.roleId} label={g.roleName}>
+          <option value={`role:${g.roleId}`}>All {g.roleName}</option>
+          {g.users.map(u => <option key={u.userId} value={`user:${u.userId}`}>{displayName({ ...u, id: u.userId })}</option>)}
+        </optgroup>
+      ))}
+    </FilterSelect>
+  );
+}
+
+/** The figures Overview shows, from the same request, so the two pages cannot disagree. Links carry the filters along. */
+function PipelineFigures({ filters }: { filters: LeadFilters }) {
+  const { data: m, isError, refetch } = useDashboardMetrics(filters);
+  const active = LEAD_FILTER_KEYS.filter(k => filters[k]).map(k => `&${k}=${encodeURIComponent(filters[k])}`).join('');
+  const leadsLink = (query: string) => `/leads?${query}${active}`;
   if (isError) return <LoadError what="the Pipeline figures" wholePage onRetry={() => { void refetch(); }} />;
   if (!m) return <div style={{ padding: 'var(--space-12)', textAlign: 'center', color: 'var(--text-tertiary)' }}>Compiling data...</div>;
 
-  const cards = stageCards(m);
+  const cards = stageCards(m, leadsLink);
   const top = [
     { icon: Target, title: 'Open Pipeline', value: money(m.pipelineValue, m.activeDeals, m.currency), caption: 'Expected value of open deals' },
     { icon: Trophy, title: 'Revenue Won', value: money(m.wonValue, m.wonCount, m.currency), caption: 'Expected value of deals won in the last 90 days' },
@@ -92,8 +126,8 @@ function PipelineFigures() {
         </div>
         {(m.dealsWithoutValue > 0 || m.wonWithoutValue > 0) && (
           <p className="type-ui" style={{ marginTop: 'var(--space-6)', display: 'flex', flexWrap: 'wrap', gap: 'var(--space-4)' }}>
-            {m.dealsWithoutValue > 0 && <Link to="/leads?deal=no_value" style={{ color: 'var(--color-info)' }}>{noValue(m.dealsWithoutValue, 'open')}</Link>}
-            {m.wonWithoutValue > 0 && <Link to="/leads?deal=won" style={{ color: 'var(--color-info)' }}>{noValue(m.wonWithoutValue, 'won')}</Link>}
+            {m.dealsWithoutValue > 0 && <Link to={leadsLink('deal=no_value')} style={{ color: 'var(--color-info)' }}>{noValue(m.dealsWithoutValue, 'open')}</Link>}
+            {m.wonWithoutValue > 0 && <Link to={leadsLink('deal=won')} style={{ color: 'var(--color-info)' }}>{noValue(m.wonWithoutValue, 'won')}</Link>}
           </p>
         )}
       </div>
@@ -105,7 +139,7 @@ function PipelineFigures() {
         <h2 className="type-h2" style={{ marginBottom: 'var(--space-8)' }}>Pipeline by stage</h2>
         <StageBarChart
           data={cards.map(({ label, value, to }) => ({ label, value, to }))}
-          emptyMessage={m.activeDeals + m.wonCount > 0 ? 'No values yet' : 'No deals in the pipeline yet'}
+          emptyMessage={m.activeDeals + m.wonCount > 0 ? 'No values yet' : active ? 'No deals match these filters' : 'No deals in the pipeline yet'}
           formatValue={v => formatCurrency(v, m.currency)}
         />
       </div>

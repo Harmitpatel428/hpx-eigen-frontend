@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { get } from '../auth/services/api';
+import { assigneeQuery, type LeadFilters } from '../domain/leadFilters';
 
 /** GET /dashboard/metrics, for Overview and Pipeline — requires opportunity:view. null means "nothing closed yet", never 0. */
 export interface SalesMetrics {
@@ -17,10 +18,12 @@ export interface SalesMetrics {
   pipelineByStage: { stage: string; count: number; value: number; avgDaysInStage: number }[];
 }
 
-export function useDashboardMetrics() {
+/** Overview passes no filters; Pipeline passes the ones chosen there. */
+export function useDashboardMetrics(filters?: LeadFilters) {
+  const params = { source: filters?.source || undefined, priority: filters?.priority || undefined, ...assigneeQuery(filters?.assignee ?? '') };
   return useQuery({
-    queryKey: ['dashboard', 'metrics'],
-    queryFn: () => get<SalesMetrics>('/api/v1/dashboard/metrics'),
+    queryKey: ['dashboard', 'metrics', params],
+    queryFn: () => get<SalesMetrics>('/api/v1/dashboard/metrics', params),
     staleTime: 0, // a lead edited elsewhere shows as soon as the page opens again
   });
 }
