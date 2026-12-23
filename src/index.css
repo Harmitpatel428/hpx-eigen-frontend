@@ -669,6 +669,18 @@ ul, ol { list-style: none; }
   .sm-text { white-space: normal !important; overflow-wrap: anywhere; }
 }
 @keyframes appFadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ─── Overview ───────────────────────────────────────────────────────────── */
+.overview-page { display: flex; flex-direction: column; gap: var(--space-16); animation: appFadeIn 180ms ease-out; }
+.overview-headline { max-width: 1000px; margin: 0; font-size: clamp(32px, 5vw, var(--text-3xl)); font-weight: var(--font-medium); letter-spacing: -0.03em; line-height: 1.1; color: var(--text-primary); overflow-wrap: anywhere; }
+.overview-page .type-subtitle { font-size: clamp(24px, 3vw, var(--text-2xl)); }
+.kpi-card-link { transition: border-color var(--transition-fast); }
+.kpi-card-link:hover { border-color: var(--border-strong) !important; }
+.attention-row:hover { background: var(--bg-subtle); }
+.kpi-card-link:focus-visible, .attention-row:focus-visible, .stage-tick:focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; }
+.stage-tick:hover text { text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { .overview-page { animation: none; } }
+
 @media (prefers-reduced-motion: reduce) {
   .sidebar-root { transition: none; }
   .app-nav-backdrop { animation: none; }

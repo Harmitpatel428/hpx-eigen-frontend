@@ -1,61 +1,38 @@
 import React from 'react';
-import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
-interface KpiCardProps {
+export interface KpiCardProps {
   title: string;
-  value: string | number;
+  /** null = unknown: shows `empty` instead of a figure. */
+  value: string | number | null;
+  empty?: string;
+  /** One line: the figure's period or meaning. */
   subtitle?: string;
-  trend?: 'up' | 'down' | 'neutral';
-  trendValue?: string;
-  accent?: 'emerald' | 'blue' | 'amber' | 'rose' | 'purple';
+  /** The list this figure counts. */
+  to?: string;
 }
 
-const accentMap = {
-  emerald: 'text-emerald-600 bg-emerald-50',
-  blue: 'text-blue-600 bg-blue-50',
-  amber: 'text-amber-600 bg-amber-50',
-  rose: 'text-rose-600 bg-rose-50',
-  purple: 'text-slate-600 bg-slate-100',
+const cardStyle: React.CSSProperties = {
+  display: 'block', height: '100%', borderRadius: 16, backgroundColor: 'var(--surface-overlay)', padding: 24,
+  border: '1px solid var(--border-light)', textDecoration: 'none', color: 'inherit',
 };
 
-export const KpiCard: React.FC<KpiCardProps> = ({
-  title,
-  value,
-  subtitle,
-  trend,
-  trendValue,
-  accent = 'emerald'
-}) => {
-  const TrendIcon = trend === 'up' ? TrendingUp : trend === 'down' ? TrendingDown : Minus;
-
-  return (
-    <div
-      className="group relative overflow-hidden"
-      style={{ borderRadius: 16, backgroundColor: 'var(--surface-overlay)', padding: 24, border: '1px solid var(--border-light)' }}
-    >
-      <div className="flex items-start justify-between">
-        <div className="space-y-1.5">
-          <p className="text-[11px] font-medium" style={{ color: 'var(--text-tertiary)' }}>
-            {title}
-          </p>
-          <p className="text-[32px] font-light tracking-tight leading-none" style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-            {value}
-          </p>
-          {subtitle && (
-            <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>{subtitle}</p>
-          )}
-        </div>
-        
-        {trend && trendValue && (
-          <div className={`
-            flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold
-            ${accentMap[accent]}
-          `}>
-            <TrendIcon className="h-3 w-3" />
-            {trendValue}
-          </div>
-        )}
-      </div>
+export const KpiCard: React.FC<KpiCardProps> = ({ title, value, empty = 'Not available', subtitle, to }) => {
+  const body = (
+    // Sized by the card, not the viewport, so a long rupee figure never leaves it.
+    <div className="space-y-1.5" style={{ containerType: 'inline-size' }}>
+      <p className="text-[11px] font-medium" style={{ color: 'var(--text-tertiary)' }}>{title}</p>
+      {value === null ? (
+        <p className="type-h2" style={{ minHeight: 32, display: 'flex', alignItems: 'center' }}>{empty}</p>
+      ) : (
+        <p className="font-light tracking-tight" style={{ fontSize: 'clamp(18px, 13cqi, 32px)', lineHeight: '32px', color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+          {value}
+        </p>
+      )}
+      {subtitle && <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>{subtitle}</p>}
     </div>
   );
+  return to
+    ? <Link to={to} className="kpi-card-link" style={cardStyle}>{body}</Link>
+    : <div style={cardStyle}>{body}</div>;
 };

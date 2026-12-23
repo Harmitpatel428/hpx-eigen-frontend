@@ -1,7 +1,9 @@
 import React from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, Cell, LabelList, ResponsiveContainer } from 'recharts';
 
-export interface StageDatum { label: string; value: number }
+/** `to`: the list this bar counts. The label is the link (keyboard reachable); the bar is clickable too. */
+export interface StageDatum { label: string; value: number; to?: string }
 
 // Reusable single-series magnitude chart: neutral horizontal bars with the
 // leading stage in the blue accent, direct value labels, token colours (dark
@@ -27,6 +29,13 @@ const ChartTooltip: React.FC<{
   );
 };
 
+const TICK = { fill: 'var(--text-secondary)', fontSize: 13 };
+const StageTick: React.FC<{ x?: number; y?: number; payload?: { value: string }; rows: StageDatum[] }> = ({ x, y, payload, rows }) => {
+  const label = <text x={x} y={y} dy="0.32em" textAnchor="end" style={TICK}>{payload?.value}</text>;
+  const to = rows.find(r => r.label === payload?.value)?.to;
+  return to ? <Link to={to} className="stage-tick">{label}</Link> : label;
+};
+
 interface StageBarChartProps {
   data: StageDatum[];
   isLoading?: boolean;
@@ -38,6 +47,7 @@ interface StageBarChartProps {
 export const StageBarChart: React.FC<StageBarChartProps> = ({
   data, isLoading, emptyMessage, formatValue = (v) => String(v), tooltipLine,
 }) => {
+  const navigate = useNavigate();
   const rows = [...data].filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
   const maxValue = rows.length ? rows[0].value : 0;
 
@@ -58,13 +68,15 @@ export const StageBarChart: React.FC<StageBarChartProps> = ({
 
   return (
     <ResponsiveContainer width="100%" height={Math.max(200, rows.length * 44)}>
-      <BarChart layout="vertical" data={rows} margin={{ top: 0, right: 56, bottom: 0, left: 8 }} barCategoryGap={10}>
+      {/* Right margin holds the longest value label (12px digits, about 7px each). */}
+      <BarChart layout="vertical" data={rows} margin={{ top: 0, right: Math.max(56, ...rows.map(r => 12 + 7 * formatValue(r.value).length)), bottom: 0, left: 8 }} barCategoryGap={10}>
         <XAxis type="number" hide domain={[0, maxValue * 1.08]} />
-        <YAxis type="category" dataKey="label" width={150} tickLine={false} axisLine={false} tick={{ fill: 'var(--text-secondary)', fontSize: 13 }} />
+        <YAxis type="category" dataKey="label" width={150} tickLine={false} axisLine={false} tick={<StageTick rows={rows} />} />
         <Tooltip cursor={{ fill: 'var(--bg-muted)', opacity: 0.5 }} content={<ChartTooltip fmt={tooltipLine ?? ((d) => formatValue(d.value))} />} />
-        <Bar dataKey="value" radius={[0, 4, 4, 0]} maxBarSize={16} isAnimationActive={false}>
+        <Bar dataKey="value" radius={[0, 4, 4, 0]} maxBarSize={16} isAnimationActive={false}
+          onClick={(_, i) => { const to = rows[i]?.to; if (to) navigate(to); }}>
           {rows.map((r) => (
-            <Cell key={r.label} fill={r.value === maxValue ? 'var(--color-info)' : 'var(--text-tertiary)'} />
+            <Cell key={r.label} cursor={r.to ? 'pointer' : undefined} fill={r.value === maxValue ? 'var(--color-info)' : 'var(--text-tertiary)'} />
           ))}
           <LabelList dataKey="value" position="right" formatter={(v) => formatValue(Number(v))} style={{ fill: 'var(--text-secondary)', fontSize: 12, fontVariantNumeric: 'tabular-nums' }} />
         </Bar>

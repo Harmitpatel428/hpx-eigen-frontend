@@ -172,8 +172,8 @@ export const processService = {
   },
 
   // Phase 2c — department-wide feed for the /process Activities toggle (view-all/self scoped server-side).
-  async listGlobalActivities(filter: string): Promise<{ data: ProcessActivityRow[]; total: number }> {
-    return unwrap(await api.get('/api/v1/process/activities', { params: { filter } }));
+  async listGlobalActivities(filter: string, pageSize?: number): Promise<{ data: ProcessActivityRow[]; total: number }> {
+    return unwrap(await api.get('/api/v1/process/activities', { params: { filter, pageSize } }));
   },
 
   async createCaseActivity(caseId: string, input: { type: string; subject: string; scheduledAt?: string }): Promise<ProcessActivity> {

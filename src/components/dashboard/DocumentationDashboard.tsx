@@ -1,92 +1,32 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useDashboardMetrics } from '../../hooks/useDashboardMetrics';
-import { KpiCard } from './KpiCard';
-import type { DocumentationMetrics } from '../../hooks/useDashboardMetrics';
+import { useQuery } from '@tanstack/react-query';
+import { documentationService } from '../../services/documentation.service';
+import { OverviewSection, type OverviewSectionSlots } from './OverviewSection';
 import { normaliseCaseIdInput, isValidCaseId } from '../../domain/caseId';
 
-const KEYFRAMES = `
-  @keyframes dd-fadeUp {
-    from { opacity: 0; transform: translateY(24px); }
-    to   { opacity: 1; transform: translateY(0); }
-  }
-`;
-
-function anim(delay = 0, duration = 600): React.CSSProperties {
-  return {
-    animation: `dd-fadeUp ${duration}ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms both`,
-  };
-}
-
-export const DocumentationDashboard: React.FC = () => {
-  const { data: metrics, isLoading, error } = useDashboardMetrics<DocumentationMetrics>();
-
-  if (isLoading) return <DashboardSkeleton />;
-
-  if (error) {
-    return (
-      <div className="rounded-2xl p-6" style={{ backgroundColor: 'var(--color-danger-tint)', color: 'var(--color-danger)' }}>
-        <p className="font-medium">Failed to load dashboard</p>
-        <p className="text-sm opacity-80">{error.message}</p>
-      </div>
-    );
-  }
-
-  if (!metrics) return null;
+export const DocumentationDashboard: React.FC<OverviewSectionSlots> = (slots) => {
+  // Same query as the Documentation page's status pills.
+  const query = useQuery({ queryKey: ['doc-dashboard'], queryFn: () => documentationService.getDashboardKPIs() });
+  const k = query.data;
 
   return (
-    <>
-      <style>{KEYFRAMES}</style>
-
-      <div className="space-y-8">
-        {/* Hero — July 22 editorial style */}
-        <div style={anim(0)}>
-          <h1 className="type-hero" style={{ marginBottom: 'var(--space-6)', maxWidth: 800 }}>
-            Documentation center.{' '}
-            <span style={{ color: 'var(--color-warning)' }}>
-              {metrics.activeDrafts} drafts
-            </span>{' '}
-            awaiting review.
-          </h1>
-
-          <div style={{ display: 'flex', gap: 'var(--space-8)', ...anim(100, 500) }}>
-            <div>
-              <div className="type-micro" style={{ marginBottom: 'var(--space-1)' }}>Compliance Rate</div>
-              <div className="type-h2">{metrics.complianceRate}%</div>
-            </div>
-            <div>
-              <div className="type-micro" style={{ marginBottom: 'var(--space-1)' }}>Review Turnaround</div>
-              <div className="type-h2">{metrics.reviewTurnaround} {metrics.unit}</div>
-            </div>
-            <div>
-              <div className="type-micro" style={{ marginBottom: 'var(--space-1)' }}>Pending Signatures</div>
-              <div className="type-h2">{metrics.pendingSignatures}</div>
-            </div>
-          </div>
-        </div>
-
-        {/* KPI Cards */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { title: 'Active Drafts',      value: metrics.activeDrafts,                                 subtitle: 'In progress',     accent: 'amber'   as const },
-            { title: 'Review Turnaround',  value: `${metrics.reviewTurnaround} ${metrics.unit}`,        accent: 'amber'   as const },
-            { title: 'Compliance Rate',    value: `${metrics.complianceRate}%`,                          accent: 'emerald' as const },
-            { title: 'Pending Signatures', value: metrics.pendingSignatures,                             subtitle: 'Awaiting client', accent: 'rose'    as const },
-            { title: 'Overdue stages',     value: metrics.overdueStages,                                 subtitle: 'Past deadline',   accent: 'rose'    as const },
-            { title: 'At-risk stages',     value: metrics.atRiskStages,                                  subtitle: 'Approaching deadline', accent: 'amber' as const },
-          ].map((card, i) => (
-            <div key={card.title} style={anim(220 + i * 60)}>
-              <KpiCard {...card} />
-            </div>
-          ))}
-        </div>
-
-        {/* Client Portal entry card */}
-        <div style={anim(500)}>
-          <ClientPortalCard />
-        </div>
-      </div>
-    </>
+    <OverviewSection
+      {...slots} title="Documentation" query={query}
+      headline={k && (k.activeCases === 0 ? 'You have no active cases.' : `You have ${k.activeCases} active ${k.activeCases === 1 ? 'case' : 'cases'}.`)}
+      cards={k ? [
+        { title: 'Active cases', value: k.activeCases, subtitle: 'Collecting documents', to: '/documentation?status=ACTIVE' },
+        { title: 'Ready', value: k.readyCases, subtitle: 'Ready to send to Process', to: '/documentation?status=DOCUMENTATION_READY' },
+        { title: 'With Process', value: k.pendingProcessReview, subtitle: 'Waiting for Process to accept', to: '/documentation?status=PENDING_PROCESS_REVIEW' },
+        { title: 'Returned by Process', value: k.returnedToDocumentation, subtitle: 'Need more work', to: '/documentation?status=RETURNED_TO_DOCUMENTATION' },
+      ] : []}
+      note={!!k && k.overdueStages + k.atRiskStages > 0 && {
+        text: `Case stages: ${k.overdueStages} past the deadline, ${k.atRiskStages} close to it`,
+        to: '/reports', color: k.overdueStages > 0 ? 'var(--color-danger)' : 'var(--text-secondary)',
+      }}
+    >
+      <ClientPortalCard />
+    </OverviewSection>
   );
 };
 
@@ -165,16 +105,5 @@ function ClientPortalCard() {
     </div>
   );
 }
-
-const DashboardSkeleton: React.FC = () => (
-  <div className="space-y-8">
-    <div className="h-32 animate-pulse rounded-2xl bg-[var(--bg-muted)]" />
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {[...Array(4)].map((_, i) => (
-        <div key={i} className="h-32 animate-pulse rounded-2xl bg-[var(--bg-muted)]" />
-      ))}
-    </div>
-  </div>
-);
 
 export default DocumentationDashboard;

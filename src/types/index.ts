@@ -885,4 +885,6 @@ export interface DocDashboardKPIs {
   overdueDocCount: number;
   rejectedDocs: number;
   todayActivity: number;
+  overdueStages: number;
+  atRiskStages: number;
 }

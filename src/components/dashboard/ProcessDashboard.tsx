@@ -1,95 +1,49 @@
 import React from 'react';
-import { useDashboardMetrics } from '../../hooks/useDashboardMetrics';
-import { KpiCard } from './KpiCard';
-import type { ProcessMetrics } from '../../hooks/useDashboardMetrics';
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../../auth/context/AuthContext';
+import { processKeys, processService } from '../../services/process.service';
+import { OverviewSection, type OverviewSectionSlots } from './OverviewSection';
 
-const KEYFRAMES = `
-  @keyframes pd-fadeUp {
-    from { opacity: 0; transform: translateY(24px); }
-    to   { opacity: 1; transform: translateY(0); }
-  }
-`;
+/** Full-queue users count cases; everyone else counts their own components, the only list they can open. */
+export const ProcessDashboard: React.FC<OverviewSectionSlots> = (slots) => {
+  const { permissions } = useAuth();
+  return permissions.can('process:case:view-all') ? <QueueSection {...slots} /> : <MyComponentsSection {...slots} />;
+};
 
-function anim(delay = 0, duration = 600): React.CSSProperties {
-  return {
-    animation: `pd-fadeUp ${duration}ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms both`,
-  };
-}
-
-export const ProcessDashboard: React.FC = () => {
-  const { data: metrics, isLoading, error } = useDashboardMetrics<ProcessMetrics>();
-
-  if (isLoading) return <DashboardSkeleton />;
-
-  if (error) {
-    return (
-      <div className="rounded-2xl p-6" style={{ backgroundColor: 'var(--color-danger-tint)', color: 'var(--color-danger)' }}>
-        <p className="font-medium">Failed to load dashboard</p>
-        <p className="text-sm opacity-80">{error.message}</p>
-      </div>
-    );
-  }
-
-  if (!metrics) return null;
-
+const QueueSection: React.FC<OverviewSectionSlots> = (slots) => {
+  const query = useQuery({ queryKey: processKeys.dashboard(), queryFn: () => processService.getDashboard() });
+  const c = query.data;
   return (
-    <>
-      <style>{KEYFRAMES}</style>
-
-      <div className="space-y-8">
-        {/* Hero — July 22 editorial style */}
-        <div style={anim(0)}>
-          <h1 className="type-hero" style={{ marginBottom: 'var(--space-6)', maxWidth: 800 }}>
-            Process operations overview.{' '}
-            <span style={{ color: 'var(--color-info)' }}>
-              {metrics.activeTasks} active tasks
-            </span>{' '}
-            in queue.
-          </h1>
-
-          <div style={{ display: 'flex', gap: 'var(--space-8)', ...anim(100, 500) }}>
-            <div>
-              <div className="type-micro" style={{ marginBottom: 'var(--space-1)' }}>Completion Rate</div>
-              <div className="type-h2">{metrics.completionRate}%</div>
-            </div>
-            <div>
-              <div className="type-micro" style={{ marginBottom: 'var(--space-1)' }}>Avg Processing</div>
-              <div className="type-h2">{metrics.avgProcessingTime} {metrics.unit}</div>
-            </div>
-            <div>
-              <div className="type-micro" style={{ marginBottom: 'var(--space-1)' }}>Pending Verifications</div>
-              <div className="type-h2">{metrics.pendingVerifications}</div>
-            </div>
-          </div>
-        </div>
-
-        {/* KPI Cards */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { title: 'Active Tasks',         value: metrics.activeTasks,                                subtitle: 'In progress',    accent: 'blue'  as const },
-            { title: 'Completion Rate',       value: `${metrics.completionRate}%`,                       accent: 'blue'  as const },
-            { title: 'Avg Processing',        value: `${metrics.avgProcessingTime} ${metrics.unit}`,     accent: 'blue'  as const },
-            { title: 'Pending Verifications', value: metrics.pendingVerifications,                        subtitle: 'High priority', accent: 'amber' as const },
-          ].map((card, i) => (
-            <div key={card.title} style={anim(220 + i * 60)}>
-              <KpiCard {...card} />
-            </div>
-          ))}
-        </div>
-      </div>
-    </>
+    <OverviewSection
+      {...slots} title="Process" query={query}
+      headline={c && `${c.processing} ${c.processing === 1 ? 'case is' : 'cases are'} in progress and ${c.incoming} waiting to be accepted.`}
+      cards={c ? [
+        { title: 'Incoming', value: c.incoming, subtitle: 'Waiting to be accepted', to: '/process?status=incoming' },
+        { title: 'In progress', value: c.processing, subtitle: 'Accepted, not completed', to: '/process?status=processing' },
+        { title: 'Returned', value: c.returned, subtitle: 'Sent back to Documentation', to: '/process?status=returned' },
+        { title: 'Overdue', value: c.overdue, subtitle: 'Past the due date', to: '/process?status=overdue' },
+      ] : []}
+    />
   );
 };
 
-const DashboardSkeleton: React.FC = () => (
-  <div className="space-y-8">
-    <div className="h-32 animate-pulse rounded-2xl bg-[var(--bg-muted)]" />
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {[...Array(4)].map((_, i) => (
-        <div key={i} className="h-32 animate-pulse rounded-2xl bg-[var(--bg-muted)]" />
-      ))}
-    </div>
-  </div>
-);
+const MyComponentsSection: React.FC<OverviewSectionSlots> = (slots) => {
+  const query = useQuery({ queryKey: processKeys.myComponents(), queryFn: () => processService.listMyComponents() });
+  const rows = query.data;
+  const count = (s: string) => rows?.filter(r => r.processStatus === s).length ?? 0;
+  const open = count('NOT_STARTED') + count('IN_PROGRESS');
+  return (
+    <OverviewSection
+      {...slots} title="Process" query={query}
+      headline={rows && (open === 0 ? 'You have no open components.' : `You have ${open} open ${open === 1 ? 'component' : 'components'}.`)}
+      cards={rows ? [
+        { title: 'Not started', value: count('NOT_STARTED'), subtitle: 'Assigned to you', to: '/process?status=NOT_STARTED' },
+        { title: 'In progress', value: count('IN_PROGRESS'), subtitle: 'You have started these', to: '/process?status=IN_PROGRESS' },
+        { title: 'Blocked', value: rows.filter(r => r.requirementStatuses.includes('BLOCKED')).length, subtitle: 'A requirement is blocked', to: '/process?status=BLOCKED' },
+        { title: 'Completed', value: count('COMPLETED'), subtitle: 'Finished by you', to: '/process?status=COMPLETED' },
+      ] : []}
+    />
+  );
+};
 
 export default ProcessDashboard;
