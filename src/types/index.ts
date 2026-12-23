@@ -393,6 +393,7 @@ export interface Payment {
   id: string;
   tenantId: string;
   invoiceId: string;
+  invoice?: { id: string; invoiceNumber: string | null; billingName: string | null };
   amount: number | string;
   method: PaymentMethod;
   referenceNumber: string | null;
