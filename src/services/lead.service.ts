@@ -51,6 +51,9 @@ export interface UpdateLeadPayload {
   customFieldValues?: Pick<CustomFieldValue, 'fieldId' | 'value'>[];
 }
 
+/** Overview card filters — the server owns what each means (backend utils/deal.helper.ts). */
+export type DealFilter = 'open' | 'no_value' | 'won' | 'lost' | 'closed';
+
 export interface ImportLeadPayload {
   rows: CreateLeadPayload[];
   onDuplicates: 'skip' | 'overwrite';
@@ -100,6 +103,7 @@ export const leadService = {
     search?: string;
     ownerId?: string;
     roleId?: string;
+    deal?: DealFilter;
     page?: number;
     pageSize?: number;
   }): Promise<LeadsResponse> {
@@ -111,6 +115,7 @@ export const leadService = {
     if (filters?.search) params.set('search', filters.search);
     if (filters?.ownerId) params.set('ownerId', filters.ownerId);
     if (filters?.roleId) params.set('roleId', filters.roleId);
+    if (filters?.deal) params.set('deal', filters.deal);
     if (filters?.page) params.set('page', String(filters.page));
     if (filters?.pageSize) params.set('pageSize', String(filters.pageSize));
 
@@ -122,13 +127,14 @@ export const leadService = {
     return { data: arr, total: arr.length, page: 1, pageSize: arr.length };
   },
 
-  async stageCounts(filters?: { ownerId?: string; roleId?: string; source?: string; priority?: string; search?: string }): Promise<Record<string, number>> {
+  async stageCounts(filters?: { ownerId?: string; roleId?: string; source?: string; priority?: string; search?: string; deal?: DealFilter }): Promise<Record<string, number>> {
     const params = new URLSearchParams();
     if (filters?.ownerId) params.set('ownerId', filters.ownerId);
     if (filters?.roleId) params.set('roleId', filters.roleId);
     if (filters?.source) params.set('source', filters.source);
     if (filters?.priority) params.set('priority', filters.priority);
     if (filters?.search) params.set('search', filters.search);
+    if (filters?.deal) params.set('deal', filters.deal);
     const qs = params.toString();
     const { data } = await api.get<any>(`/api/v1/leads/stage-counts${qs ? `?${qs}` : ''}`);
     return data?.data ?? {};
@@ -146,6 +152,7 @@ export const leadService = {
     priority?: string;
     ownerId?: string;
     roleId?: string;
+    deal?: DealFilter;
     ids?: string[];
   }): Promise<LeadExportRow[]> {
     if (filters?.ids) {
@@ -159,6 +166,7 @@ export const leadService = {
     if (filters?.priority) params.set('priority', filters.priority);
     if (filters?.ownerId) params.set('ownerId', filters.ownerId);
     if (filters?.roleId) params.set('roleId', filters.roleId);
+    if (filters?.deal) params.set('deal', filters.deal);
     const { data } = await api.get<any>(`/api/v1/leads/export${params.size ? `?${params}` : ''}`);
     return data?.data ?? [];
   },

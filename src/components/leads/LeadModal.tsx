@@ -18,6 +18,7 @@ import { LEAD_STAGE_LABELS, SELECTABLE_STAGES } from '../../domain/leadStage';
 import { LeadNotesSummary } from './LeadNotesSummary';
 import { LeadNotesModal } from './LeadNotesModal';
 import { toast } from '../notifications/notify';
+import { useAuth } from '../../auth/context/AuthContext';
 
 // ============================================================================
 // CONSTANTS
@@ -62,6 +63,8 @@ const leadSchema = z.object({
   stage: z.enum(['NEW', 'QUALIFIED', 'INTERESTED', 'FOLLOW_UP', 'CALL_BACK_REQUESTED', 'CALL_NOT_RECEIVED', 'OTHER', 'DISQUALIFIED', 'CONTACTED', 'CONVERTED']).optional(),
   followUpDate: z.string().optional(),
   expectedCloseDate: z.string().optional(),
+  // Overview's Pipeline Value is the sum of these. Blank = not entered (stored as 0).
+  expectedValue: z.string().optional().refine(v => !v || (Number(v) >= 0 && Number(v) < 1e16), 'Enter an amount of 0 or more'),
   notes: z.string().optional(),
   country: z.string().optional(),
   state: z.string().optional(),
@@ -361,6 +364,9 @@ interface LeadModalProps {
 }
 
 export const LeadModal = memo(function LeadModal({ mode, lead, onClose, onSuccess, onLeadChanged }: LeadModalProps) {
+  const { permissions } = useAuth();
+  // Sales money: only for roles that may see deals. Without it the field is hidden and never submitted.
+  const canSeeValue = permissions.can('opportunity:view');
   const [priority, setPriority] = useState<LeadPriority>(lead?.priority ?? 'MEDIUM');
   const [duplicates, setDuplicates] = useState<DuplicateLead[]>([]);
   const [duplicatesDismissed, setDuplicatesDismissed] = useState(false);
@@ -398,6 +404,7 @@ export const LeadModal = memo(function LeadModal({ mode, lead, onClose, onSucces
       stage: lead.stage ?? 'NEW',
       followUpDate: lead.followUpDate ? lead.followUpDate.split('T')[0] : '',
       expectedCloseDate: lead.expectedCloseDate ? lead.expectedCloseDate.split('T')[0] : '',
+      expectedValue: Number(lead.expectedValue) > 0 ? String(Number(lead.expectedValue)) : '',
       notes: lead.notes ?? '',
       country: lead.country ?? '',
       state: lead.state ?? '',
@@ -486,6 +493,8 @@ export const LeadModal = memo(function LeadModal({ mode, lead, onClose, onSucces
       followUpDate: values.followUpDate || undefined,
       priority,
       expectedCloseDate: values.expectedCloseDate || undefined,
+      // Clearing the field on edit must clear the stored value.
+      expectedValue: canSeeValue ? values.expectedValue || (mode === 'edit' ? 0 : undefined) : undefined,
       ...locationFields,
       // Notes are only captured at creation (routed to a real leadNote). Edit mode has no notes
       // field and must never resubmit the legacy value back to Lead.notes.
@@ -614,6 +623,13 @@ export const LeadModal = memo(function LeadModal({ mode, lead, onClose, onSucces
 
             {/* ── Sales ─── */}
             <Divider label="Sales" />
+            {canSeeValue && (
+              <div style={{ marginBottom: '0.75rem' }}>
+                <Field label="Expected Value (₹)" error={errors.expectedValue?.message}>
+                  <input {...register('expectedValue')} aria-label="Expected Value in rupees" type="number" min="0" step="0.01" inputMode="decimal" className={inp} />
+                </Field>
+              </div>
+            )}
             <div style={{ marginBottom: '0.75rem' }}>
               <Field label="Expected Close Date">
                 <input {...register('expectedCloseDate')} type="date" className={inp} min={new Date().toISOString().split('T')[0]} style={{ display: 'flex', alignItems: 'center', gap: 4 }} />

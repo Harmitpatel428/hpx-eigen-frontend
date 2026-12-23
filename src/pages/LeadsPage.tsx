@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Search, Plus, ListFilter, ArrowDownToLine, ArrowUpFromLine,
@@ -31,7 +31,7 @@ import { WaitingAuthorityBadge } from '../components/leads/WaitingAuthorityBadge
 import { exportCSV } from '../utils/csv';
 import { mergeLeadOwner, displayName, formatDateDMY } from '../utils/crm';
 import { loadColourfulFilters, loadStageFilter, saveStageFilter } from '../utils/salesDashboardPrefs';
-import type { AssignmentSummary } from '../services/lead.service';
+import type { AssignmentSummary, DealFilter } from '../services/lead.service';
 import { normaliseCaseIdInput, isValidCaseId } from '../domain/caseId';
 
 // ============================================================================
@@ -58,6 +58,15 @@ const PRIORITY_FILTER_OPTIONS: { value: LeadPriority; label: string }[] = [
   { value: 'LOW', label: 'Low' },
 ];
 
+
+// ?deal= and ?stage= come from the Overview cards and bars.
+const DEAL_FILTER_LABELS: Record<DealFilter, string> = {
+  open: 'Open deals',
+  no_value: 'Open deals with no value',
+  won: 'Won in the last 90 days',
+  lost: 'Lost in the last 90 days',
+  closed: 'Closed in the last 90 days',
+};
 
 // ============================================================================
 // MAIN PAGE
@@ -95,12 +104,24 @@ export function LeadsPage() {
   const [selectedIds, setSelectedIds]   = useState<Set<string>>(new Set());
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
   const [showAssignModal, setShowAssignModal] = useState(false);
-  // Session-scoped: defaults to NEW, survives refresh, cleared on logout (see AuthContext)
-  const [selectedStage, setSelectedStageState] = useState<LeadStage | ''>(loadStageFilter);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const dealParam = searchParams.get('deal') ?? '';
+  const dealFilter = Object.keys(DEAL_FILTER_LABELS).includes(dealParam) ? (dealParam as DealFilter) : undefined;
+  // Session-scoped: defaults to NEW, survives refresh, cleared on logout (see AuthContext).
+  // A link's ?stage= wins; a deal link without one means every stage.
+  const [selectedStage, setSelectedStageState] = useState<LeadStage | ''>(() => {
+    const linked = searchParams.get('stage') ?? '';
+    if (Object.keys(STAGE_LABELS).includes(linked)) return linked as LeadStage;
+    return dealFilter ? '' : loadStageFilter();
+  });
+  const dropParam = useCallback((key: string) => setSearchParams(prev => {
+    const n = new URLSearchParams(prev); n.delete(key); return n;
+  }, { replace: true }), [setSearchParams]);
   const setSelectedStage = useCallback((stage: LeadStage | '') => {
     saveStageFilter(stage);
     setSelectedStageState(stage);
-  }, []);
+    dropParam('stage'); // the pill now decides, not the link
+  }, [dropParam]);
   const [colourfulFilters] = useState(loadColourfulFilters);
   const [assignmentFilter, setAssignmentFilter] = useState<'all' | 'assigned' | 'unassigned'>('all');
   // Role/assignee dropdown: '' = All · 'UNASSIGNED' · `user:<id>` · `role:<id>`
@@ -118,7 +139,7 @@ export function LeadsPage() {
   // its persistence are untouched — the stage constraint is only dropped from the
   // query while searching.
   const effectiveStage = effectiveStageForSearch(selectedStage, debouncedSearch);
-  const filterKey = `${debouncedSearch}||${effectiveStage}||${assigneeFilter}||${sourceFilter}||${priorityFilter}`;
+  const filterKey = `${debouncedSearch}||${effectiveStage}||${assigneeFilter}||${sourceFilter}||${priorityFilter}||${dealFilter ?? ''}`;
   const prevFilterKey = useRef(filterKey);
 
   const assigneeParams = useMemo(() => {
@@ -129,8 +150,8 @@ export function LeadsPage() {
   }, [assigneeFilter]);
 
   const { data: leadsResponse, isLoading, isFetching } = useQuery({
-    queryKey: ['leads', { search: debouncedSearch, stage: effectiveStage, page, assignee: assigneeFilter, source: sourceFilter, priority: priorityFilter }],
-    queryFn: () => leadService.findAll({ search: debouncedSearch || undefined, stage: effectiveStage || undefined, source: sourceFilter || undefined, priority: priorityFilter || undefined, pageSize: 100, page, ...assigneeParams }),
+    queryKey: ['leads', { search: debouncedSearch, stage: effectiveStage, page, assignee: assigneeFilter, source: sourceFilter, priority: priorityFilter, deal: dealFilter }],
+    queryFn: () => leadService.findAll({ search: debouncedSearch || undefined, stage: effectiveStage || undefined, source: sourceFilter || undefined, priority: priorityFilter || undefined, deal: dealFilter, pageSize: 100, page, ...assigneeParams }),
     staleTime: 30_000,
   });
 
@@ -156,7 +177,8 @@ export function LeadsPage() {
     source: sourceFilter || undefined,
     priority: priorityFilter || undefined,
     search: debouncedSearch || undefined,
-  }), [assigneeParams, sourceFilter, priorityFilter, debouncedSearch]);
+    deal: dealFilter,
+  }), [assigneeParams, sourceFilter, priorityFilter, debouncedSearch, dealFilter]);
   const { data: stageCounts = {} } = useQuery<Record<string, number>>({
     queryKey: ['lead-stage-counts', stageCountFilters],
     queryFn: () => leadService.stageCounts(stageCountFilters),
@@ -229,7 +251,7 @@ export function LeadsPage() {
   // in the NEW *stage* (not the NEW lifecycle status, which is almost always all).
   // stageCounts is scope-filtered but tab/search-independent, so both stay stable.
   const stageCountTotal = Object.values(stageCounts).reduce((s, n) => s + n, 0);
-  const hasActiveFilters = !!(assigneeFilter || sourceFilter || priorityFilter || debouncedSearch);
+  const hasActiveFilters = !!(assigneeFilter || sourceFilter || priorityFilter || debouncedSearch || dealFilter);
   const datasetTotal = hasActiveFilters ? totalCount : (stageCountTotal || totalCount);
   const newStageCount = stageCounts['NEW'] ?? 0;
 
@@ -285,7 +307,7 @@ export function LeadsPage() {
         ids
           ? { ids }
           // Match the list: a search spans all stages, so export what the user sees.
-          : { search: debouncedSearch || undefined, stage: (debouncedSearch ? undefined : selectedStage) || undefined, source: sourceFilter || undefined, priority: priorityFilter || undefined, ...assigneeParams }
+          : { search: debouncedSearch || undefined, stage: (debouncedSearch ? undefined : selectedStage) || undefined, source: sourceFilter || undefined, priority: priorityFilter || undefined, deal: dealFilter, ...assigneeParams }
       );
       if (source.length === 0) {
         toast.info('No leads match the current selection.');
@@ -568,6 +590,13 @@ export function LeadsPage() {
         </div>
         )}
       </div>
+
+      {dealFilter && view === 'leads' && (
+        <button type="button" className="btn btn-secondary" onClick={() => dropParam('deal')} aria-label={`Remove filter: ${DEAL_FILTER_LABELS[dealFilter]}`}
+          style={{ alignSelf: 'flex-start', height: 24, padding: '0 10px', fontSize: 12, gap: 6, margin: '0 12px var(--space-3)' }}>
+          {DEAL_FILTER_LABELS[dealFilter]} <X size={12} aria-hidden="true" />
+        </button>
+      )}
 
       {/* Leads vs Activities view toggle — parity with Documentation's Cases/Activities */}
       <div role="tablist" aria-label="Sales view" style={{ display: 'flex', gap: 4, margin: '0 12px var(--space-3)' }}>

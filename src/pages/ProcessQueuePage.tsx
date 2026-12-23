@@ -869,7 +869,9 @@ const isBlocked = (r: MyComponentRow) => r.requirementStatuses.includes('BLOCKED
 // caseId (from a ?caseId= link) only narrows rows the server already scoped to this user.
 function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | null; onClearCase: () => void; onOpen: (selectionId: string) => void }) {
   const qc = useQueryClient();
-  const [filter, setFilter] = useState<CompFilter>('');
+  const [params] = useSearchParams();
+  // ?status= comes from the Overview cards.
+  const [filter, setFilter] = useState<CompFilter>(() => COMP_PILLS.find(p => p.key === params.get('status'))?.key ?? '');
   const [search, setSearch] = useState('');
   const { data, isLoading, isFetching, isError, error } = useQuery({
     queryKey: processKeys.myComponents(),
@@ -1046,7 +1048,8 @@ export const ProcessQueuePage: React.FC = () => {
   const dropParam = (key: string) => setParams(prev => { const n = new URLSearchParams(prev); n.delete(key); return n; }, { replace: true });
   const closeComponent = () => dropParam('component');
   const openComponent = (id: string) => setParams(prev => { const n = new URLSearchParams(prev); n.set('component', id); return n; });
-  const [statusBucket, setStatusBucket] = useState('');
+  // ?status= comes from the Overview cards; an unknown value means no filter.
+  const [statusBucket, setStatusBucket] = useState(() => PILL_DEFS.find(p => p.key === params.get('status'))?.key ?? '');
   const [rawSearch, setRawSearch] = useState('');
   const [search, setSearch] = useState('');
   const [openCase, setOpenCase] = useState<{ id: string; tab?: DetailTab; link: number } | null>(null);
