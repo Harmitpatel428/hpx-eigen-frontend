@@ -399,6 +399,17 @@ describe('the timetable', () => {
     expect([...document.querySelectorAll('.tt-name:not(.is-average)')].map(t => t.textContent).sort()).toEqual(['20 days', 'Client q, 5 days', 'Client s, 40 days']);
   });
 
+  it('lets only the ends speak past six lengths, clear of the dots that say nothing', async () => {
+    const won = (name: string, length: number) => ({ id: name, name, caseId: `case-${name}`, created: length + 10, won: 10, path: [[length + 10, 'NEW'], [10, 'ACTIVE']] as Step[] });
+    journeys = { ...JOURNEYS, journeys: [won('Client q', 30), ...[31, 32, 33, 34, 35, 36].map(n => won(`Client ${n}`, n)), won('Nirmal Pharma Works', 50), won('Vayu Textile Works', 50)] };
+    renderPage(ADMIN);
+    await drawn();
+    fireEvent.click(board().getByRole('button', { name: '12.5 days' }));
+    // The quickest stands left of its dot: the six others are to its right. The slowest two have room for one name.
+    expect([...document.querySelectorAll('.tt-name:not(.is-average)')].map(t => [t.textContent, t.getAttribute('text-anchor')]).sort())
+      .toEqual([['Client q, 30 days', 'end'], ['Nirmal Pharma Works +1, 50 days', 'start']]);
+  });
+
   it('Rewind counts who stood where that day, dims what is only known for today, and keeps the day until told otherwise', async () => {
     renderPage(ADMIN);
     await drawn();

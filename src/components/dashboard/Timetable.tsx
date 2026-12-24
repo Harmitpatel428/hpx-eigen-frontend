@@ -414,23 +414,26 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
     const docs = rows.get('Documentation');
     const out: Word[] = [];
     if (mode === 'velocity') {
-      const byDays = new Map<number, { x: number; y: number; who: string[] }>();
+      const byDays = new Map<number, { x: number; y: number; who: string[]; marks: Point[] }>();
       for (const d of drawn) if (d.win) {
-        const n = Math.round(d.journey.path[0][0] - d.journey.won!), same = byDays.get(n) ?? { x: d.win.x, y: d.win.y, who: [] };
+        const n = Math.round(d.journey.path[0][0] - d.journey.won!), same = byDays.get(n) ?? { x: d.win.x, y: d.win.y, who: [], marks: [] };
         same.who.push(d.journey.name ?? '');
+        same.marks.push(d.win);
         byDays.set(n, same);
       }
       // Only the quickest and the slowest are named. The others say their days right beside their dot or not at all, and past 6 lengths not even that.
       const ends = [Math.min(...byDays.keys()), Math.max(...byDays.keys())];
-      for (const [n, { x, y, who }] of byDays) {
+      for (const [n, { x, y, who, marks }] of byDays) {
         const end = ends.includes(n), long = n < 1 ? 'under a day' : plural(n, 'day');
         if (!end && byDays.size > 6) continue;
         const names = who.filter(Boolean), shown = names.slice(0, 2), more = who.length - shown.length;
         const named = `${shown.length ? `${shown.join(', ')}${more ? ` and ${more} more` : ''}` : plural(more, 'deal')}, ${long}`;
-        out.push({ kind: 'won', x, y, line: [], downs: end ? [0, 16] : [0], texts: end ? [named, long] : [long] });
+        // Where all the names do not fit, one of them and how many more.
+        const one = shown.length && who.length > 1 ? [`${shown[0]} +${who.length - 1}, ${long}`] : [];
+        out.push({ kind: 'won', x, y, line: [], marks, downs: end ? [0, 16] : [0], texts: end ? [named, ...one, long] : [long] });
       }
     } else for (const d of drawn) {
-      const say = (kind: WordKind, x: number, y: number, ...texts: string[]) => { if (x > 0) out.push({ kind, x, y, texts: [...texts, kind], line: d.points }); };
+      const say = (kind: WordKind, x: number, y: number, ...texts: string[]) => { if (x > 0) out.push({ kind, x, y, texts: [...texts, kind], line: d.points, marks: d.win && [d.win] }); };
       const who = (kind: WordKind) => (mode !== 'all' && d.journey.name ? [`${d.journey.name}, ${kind}`] : []), last = d.points.at(-1)!, end = d.journey.path.at(-1)![1];
       if (d.win) say('won', d.win.x, docs ? docs.top + docs.height / 2 : d.win.y, ...who('won'));
       if (d.kind === 'lost') say('lost', last.x, last.y, ...who('lost'));
@@ -441,7 +444,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
     }
     const taken = slope ? [{ from: slope.x - 50, to: slope.x + 8, y: slope.end }] : [];
     const dotted = mode === 'velocity' ? [] : drawn.flatMap(d => d.points.flatMap((p, i) => (p.undated && i ? [[d.points[i - 1], p]] : [])));
-    return placeWords(out, { width, taken, dotted });
+    return placeWords(out, { width, taken, dotted, marks: drawn.flatMap(d => d.win ?? []) });
   }, [mode, drawn, rows, width, slope]);
 
   const m = metrics.data;

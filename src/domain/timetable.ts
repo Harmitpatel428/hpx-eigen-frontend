@@ -230,31 +230,43 @@ export function bandHeights(counts: number[], budget: number, min: number, pitch
 export type WordKind = 'won' | 'lost' | 'returned' | 'closed' | 'completed' | 'undated';
 interface Box { from: number; to: number; y: number }
 /** What is to be said at a mark, longest text first. */
-export interface Word { kind: WordKind; x: number; y: number; texts: string[]; /** The journey's own line. */ line: Point[]; /** How far below the mark it may stand, in the order to try. */ downs?: number[] }
+export interface Word { kind: WordKind; x: number; y: number; texts: string[]; /** The journey's own line. */ line: Point[]; /** How far below the mark it may stand, in the order to try. */ downs?: number[]; /** Dots of its own, which it may stand by. */ marks?: Point[] }
 export interface PlacedWord extends Box { kind: WordKind; text: string; x: number; /** Ends at x instead of starting there. */ left: boolean }
 
 const DOWNS: Partial<Record<WordKind, number[]>> = { closed: [0, 14, -14], undated: [9, -9] };
 const LEFT: Partial<Record<WordKind, boolean[]>> = { undated: [true], returned: [true, false] };
 
+/** Marks this close along the days are one spot: a word that names nobody is true of both. */
+const SPOT = 6;
 /** How far a mark is from where a word would stand. */
-const gap = (mark: Word, s: Box) => Math.hypot(Math.max(s.from - mark.x, 0, mark.x - s.to), mark.y - s.y);
+const gap = (mark: { x: number; y: number }, s: Box) => Math.hypot(Math.max(s.from - mark.x, 0, mark.x - s.to), mark.y - s.y);
 
 /**
  * Puts each word beside its mark, from the right and lowest first. It covers no other word and stays clearly nearer its own mark than any other,
  * so a name is never read as a neighbour's. It keeps off its own line and off dotted ones: dots that run through a word look like the same story. Past a dozen of a kind, the latest speaks for all.
+ * `marks` are the dots drawn on the sheet, whether or not anything is said at them.
  */
-export function placeWords(words: Word[], o: { width: number; dotted: Point[][]; taken: Box[] }): PlacedWord[] {
-  const taken = [...o.taken], sorted = [...words].sort((a, b) => b.x - a.x || b.y - a.y);
+export function placeWords(words: Word[], o: { width: number; dotted: Point[][]; taken: Box[]; marks?: Point[] }): PlacedWord[] {
+  const taken = [...o.taken], spoke: Word[] = [], sorted = [...words].sort((a, b) => b.x - a.x || b.y - a.y);
   const speaks = (w: Word, i: number) => i === sorted.findIndex(s => s.kind === w.kind) || words.filter(s => s.kind === w.kind).length <= 12;
+  const bare = (w: Word, text: string) => text === w.kind || w.kind === 'undated';
+  /** Would the word here cover someone else's mark, or say again what was just said at this spot? */
+  const covers = (w: Word, s: PlacedWord) => {
+    const same = (v: { x: number }) => bare(w, s.text) && Math.abs(v.x - w.x) < SPOT, near = (m: { x: number; y: number }) => gap(m, s) < gap(w, s) + 4;
+    return words.some(v => v !== w && !(v.kind === w.kind && same(v)) && near(v))
+      || !!o.marks?.some(m => !w.marks?.includes(m) && !(w.kind === 'won' && same(m)) && near(m))
+      || spoke.some(v => v.kind === w.kind && same(v) && Math.abs(v.y - w.y) < 14);
+  };
   return sorted.filter(speaks).flatMap(w => {
     const free = w.texts.flatMap(text => (w.downs ?? DOWNS[w.kind] ?? [0]).flatMap(down => (LEFT[w.kind] ?? [false, true]).map((left): PlacedWord => {
       const long = text.length * 6.4 + 6, x = left ? w.x - 12 : w.x + 9, from = left ? x - long : x;
       return { kind: w.kind, text, x, y: w.y + down, left, from, to: from + long };
     }))).filter(s => s.from >= 0 && s.to <= o.width && !taken.some(t => Math.abs(t.y - s.y) < 14 && t.from < s.to && s.from < t.to)
-      && !words.some(other => other !== w && gap(other, s) < gap(w, s) + 4));
+      && !covers(w, s));
     // Where every spot crosses a line the shortest text stands; under a bundle of dotted lines one word is enough.
     const spot = free.find(s => ![w.line, ...o.dotted].some(l => strikes(l, s))) ?? (w.kind === 'undated' ? undefined : free.find(s => s.text === w.texts.at(-1)));
     if (spot) taken.push(spot);
+    if (spot && bare(w, spot.text)) spoke.push(w);
     return spot ?? [];
   });
 }

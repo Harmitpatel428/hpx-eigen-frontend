@@ -167,6 +167,22 @@ describe('words on the drawing', () => {
     expect(said([undated], { dotted: [across(50)] })).toEqual([['date not recorded', 'left']]);
     expect(said([undated], { dotted: [44, 50, 56].map(across) })).toEqual([]);
   });
+  it('keeps off marks that have no word of their own, except its own', () => {
+    expect(said([win(100, 'Quick')], { marks: [{ x: 130, y: 50 }, { x: 175, y: 50 }] })).toEqual([['Quick, won', 'left']]);
+    const own = { x: 400, y: 54 };
+    expect(said([win(400, 'A', { marks: [own] })], { marks: [own] })).toEqual([['A, won', 'right']]);
+  });
+  it('lets one bare word speak for two marks at the same spot, never a name', () => {
+    const lost = (y: number): Word => ({ kind: 'lost', x: 400, y, texts: ['lost'], line: [] });
+    const undated = (x: number): Word => ({ kind: 'undated', x, y: 50, texts: ['date not recorded', 'undated'], line: [] });
+    expect(said([win(400, 'A'), win(400, 'B')])).toEqual([['won', 'right']]);
+    expect(said([lost(50), lost(54)])).toEqual([['lost', 'right']]);
+    expect(said([undated(400), undated(403)])).toEqual([['date not recorded', 'left']]);
+    expect(said([win(400, 'A', { texts: ['A, won'] }), win(400, 'B', { texts: ['B, won'] })])).toEqual([]);
+  });
+  it('still keeps off the marks of those the latest speaks for', () => {
+    expect(said(Array.from({ length: 13 }, (_, i) => win(770 - i * 20, 'x')))).toEqual([]);
+  });
   it('lets the latest speak for all past a dozen', () => {
     expect(said(Array.from({ length: 13 }, (_, i) => win(50 + i * 50, 'x')))).toEqual([['x, won', 'right']]);
   });
