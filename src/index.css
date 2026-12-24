@@ -839,7 +839,7 @@ button.fact:active { opacity: 0.7; }
 .tt-hit { position: absolute; inset: 0; touch-action: pan-x pan-y; }
 .tt-stations { padding-left: var(--space-4); }
 .tt-when button { font-size: 13px; line-height: 20px; color: var(--text-primary); }
-.tt-dept { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); margin-left: calc(var(--space-4) * -1); padding-left: var(--space-4); box-shadow: inset 0 1px var(--border-strong); white-space: nowrap; }
+.tt-dept { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-left: calc(var(--space-4) * -1); padding-left: var(--space-4); box-shadow: inset 0 1px var(--border-strong); white-space: nowrap; }
 .tt-dept h3 { font-size: 13px; font-weight: var(--font-semibold); color: var(--text-primary); }
 .tt-dept > span { min-width: 0; margin: -4px; padding: 4px; overflow: hidden; text-overflow: ellipsis; color: var(--text-quiet); } /* 4px: the focus ring is not cut */
 .tt-dept .is-late { color: var(--color-danger); }
@@ -855,8 +855,14 @@ button.fact:active { opacity: 0.7; }
 .tt-story { flex: 1 1 0; min-width: 0; text-wrap: pretty; }
 .tt-story strong { font-weight: var(--font-semibold); color: var(--text-primary); }
 
+/* A note of several lines ends at the edge, and no link breaks in two. */
+@media (min-width: 900px) {
+  .tt-dept > span { text-align: right; text-wrap-style: balance; }
+  .tt-dept > span > span > a { white-space: nowrap; }
+}
+
 /* On a small laptop the figures and the case box still take one row each, which keeps the section within 560 px. */
-@media (min-width: 900px) and (max-width: 1099px) {
+@media (min-width: 900px) and (max-width: 1119px) {
   .tt-figures { gap: 12px; letter-spacing: -0.01em; } /* untightened, the row is 4 px too wide */
   .tt-head { column-gap: 12px; }
   .tt-case { column-gap: 8px; }
@@ -889,7 +895,7 @@ button.fact:active { opacity: 0.7; }
   .tt-stations { padding-right: 16px; }
   .tt-when { position: relative; }
   .tt-when > .tt-pill { right: auto; left: calc(var(--space-4) * -1 - 1px); transform: translateX(-50%); }
-  .tt-dept { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; padding-top: var(--space-1); margin-right: -16px; padding-right: 16px; white-space: normal; }
+  .tt-dept { flex-direction: column; justify-content: flex-start; gap: 0; padding-top: var(--space-1); margin-right: -16px; padding-right: 16px; white-space: normal; }
   /* Room for a finger here too: the first link reaches up over the department's name, the others down over a second line of their own. */
   .tt-dept > span { margin: -28px -4px; padding: 28px 4px; }
   .tt-dept a { padding-top: 24px; }

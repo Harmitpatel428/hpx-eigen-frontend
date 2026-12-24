@@ -158,7 +158,28 @@ describe('what shows follows permissions', () => {
     renderPage(ADMIN);
     await settled();
     expect(figure('Win rate').text).toContain('1,240 won, 1,100 lost in 90 days');
-    expect(board().getByRole('link', { name: 'Case stages: 1,234 past the deadline, 1,050 close to it' })).toBeTruthy();
+    expect(board().getByRole('link', { name: '1,234 stages late, 1,050 at risk' })).toBeTruthy();
+  });
+
+  it.each([
+    [{ QUALIFIED: 5 }, 'All 6 leads, 5 Qualified (5 won)', 20],
+    [{ QUALIFIED: 5, CONVERTED: 5 }, '11 leads, 5 Qualified, 5 Converted', 20],
+    [{ FOLLOW_UP: 5, QUALIFIED: 5, CONVERTED: 5 }, '16 leads, 5 Follow-Up, 5 Qualified, 5 Converted', 40],
+    [{ QUALIFIED: 1104, CONVERTED: 3 }, '1,108 leads, 1,104 Qualified, 3 Converted', 40], // wider than one line
+    [{ CALL_NOT_RECEIVED: 88888, CALL_BACK_REQUESTED: 88888, QUALIFIED: 5 }, '1,77,782 leads, 88,888 Call Not Received, 88,888 Call Back Requested, 5 Qualified', 80],
+  ])('on desktop the Sales note names every link and has the lines for them: %o', async (more, text, height) => {
+    vi.mocked(leadService.stageCounts).mockResolvedValue({ NEW: 1, ...more } as any);
+    renderPage(ADMIN);
+    await settled();
+    const sales = document.querySelector<HTMLElement>('.tt-dept')!;
+    expect([sales.querySelector('span')!.textContent, sales.querySelectorAll('a').length, sales.style.height]).toEqual([text, 1 + Object.keys(more).length, `${height}px`]);
+  });
+
+  it.each([[3, 2, '3 stages late, 2 at risk', 20], [88888, 1, '88,888 stages late, 1 at risk', 20], [88888, 88888, '88,888 stages late, 88,888 at risk', 40]])('on desktop the Documentation note shows both figures: %i and %i', async (overdueStages, atRiskStages, text, height) => {
+    vi.mocked(documentationService.getDashboardKPIs).mockResolvedValue({ ...DOCS, overdueStages, atRiskStages } as any);
+    renderPage(ADMIN);
+    await settled();
+    expect(board().getByRole('link', { name: text }).closest<HTMLElement>('.tt-dept')!.style.height).toBe(`${height}px`);
   });
 
   it.each([

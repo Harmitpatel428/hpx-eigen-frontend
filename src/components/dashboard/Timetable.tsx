@@ -35,14 +35,14 @@ const SHEET = 416, KEPT = 48;
 /* ─── Stations ─────────────────────────────────────────────────────────── */
 
 interface Station { key: string; label: string; count?: number; value?: number; to?: string; /** Its clients are open deals. */ open?: boolean }
-interface Department { name: LineDept; note?: React.ReactNode; /** Height of the note on a phone, when it is not the usual three lines. */ tall?: number; stations: Station[]; more?: React.ReactNode }
+interface Department { name: LineDept; note?: React.ReactNode; /** Height of the header, when the note needs more than the usual lines. */ tall?: number; stations: Station[]; more?: React.ReactNode }
 
 const isSales = (s: string) => STATIONS.indexOf(s) < STATIONS.indexOf('WON');
 /** The handover: Documentation's "With Process" and Process's "Incoming" are the same cases, and so are the two "Returned". */
 const CROSSING = ['RETURNED_TO_DOCUMENTATION', 'PENDING_PROCESS_REVIEW'];
 
 /** Every figure the page counts, at the station it belongs to. */
-function useStations(line: ClientLineData | undefined, visited: ReadonlySet<string>) {
+function useStations(line: ClientLineData | undefined, visited: ReadonlySet<string>, narrow: boolean) {
   const { permissions } = useAuth();
   const can = { sales: permissions.can('opportunity:view'), leads: permissions.can('lead:view'), docs: permissions.can('doc:view'), process: permissions.can('process:view') };
   const wholeQueue = can.process && permissions.can('process:case:view-all');
@@ -73,11 +73,15 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
       // Won leads keep their stage, so a stage can hold more leads than open deals.
       const total = by && Object.values(by).reduce((a, b) => a + b, 0);
       const wider = by ? open.filter(s => by[s.key] > (s.count ?? 0)) : [];
+      const all = plural(total || 0, 'lead'), links = wider.map(s => `${formatNumber(by![s.key])} ${s.label}`);
+      // Beside the name there is room for three links once they leave out what the rows say anyway.
+      const brief = !narrow && links.length > 1;
       out.push({
         name: 'Sales',
-        note: !!total && <><Link to="/leads">{total > 1 && 'All '}{plural(total, 'lead')}</Link>{wider.length > 0 && ', '}{wider.map((s, i) => <span key={s.key}><Link to={`/leads?stage=${s.key}`}>{formatNumber(by![s.key])} {s.label}</Link>{s.open && <> <span className="whitespace-nowrap">({formatNumber(by![s.key] - (s.count ?? 0))} won)</span></>}{i < wider.length - 1 && ', '}</span>)}</>,
-        // On a phone every link after the first has 40 px to itself; the two longest names take a line more.
-        tall: wider.length ? 48 + wider.reduce((h, s) => h + (s.label.length > 15 ? 60 : 40), 0) : undefined,
+        note: !!total && <><Link to="/leads">{total > 1 && !brief && 'All '}{all}</Link>{wider.length > 0 && ', '}{wider.map((s, i) => <span key={s.key}><Link to={`/leads?stage=${s.key}`}>{links[i]}</Link>{s.open && !brief && <> <span className="whitespace-nowrap">({formatNumber(by![s.key] - (s.count ?? 0))} won)</span></>}{i < wider.length - 1 && ', '}</span>)}</>,
+        // On a phone every link after the first has 40 px to itself; the two longest names take a line more. Elsewhere 35 characters always fit on a line.
+        tall: narrow ? wider.length ? 48 + wider.reduce((h, s) => h + (s.label.length > 15 ? 60 : 40), 0) : undefined
+          : brief ? 20 * links.reduce(([n, at], t) => (at + t.length > 35 ? [n + 1, t.length + 2] : [n, at + t.length + 2]), [1, all.length + 2])[0] : undefined,
         stations: [
           ...open.filter(s => s.key === 'NEW' || used(s)),
           ...[{ key: 'DISQUALIFIED', label: stationLabel('DISQUALIFIED'), count: by && (by.DISQUALIFIED ?? 0), to: '/leads?stage=DISQUALIFIED' }].filter(used),
@@ -97,10 +101,11 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
       };
     });
     if (can.docs) {
-      const late = k?.overdueStages ?? 0, risk = k?.atRiskStages ?? 0;
+      const late = k?.overdueStages ?? 0, risk = k?.atRiskStages ?? 0, short = `${plural(late, 'stage')} late, ${formatNumber(risk)} at risk`;
       out.push({
         name: 'Documentation',
-        note: late + risk > 0 && <Link to="/reports" className={late ? 'is-late' : undefined}>Case stages: {formatNumber(late)} past the deadline, {formatNumber(risk)} close to it</Link>,
+        note: late + risk > 0 && <Link to="/reports" className={late ? 'is-late' : undefined}>{narrow ? `Case stages: ${formatNumber(late)} past the deadline, ${formatNumber(risk)} close to it` : short}</Link>,
+        tall: !narrow && short.length > 29 ? 40 : undefined, // 29 characters always fit
         stations: [
           ...[{ key: 'INCOMING', label: stationLabel('INCOMING'), count: onLine('Documentation', 'INCOMING'), to: '/documentation?status=INCOMING' }].filter(used),
           { key: 'ACTIVE', label: 'Active', count: k?.activeCases, to: '/documentation?status=ACTIVE' },
@@ -124,7 +129,7 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
     }
     return out;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `can` and `wholeQueue` come from the session's permissions, which cannot change under a mounted page
-  }, [line, visited, m, stages.data, k, c, mine.data]);
+  }, [line, visited, narrow, m, stages.data, k, c, mine.data]);
 
   return { metrics, departments, can, settled: parts.every(p => !p.q.isLoading), failed: parts.filter(p => p.q.isError) };
 }
@@ -266,7 +271,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
 
   const byDay = useMemo(() => data && standingByDay(data), [data]);
   const visited = useMemo(() => new Set(data?.journeys.flatMap(j => j.path.map(s => s[1])) ?? []), [data]);
-  const { metrics, departments, can, settled, failed } = useStations(line, visited);
+  const { metrics, departments, can, settled, failed } = useStations(line, visited, narrow);
   // The counts never wait for the history: the lines arrive beside them.
   const showRows = ready && settled;
 
@@ -281,7 +286,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
     let y = AXIS, i = 0;
     for (const d of departments) {
       // In the slim column a note takes three lines under the name, the short one of Process two.
-      const head = !narrow ? 20 : !d.note ? 28 : d.name === 'Process' ? 68 : d.tall ?? 88;
+      const head = d.tall ?? (!narrow ? 20 : !d.note ? 28 : d.name === 'Process' ? 68 : 88);
       heads.set(d.name, { top: y, height: head });
       y += head;
       for (const s of d.stations) { at.set(s.key, { top: y, height: size.heights[i] }); y += size.heights[i++]; }
@@ -526,7 +531,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
             </div>
             {departments.map(d => (
               <div key={d.name}>
-                <div className="tt-dept" style={{ height: rows.get(d.name)!.height }}><h3>{d.name}</h3>{d.note && <span>{d.note}</span>}</div>
+                <div className="tt-dept" style={{ height: rows.get(d.name)!.height, whiteSpace: d.tall ? 'normal' : undefined }}><h3>{d.name}</h3>{d.note && <span>{d.note}</span>}</div>
                 <ul>
                   {d.stations.map(s => {
                     const n = at(s), inside = (
