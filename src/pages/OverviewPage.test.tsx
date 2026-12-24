@@ -366,7 +366,7 @@ describe('the timetable', () => {
     journeys = { ...JOURNEYS, journeys: [...JOURNEYS.journeys,
       late('f', [[85, 'NEW'], [70, 'ACTIVE'], [50, 'PENDING_PROCESS_REVIEW'], [35, 'RETURNED_TO_DOCUMENTATION']]),
       late('g', [[88, 'NEW'], [75, 'ACTIVE'], [45, 'CLOSED']]), late('h', [[70, 'NEW'], [50, 'ACTIVE'], [0, 'DOCUMENTATION_READY', 1]]),
-      late('i', [[84, 'NEW'], [66, 'ACTIVE'], [55, 'TRANSFERRED_TO_PROCESS'], [15, 'COMPLETED']]), late('j', [[82, 'NEW'], [62, 'ACTIVE'], [5, 'QUALIFIED']])] };
+      late('i', [[84, 'NEW'], [66, 'ACTIVE'], [55, 'TRANSFERRED_TO_PROCESS'], [15, 'COMPLETED']]), late('j', [[82, 'NEW'], [62, 'ACTIVE'], [2, 'QUALIFIED']])] };
     renderPage(ADMIN);
     await drawn();
     expect([...new Set([...document.querySelectorAll('.tt-name')].map(t => t.textContent))].sort())

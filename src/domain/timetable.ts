@@ -94,8 +94,8 @@ const BREATH = 1;
 
 interface Stay { station: string; from: number; to: number; /** Still there. */ now: boolean; width: number; lane: number }
 
-/** Everyone waiting today gets a lane of their own, newest on top; those who left share what is free. Returns each lane's width. */
-function pack(stays: Stay[]): number[] {
+/** Everyone waiting today gets a lane of their own, newest on top; those who left share what is free. */
+function pack(stays: Stay[]): { widths: number[]; waiting: number } {
   const lanes: { free: number; until: number; width: number }[] = [];
   const now = stays.filter(s => s.now).sort((a, b) => a.from - b.from);
   const past = stays.filter(s => !s.now).sort((a, b) => b.from - a.from);
@@ -107,18 +107,22 @@ function pack(stays: Stay[]): number[] {
     lanes[i].free = s.to - BREATH;
     lanes[i].width = Math.max(lanes[i].width, s.width);
   }
-  return lanes.map(l => l.width);
+  return { widths: lanes.map(l => l.width), waiting: now.length };
 }
 
-/** The centre of each lane: evenly apart when all lines are alike, by thickness when they are not. */
-function centres(widths: number[], band: Band, pitch: number): number[] {
-  const n = widths.length, room = band.height - 6;
-  if (widths.every(w => w === widths[0])) {
+/** The centre of each lane: evenly apart for plain lines, by thickness for weighted ones. */
+function centres(widths: number[], waiting: number, band: Band, pitch: number): number[] {
+  const n = widths.length;
+  if (widths[0] <= LINE && widths.every(w => w === widths[0])) {
+    const room = band.height - 4, fit = Math.min(pitch, room / Math.max(1, n - 1)), even = fit >= 3 ? Math.floor(fit) : fit;
+    // Lanes only the past needs make way: those who wait now stay 4 px apart wherever the band is high enough.
+    const tight = even < 4 && waiting > 1 && 4 * waiting <= room, step = tight ? 4 : even, rest = tight ? (room - 4 * (waiting - 1)) / (n - waiting) : even;
+    const down = (i: number) => (i < waiting ? i * step : (waiting - 1) * step + (i - waiting + 1) * rest);
+    const top = band.top + (band.height - down(n - 1)) / 2;
     // On whole pixels a 1.5 px line looks the same in every lane.
-    const fit = Math.min(pitch, room / n), step = fit >= 3 ? Math.floor(fit) : fit, top = band.top + (band.height - step * (n - 1)) / 2;
-    return widths.map((_, i) => (step >= 3 ? Math.round(top) + i * step - 0.25 : top + i * step));
+    return widths.map((_, i) => (step >= 3 ? Math.round(top) - 0.25 : top) + down(i));
   }
-  const thick = sum(widths), gap = Math.min(4, (room - thick) / Math.max(1, n - 1));
+  const room = band.height - 6, thick = sum(widths), gap = Math.min(4, (room - thick) / Math.max(1, n - 1));
   let y = band.top + (band.height - thick - gap * (n - 1)) / 2;
   return widths.map(w => { const c = y + w / 2; y += w + gap; return c; });
 }
@@ -148,9 +152,9 @@ export function layOut(journeys: Journey[], o: { bands: Map<string, Band>; width
 
   const byStation = new Map<string, Stay[]>();
   for (const s of all.flatMap(a => a.stays)) { const l = byStation.get(s.station); if (l) l.push(s); else byStation.set(s.station, [s]); }
-  const lanes = [...byStation].flatMap(([station, stays]) => { const band = o.bands.get(station); return band ? [{ station, band, widths: pack(stays) }] : []; });
+  const lanes = [...byStation].flatMap(([station, stays]) => { const band = o.bands.get(station); return band ? [{ station, band, ...pack(stays) }] : []; });
   const thin = o.weighted ? Math.min(1, ...lanes.map(l => (l.band.height - 6) / (sum(l.widths) + l.widths.length - 1))) : 1;
-  const ys = new Map(lanes.map(l => [l.station, centres(l.widths.map(w => w * thin), l.band, o.pitch)]));
+  const ys = new Map(lanes.map(l => [l.station, centres(l.widths.map(w => w * thin), l.waiting, l.band, o.pitch)]));
 
   return all.map(({ journey, width, stays, steps }) => {
     const points: Point[] = [], winAt = journey.won === undefined ? -1 : winStep(journey);
@@ -219,6 +223,40 @@ export function bandHeights(counts: number[], budget: number, min: number, pitch
   let p = pitch;
   while (p > 0.05 && sum(at(p)) > budget) p *= 0.94;
   return { heights: at(p), pitch: p };
+}
+
+/* ─── Words on the drawing ─────────────────────────────────────────────── */
+
+export type WordKind = 'won' | 'lost' | 'returned' | 'closed' | 'completed' | 'undated';
+interface Box { from: number; to: number; y: number }
+/** What is to be said at a mark, longest text first. */
+export interface Word { kind: WordKind; x: number; y: number; texts: string[]; /** The journey's own line. */ line: Point[]; /** How far below the mark it may stand, in the order to try. */ downs?: number[] }
+export interface PlacedWord extends Box { kind: WordKind; text: string; x: number; /** Ends at x instead of starting there. */ left: boolean }
+
+const DOWNS: Partial<Record<WordKind, number[]>> = { closed: [0, 14, -14], undated: [9, -9] };
+const LEFT: Partial<Record<WordKind, boolean[]>> = { undated: [true], returned: [true, false] };
+
+/** How far a mark is from where a word would stand. */
+const gap = (mark: Word, s: Box) => Math.hypot(Math.max(s.from - mark.x, 0, mark.x - s.to), mark.y - s.y);
+
+/**
+ * Puts each word beside its mark, from the right and lowest first. It covers no other word and stays clearly nearer its own mark than any other,
+ * so a name is never read as a neighbour's. It keeps off its own line and off dotted ones: dots that run through a word look like the same story. Past a dozen of a kind, the latest speaks for all.
+ */
+export function placeWords(words: Word[], o: { width: number; dotted: Point[][]; taken: Box[] }): PlacedWord[] {
+  const taken = [...o.taken], sorted = [...words].sort((a, b) => b.x - a.x || b.y - a.y);
+  const speaks = (w: Word, i: number) => i === sorted.findIndex(s => s.kind === w.kind) || words.filter(s => s.kind === w.kind).length <= 12;
+  return sorted.filter(speaks).flatMap(w => {
+    const free = w.texts.flatMap(text => (w.downs ?? DOWNS[w.kind] ?? [0]).flatMap(down => (LEFT[w.kind] ?? [false, true]).map((left): PlacedWord => {
+      const long = text.length * 6.4 + 6, x = left ? w.x - 12 : w.x + 9, from = left ? x - long : x;
+      return { kind: w.kind, text, x, y: w.y + down, left, from, to: from + long };
+    }))).filter(s => s.from >= 0 && s.to <= o.width && !taken.some(t => Math.abs(t.y - s.y) < 14 && t.from < s.to && s.from < t.to)
+      && !words.some(other => other !== w && gap(other, s) < gap(w, s) + 4));
+    // Where every spot crosses a line the shortest text stands; under a bundle of dotted lines one word is enough.
+    const spot = free.find(s => ![w.line, ...o.dotted].some(l => strikes(l, s))) ?? (w.kind === 'undated' ? undefined : free.find(s => s.text === w.texts.at(-1)));
+    if (spot) taken.push(spot);
+    return spot ?? [];
+  });
 }
 
 /* ─── Words ────────────────────────────────────────────────────────────── */

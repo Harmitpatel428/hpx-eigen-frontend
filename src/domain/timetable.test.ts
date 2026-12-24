@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bandHeights, closeOf, dayBefore, distance, flattest, kindOf, layOut, months, pathData, standingByDay, story, strikes, turnsBack, undatedData, type Band, type Journey, type Step } from './timetable';
+import { bandHeights, closeOf, dayBefore, distance, flattest, kindOf, layOut, months, pathData, placeWords, standingByDay, story, strikes, turnsBack, undatedData, type Band, type Journey, type Step, type Word } from './timetable';
 
 const j = (path: Step[], more: Partial<Journey> = {}): Journey => ({ created: path[0][0], path, ...more });
 /** 24/12/2026, 18:00 in India: three quarters of the day are over. */
@@ -72,6 +72,20 @@ describe('one line per client', () => {
     expect(drawn.map(d => d.points.length)).toEqual([6, 6]);
   });
 
+  it('keeps four pixels between those waiting now, however many past clients need a lane', () => {
+    const low = new Map<string, Band>([['ACTIVE', { top: 0, height: 33 }]]);
+    const now = Array.from({ length: 5 }, (_, i) => j([[80 + i, 'ACTIVE']])), past = Array.from({ length: 9 }, (_, i) => j([[60 - i, 'ACTIVE'], [5, 'CLOSED']]));
+    const ys = layOut([...now, ...past], { bands: low, width: 900, days: 90, pitch: 4.98 }).map(d => d.points[0].y);
+    expect(ys.slice(1, 5).map((y, i) => y - ys[i])).toEqual([4, 4, 4, 4]);
+    expect(ys.slice(5).every(y => y > ys[4] && y < 33)).toBe(true);
+  });
+
+  it('draws deals of the same value beside each other, not on top', () => {
+    const drawn = draw(Array.from({ length: 3 }, (_, i) => j([[9 + i, 'FOLLOW_UP']], { value: 500_000 })), { weighted: true });
+    const ys = drawn.map(d => d.points.at(-1)!.y);
+    expect(ys.slice(1).every((y, i) => y - ys[i] >= drawn[0].width)).toBe(true);
+  });
+
   it('survives an empty timetable', () => { expect(draw([])).toEqual([]); });
 
   it('knows which deals count as won, lost or open', () => {
@@ -130,4 +144,30 @@ describe('the journey in words', () => {
     ['New from 50 days ago, now Qualified, date not recorded.', j([[50, 'NEW'], [0, 'QUALIFIED', 1]])],
     ['Waiting for Process for 12 days, Returned by Process for 12 days so far.', j([[24, 'PENDING_PROCESS_REVIEW'], [12, 'RETURNED_TO_DOCUMENTATION']])],
   ])('%s', (text, journey) => { expect(story(journey)).toBe(text); });
+});
+
+describe('words on the drawing', () => {
+  const win = (x: number, name: string, more: Partial<Word> = {}): Word => ({ kind: 'won', x, y: 50, texts: [`${name}, won`, 'won'], line: [], ...more });
+  const said = (words: Word[], more = {}) => placeWords(words, { width: 800, dotted: [], taken: [], ...more }).map(p => [p.text, p.left ? 'left' : 'right']);
+  const across = (y: number) => [{ x: 0, y }, { x: 800, y }];
+
+  it('never puts a name over the mark of another client', () => {
+    expect(said([win(750, 'A rather long name'), win(540, 'Middle client'), win(430, 'First client')]))
+      .toEqual([['A rather long name, won', 'left'], ['won', 'right'], ['First client, won', 'left']]);
+  });
+  it('stays clearly nearer its own mark than any other, when it has to stand lower', () => {
+    expect(said([win(680, 'x', { texts: ['x'] }), win(576, 'Client of the left', { downs: [16] })]).at(-1)).toEqual(['Client of the left, won', 'left']);
+  });
+  it('keeps off its own line; where every spot crosses it the short word stands', () => {
+    expect(said([win(400, 'Client', { line: [{ x: 400, y: 50 }, { x: 800, y: 50 }] })])).toEqual([['Client, won', 'left']]);
+    expect(said([win(400, 'Client', { line: across(50) })])).toEqual([['won', 'right']]);
+  });
+  it('says "date not recorded" beside dotted lines, never across them', () => {
+    const undated: Word = { kind: 'undated', x: 400, y: 50, texts: ['date not recorded', 'undated'], line: [] };
+    expect(said([undated], { dotted: [across(50)] })).toEqual([['date not recorded', 'left']]);
+    expect(said([undated], { dotted: [44, 50, 56].map(across) })).toEqual([]);
+  });
+  it('lets the latest speak for all past a dozen', () => {
+    expect(said(Array.from({ length: 13 }, (_, i) => win(50 + i * 50, 'x')))).toEqual([['x, won', 'right']]);
+  });
 });

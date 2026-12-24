@@ -4,8 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../auth/context/AuthContext';
 import { CASE_ID_PLACEHOLDER, isValidCaseId, normaliseCaseIdInput } from '../../domain/caseId';
 import {
-  bandHeights, closeOf, dayBefore, distance, flattest, kindOf, layOut, months, pathData, standingByDay, stationLabel, STATIONS, story, strikes, turnsBack, undatedData,
-  type Band, type Drawn, type Journey, type Kind, type Point, type TimetableMode,
+  bandHeights, closeOf, dayBefore, distance, flattest, kindOf, layOut, months, pathData, placeWords, standingByDay, stationLabel, STATIONS, story, turnsBack, undatedData,
+  type Band, type Drawn, type Journey, type Kind, type Point, type TimetableMode, type Word, type WordKind,
 } from '../../domain/timetable';
 import { plural, recordPath, type ClientLineData, type LineDept } from '../../hooks/useClientLine';
 import { useDashboardMetrics, type SalesMetrics } from '../../hooks/useDashboardMetrics';
@@ -168,7 +168,6 @@ const Lines = memo(function Lines({ kind, mine, weighted }: { kind: Kind; mine: 
   );
 }, (a, b) => a.weighted === b.weighted && a.mine.length === b.mine.length && a.mine.every((d, i) => d === b.mine[i]));
 
-type Label = 'won' | 'lost' | 'returned' | 'closed' | 'completed' | 'undated';
 const keyOf = (j: Journey) => j.id ?? j.caseNumber ?? null;
 const openPath = (j: Journey) => {
   const last = j.path.findLast(s => s[1] !== 'CLOSED')![1];
@@ -413,7 +412,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
   const labels = useMemo(() => {
     if (mode === 'value') return [];
     const docs = rows.get('Documentation');
-    const out: { kind: Label; x: number; y: number; /** The longest that fits is used. */ texts: string[]; line: Point[] }[] = [];
+    const out: Word[] = [];
     if (mode === 'velocity') {
       const byDays = new Map<number, { x: number; y: number; who: string[] }>();
       for (const d of drawn) if (d.win) {
@@ -425,11 +424,11 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
       const ends = [Math.min(...byDays.keys()), Math.max(...byDays.keys())];
       for (const [n, { x, y, who }] of byDays) if (byDays.size <= 6 || ends.includes(n)) {
         const names = who.filter(Boolean), shown = names.slice(0, 2), more = who.length - shown.length, long = n < 1 ? 'under a day' : plural(n, 'day');
-        out.push({ kind: 'won', x, y, line: [], texts: [`${shown.length ? `${shown.join(', ')}${more ? ` and ${more} more` : ''}` : plural(more, 'deal')}, ${long}`, long] });
+        out.push({ kind: 'won', x, y, line: [], downs: [0, 16, 32, 48], texts: [`${shown.length ? `${shown.join(', ')}${more ? ` and ${more} more` : ''}` : plural(more, 'deal')}, ${long}`, long] });
       }
     } else for (const d of drawn) {
-      const say = (kind: Label, x: number, y: number, ...texts: string[]) => { if (x > 0) out.push({ kind, x, y, texts: [...texts, kind], line: d.points }); };
-      const who = (kind: Label) => (mode !== 'all' && d.journey.name ? [`${d.journey.name}, ${kind}`] : []), last = d.points.at(-1)!, end = d.journey.path.at(-1)![1];
+      const say = (kind: WordKind, x: number, y: number, ...texts: string[]) => { if (x > 0) out.push({ kind, x, y, texts: [...texts, kind], line: d.points }); };
+      const who = (kind: WordKind) => (mode !== 'all' && d.journey.name ? [`${d.journey.name}, ${kind}`] : []), last = d.points.at(-1)!, end = d.journey.path.at(-1)![1];
       if (d.win) say('won', d.win.x, docs ? docs.top + docs.height / 2 : d.win.y, ...who('won'));
       if (d.kind === 'lost') say('lost', last.x, last.y, ...who('lost'));
       if (mode !== 'all') continue;
@@ -437,23 +436,9 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
       turnsBack(d.points).forEach(([a, b]) => say('returned', a.x, (a.y + b.y) / 2, b.back!));
       d.points.forEach(p => p.undated && say('undated', p.x, p.y, 'date not recorded'));
     }
-    // From the right, lowest first: each takes the first free spot beside its line. With a shared start nothing runs on past the win, so names may go lower too.
-    // Past a dozen of a kind, the latest speaks for all.
     const taken = slope ? [{ from: slope.x - 50, to: slope.x + 8, y: slope.end }] : [];
-    // A word keeps off its own line, and off dotted ones: dots that run through a word look like the same story.
     const dotted = mode === 'velocity' ? [] : drawn.flatMap(d => d.points.flatMap((p, i) => (p.undated && i ? [[d.points[i - 1], p]] : [])));
-    out.sort((a, b) => b.x - a.x || b.y - a.y);
-    return out.filter((t, i) => i === out.findIndex(o => o.kind === t.kind) || out.filter(o => o.kind === t.kind).length <= 12).flatMap(t => {
-      const downs = mode === 'velocity' ? [0, 16, 32, 48] : t.kind === 'closed' ? [0, 14, -14] : t.kind === 'undated' ? [9, -9] : [0], sides = t.kind === 'undated' ? [true] : t.kind === 'returned' ? [true, false] : [false, true];
-      const free = t.texts.flatMap(text => downs.flatMap(down => sides.map(left => {
-        const long = text.length * 6.4 + 6, x = left ? t.x - 12 : t.x + 9, from = left ? x - long : x;
-        return { kind: t.kind, text, x, y: t.y + down, left, from, to: from + long };
-      }))).filter(s => s.from >= 0 && s.to <= width && !taken.some(o => Math.abs(o.y - s.y) < 14 && o.from < s.to && s.from < o.to));
-      // Where every spot crosses something the shortest word stands; under a bundle of dotted lines one word is enough.
-      const spot = free.find(s => ![t.line, ...dotted].some(l => strikes(l, s))) ?? (t.kind === 'undated' ? undefined : free.find(s => s.text === t.texts.at(-1)));
-      if (spot) taken.push(spot);
-      return spot ?? [];
-    });
+    return placeWords(out, { width, taken, dotted });
   }, [mode, drawn, rows, width, slope]);
 
   const m = metrics.data;

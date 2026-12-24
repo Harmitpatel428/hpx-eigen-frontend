@@ -847,6 +847,14 @@ button.fact:active { opacity: 0.7; }
 .tt-story { flex: 1 1 0; min-width: 0; text-wrap: pretty; }
 .tt-story strong { font-weight: var(--font-semibold); color: var(--text-primary); }
 
+/* On a small laptop the figures and the case box still take one row each, which keeps the section within 560 px. */
+@media (min-width: 900px) and (max-width: 1099px) {
+  .tt-figures { gap: 12px; }
+  .tt-head { column-gap: 12px; }
+  .tt-case { column-gap: 8px; }
+  .tt-case input { width: 148px; }
+}
+
 @media (max-width: 899px) {
   /* One department per swipe; the next one shows at the edge. */
   .line-scroll { margin: 0 -16px; padding: 0 16px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 16px; scrollbar-width: none; }
