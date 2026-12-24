@@ -130,11 +130,13 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
 /* ─── The drawing ──────────────────────────────────────────────────────── */
 
 const dot = (p: Point) => `M${p.x - 3} ${p.y}a3 3 0 1 0 6 0a3 3 0 1 0 -6 0`;
-/** A win and a finished case arrive at a dot. Lost and closed journeys run into a buffer stop, across the way the line came. */
+/** A win and a finished case arrive at a dot. */
+const dots = (d: Drawn) => [...(d.win ? [d.win] : []), ...(d.end === 'arrive' ? [d.points.at(-1)!] : [])];
+/** Lost and closed journeys run into a buffer stop, across the way the line came. */
 const marks = (d: Drawn) => {
   const p = d.points.at(-1)!, before = d.points.at(-3);
   const stop = before && before.y !== p.y ? `M${p.x - 5} ${p.y - 0.75}h10v1.5h-10z` : `M${p.x - 0.75} ${p.y - 5}h1.5v10h-1.5z`;
-  return (d.win ? dot(d.win) : '') + (d.end === 'stop' ? stop : d.end === 'arrive' ? dot(p) : '');
+  return dots(d).map(dot).join('') + (d.end === 'stop' ? stop : '');
 };
 /** The wait each client is in now. */
 const waiting = (d: Drawn) => { const [a, b] = d.points.slice(-2); return d.end ? '' : `M${a.x} ${a.y}H${b.x}`; };
@@ -434,7 +436,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
         out.push({ kind: 'won', x, y, line: [], marks, downs: end ? [0, 16] : [0], texts: end ? [named, ...one, long] : [long] });
       }
     } else for (const d of drawn) {
-      const say = (kind: WordKind, x: number, y: number, ...texts: string[]) => { if (x > 0) out.push({ kind, x, y, texts: [...texts, kind], line: d.points, marks: d.win && [d.win] }); };
+      const say = (kind: WordKind, x: number, y: number, ...texts: string[]) => { if (x > 0) out.push({ kind, x, y, texts: [...texts, kind], line: d.points, marks: dots(d) }); };
       const who = (kind: WordKind) => (mode !== 'all' && d.journey.name ? [`${d.journey.name}, ${kind}`] : []), last = d.points.at(-1)!, end = d.journey.path.at(-1)![1];
       if (d.win) say('won', d.win.x, docs ? docs.top + docs.height / 2 : d.win.y, ...who('won'));
       if (d.kind === 'lost') say('lost', last.x, last.y, ...who('lost'));
@@ -445,7 +447,8 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
     }
     const taken = slope ? [{ from: slope.x - 50, to: slope.x + 8, y: slope.end }] : [];
     const dotted = mode === 'velocity' ? [] : drawn.flatMap(d => d.points.flatMap((p, i) => (p.undated && i ? [[d.points[i - 1], p]] : [])));
-    return placeWords(out, { width, taken, dotted, marks: drawn.flatMap(d => d.win ?? []) });
+    // With a shared start only the won journeys show.
+    return placeWords(out, { width, taken, dotted, marks: drawn.filter(d => mode !== 'velocity' || d.win).flatMap(dots) });
   }, [mode, drawn, rows, width, slope]);
 
   const m = metrics.data;

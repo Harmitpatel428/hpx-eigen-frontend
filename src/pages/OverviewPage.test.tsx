@@ -410,6 +410,15 @@ describe('the timetable', () => {
       .toEqual([['Client q, 30 days', 'end'], ['Nirmal Pharma Works +1, 50 days', 'start']]);
   });
 
+  it('keeps words off the dots where other cases arrived', async () => {
+    const kase = (id: string, path: Step[]) => ({ id, name: `Client ${id}`, caseId: `case-${id}`, created: path[0][0], won: path[1][0], path });
+    journeys = { ...JOURNEYS, journeys: [kase('f', [[80, 'NEW'], [60, 'ACTIVE'], [50, 'WITH_PROCESS'], [30, 'CLOSED']]), kase('g', [[70, 'NEW'], [66, 'ACTIVE'], [27, 'WITH_PROCESS']])] };
+    renderPage(['doc:view']);
+    await drawn();
+    // Client g was accepted by Process three days after f was closed: right of f's mark, so the word goes left.
+    expect(board().getByText('closed').getAttribute('text-anchor')).toBe('end');
+  });
+
   it('Rewind counts who stood where that day, dims what is only known for today, and keeps the day until told otherwise', async () => {
     renderPage(ADMIN);
     await drawn();
