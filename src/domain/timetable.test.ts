@@ -175,7 +175,8 @@ describe('words on the drawing', () => {
   it('lets one bare word speak for two marks at the same spot, never a name', () => {
     const lost = (y: number): Word => ({ kind: 'lost', x: 400, y, texts: ['lost'], line: [] });
     const undated = (x: number): Word => ({ kind: 'undated', x, y: 50, texts: ['date not recorded', 'undated'], line: [] });
-    expect(said([win(400, 'A'), win(400, 'B')])).toEqual([['won', 'right']]);
+    const a = { x: 400, y: 50 }, b = { ...a };
+    expect(said([win(400, 'A', { marks: [a] }), win(400, 'B', { marks: [b] })], { marks: [a, b] })).toEqual([['won', 'right']]);
     expect(said([lost(50), lost(54)])).toEqual([['lost', 'right']]);
     expect(said([undated(400), undated(403)])).toEqual([['date not recorded', 'left']]);
     expect(said([win(400, 'A', { texts: ['A, won'] }), win(400, 'B', { texts: ['B, won'] })])).toEqual([]);
