@@ -839,9 +839,9 @@ button.fact:active { opacity: 0.7; }
 .tt-hit { position: absolute; inset: 0; touch-action: pan-x pan-y; }
 .tt-stations { padding-left: var(--space-4); }
 .tt-when button { font-size: 13px; line-height: 20px; color: var(--text-primary); }
-.tt-dept { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-left: calc(var(--space-4) * -1); padding-left: var(--space-4); box-shadow: inset 0 1px var(--border-strong); white-space: nowrap; }
+.tt-dept { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-left: calc(var(--space-4) * -1); padding-left: var(--space-4); box-shadow: inset 0 1px var(--border-strong); }
 .tt-dept h3 { font-size: 13px; font-weight: var(--font-semibold); color: var(--text-primary); }
-.tt-dept > span { min-width: 0; margin: -4px; padding: 4px; overflow: hidden; text-overflow: ellipsis; color: var(--text-quiet); } /* 4px: the focus ring is not cut */
+.tt-dept > span { color: var(--text-quiet); }
 .tt-dept .is-late { color: var(--color-danger); }
 .tt-stations li { position: relative; display: flex; } /* relative: a row lies over the note's room above and below it */
 .tt-stations li > * { flex: 1; display: flex; align-items: center; gap: var(--space-2); }
@@ -895,9 +895,8 @@ button.fact:active { opacity: 0.7; }
   .tt-stations { padding-right: 16px; }
   .tt-when { position: relative; }
   .tt-when > .tt-pill { right: auto; left: calc(var(--space-4) * -1 - 1px); transform: translateX(-50%); }
-  .tt-dept { flex-direction: column; justify-content: flex-start; gap: 0; padding-top: var(--space-1); margin-right: -16px; padding-right: 16px; white-space: normal; }
+  .tt-dept { flex-direction: column; justify-content: flex-start; gap: 0; padding-top: var(--space-1); margin-right: -16px; padding-right: 16px; }
   /* Room for a finger here too: the first link reaches up over the department's name, the others down over a second line of their own. */
-  .tt-dept > span { margin: -28px -4px; padding: 28px 4px; }
   .tt-dept a { padding-top: 24px; }
   .tt-dept > span > span { display: block; min-height: 40px; }
   .tt-dept > span > span > a { position: relative; padding: 0 0 24px; }

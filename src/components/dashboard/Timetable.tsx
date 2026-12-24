@@ -35,7 +35,7 @@ const SHEET = 416, KEPT = 48;
 /* ─── Stations ─────────────────────────────────────────────────────────── */
 
 interface Station { key: string; label: string; count?: number; value?: number; to?: string; /** Its clients are open deals. */ open?: boolean }
-interface Department { name: LineDept; note?: React.ReactNode; /** Height of the header, when the note needs more than the usual lines. */ tall?: number; stations: Station[]; more?: React.ReactNode }
+interface Department { name: LineDept; note?: React.ReactNode; /** Height of the header on a phone, when the note needs more than the usual lines. */ tall?: number; stations: Station[]; more?: React.ReactNode }
 
 const isSales = (s: string) => STATIONS.indexOf(s) < STATIONS.indexOf('WON');
 /** The handover: Documentation's "With Process" and Process's "Incoming" are the same cases, and so are the two "Returned". */
@@ -75,24 +75,20 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
       const wider = by ? open.filter(s => by[s.key] > (s.count ?? 0)) : [];
       const all = plural(total || 0, 'lead');
       const links = wider.map(s => ({ key: s.key, name: `${formatNumber(by![s.key])} ${s.label}`, won: s.open ? `(${formatNumber(by![s.key] - (s.count ?? 0))} won)` : '' }));
-      // Beside the name there is room for 38 characters. Longer notes leave out what the rows say anyway.
-      const brief = !narrow && [`All ${all}`, ...links.map(l => `${l.name} ${l.won}`)].join(', ').length > 38;
+      // Beside the name 36 characters always fit on one line. Longer notes leave out what the rows say anyway.
+      const brief = !narrow && [`All ${all}`, ...links.map(l => `${l.name} ${l.won}`)].join(', ').length > 36;
       out.push({
         name: 'Sales',
         note: !!total && <>
           <Link to="/leads">{total > 1 && !brief && 'All '}{all}</Link>{links.length > 0 && ', '}
           {links.map((l, i) => (
             <span key={l.key}>
-              {/* A block is left out whole where wide digits still need more room; it is never cut. */}
               <Link to={`/leads?stage=${l.key}`}>{l.name}</Link>{l.won && !brief && <> <span className="inline-block">{l.won}</span></>}{i < links.length - 1 && ', '}
             </span>
           ))}
         </>,
-        tall: narrow
-          // On a phone every link after the first has 40 px to itself; the two longest names take a line more.
-          ? links.length ? 48 + wider.reduce((h, s) => h + (s.label.length > 15 ? 60 : 40), 0) : undefined
-          // Elsewhere 35 characters without brackets always fit on a line.
-          : brief ? 20 * links.reduce(([n, at], { name }) => (at + name.length > 35 ? [n + 1, name.length + 2] : [n, at + name.length + 2]), [1, all.length + 2])[0] : undefined,
+        // On a phone every link after the first has 40 px to itself; the two longest names take a line more.
+        tall: links.length ? 48 + wider.reduce((h, s) => h + (s.label.length > 15 ? 60 : 40), 0) : undefined,
         stations: [
           ...open.filter(s => s.key === 'NEW' || used(s)),
           ...[{ key: 'DISQUALIFIED', label: stationLabel('DISQUALIFIED'), count: by && (by.DISQUALIFIED ?? 0), to: '/leads?stage=DISQUALIFIED' }].filter(used),
@@ -112,11 +108,10 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
       };
     });
     if (can.docs) {
-      const late = k?.overdueStages ?? 0, risk = k?.atRiskStages ?? 0, short = `${plural(late, 'stage')} late, ${formatNumber(risk)} at risk`;
+      const late = k?.overdueStages ?? 0, risk = k?.atRiskStages ?? 0;
       out.push({
         name: 'Documentation',
-        note: late + risk > 0 && <Link to="/reports" className={late ? 'is-late' : undefined}>{narrow ? `Case stages: ${formatNumber(late)} past the deadline, ${formatNumber(risk)} close to it` : short}</Link>,
-        tall: !narrow && short.length > 29 ? 40 : undefined, // 29 characters always fit
+        note: late + risk > 0 && <Link to="/reports" className={late ? 'is-late' : undefined}>{narrow ? `Case stages: ${formatNumber(late)} past the deadline, ${formatNumber(risk)} close to it` : `${plural(late, 'stage')} late, ${formatNumber(risk)} at risk`}</Link>,
         stations: [
           ...[{ key: 'INCOMING', label: stationLabel('INCOMING'), count: onLine('Documentation', 'INCOMING'), to: '/documentation?status=INCOMING' }].filter(used),
           { key: 'ACTIVE', label: 'Active', count: k?.activeCases, to: '/documentation?status=ACTIVE' },
@@ -290,21 +285,30 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
   const [back, setBack] = useState(0);
   const mode = back ? 'all' : chosen;
 
+  /** On desktop the lines of each department's note as the browser laid them out, one digit each. They are read again only when the words change, so a web font that comes late moves no row. */
+  const [lines, setLines] = useState('111'), read = useRef('');
+  useLayoutEffect(() => {
+    const notes = Array.from(section.current!.querySelectorAll<HTMLElement>('.tt-dept > :last-child')), words = notes.map(n => n.textContent).join();
+    if (narrow || words === read.current) return;
+    read.current = words;
+    setLines(notes.map(n => Math.round(n.offsetHeight / 20) || 1).join('').padEnd(3, '1'));
+  }, [departments, showRows, narrow]);
+
   const { rows, bands, height, pitch } = useMemo(() => {
     // 276 px of bands keep the whole section within 560.
     const size = bandHeights(departments.flatMap(d => d.stations.map(s => s.count ?? 0)), narrow ? 900 : 276, narrow ? 44 : 22);
     const at = new Map<string, Band>(), heads = new Map<string, Band>();
     let y = AXIS, i = 0;
-    for (const d of departments) {
+    for (const [n, d] of departments.entries()) {
       // In the slim column a note takes three lines under the name, the short one of Process two.
-      const head = d.tall ?? (!narrow ? 20 : !d.note ? 28 : d.name === 'Process' ? 68 : 88);
+      const head = !narrow ? 20 * +lines[n] : d.tall ?? (!d.note ? 28 : d.name === 'Process' ? 68 : 88);
       heads.set(d.name, { top: y, height: head });
       y += head;
       for (const s of d.stations) { at.set(s.key, { top: y, height: size.heights[i] }); y += size.heights[i++]; }
       if (d.more) y += narrow ? 204 : 48; // On a phone five lines of 40 px and 4 px of padding.
     }
     return { rows: heads, bands: at, height: y, pitch: size.pitch };
-  }, [departments, narrow]);
+  }, [departments, narrow, lines]);
 
   const [room, setRoom] = useState(0);
   useLayoutEffect(() => {
@@ -542,7 +546,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
             </div>
             {departments.map(d => (
               <div key={d.name}>
-                <div className="tt-dept" style={{ height: rows.get(d.name)!.height, whiteSpace: d.tall ? 'normal' : undefined }}><h3>{d.name}</h3>{d.note && <span>{d.note}</span>}</div>
+                <div className="tt-dept" style={{ height: rows.get(d.name)!.height }}><h3>{d.name}</h3>{d.note && <span>{d.note}</span>}</div>
                 <ul>
                   {d.stations.map(s => {
                     const n = at(s), inside = (

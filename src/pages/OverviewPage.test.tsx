@@ -105,7 +105,7 @@ beforeEach(() => {
   vi.mocked(processService.listMyComponents).mockResolvedValue([]);
 });
 
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('what shows follows permissions', () => {
   it('admin sees every figure and station once, each linked to its list', async () => {
@@ -162,36 +162,45 @@ describe('what shows follows permissions', () => {
   });
 
   it.each([
-    [{ QUALIFIED: 5 }, 'All 6 leads, 5 Qualified (5 won)', 20],
-    [{ QUALIFIED: 5, CONVERTED: 5 }, '11 leads, 5 Qualified, 5 Converted', 20],
-    [{ FOLLOW_UP: 5, QUALIFIED: 5, CONVERTED: 5 }, '16 leads, 5 Follow-Up, 5 Qualified, 5 Converted', 40],
-    [{ QUALIFIED: 1104, CONVERTED: 3 }, '1,108 leads, 1,104 Qualified, 3 Converted', 40], // wider than one line
-    [{ CALL_NOT_RECEIVED: 88888, CALL_BACK_REQUESTED: 88888, QUALIFIED: 5 }, '1,77,782 leads, 88,888 Call Not Received, 88,888 Call Back Requested, 5 Qualified', 80],
-  ])('on desktop the Sales note names every link and has the lines for them: %o', async (more, text, height) => {
+    [{ QUALIFIED: 5 }, 'All 6 leads, 5 Qualified (5 won)'],
+    [{ QUALIFIED: 5, CONVERTED: 5 }, '11 leads, 5 Qualified, 5 Converted'],
+    [{ FOLLOW_UP: 5, QUALIFIED: 5, CONVERTED: 5 }, '16 leads, 5 Follow-Up, 5 Qualified, 5 Converted'],
+  ])('on desktop the Sales note names every link: %o', async (more, text) => {
     vi.mocked(leadService.stageCounts).mockResolvedValue({ NEW: 1, ...more } as any);
     renderPage(ADMIN);
     await settled();
-    const sales = document.querySelector<HTMLElement>('.tt-dept')!;
-    expect([sales.querySelector('span')!.textContent, sales.querySelectorAll('a').length, sales.style.height]).toEqual([text, 1 + Object.keys(more).length, `${height}px`]);
+    const sales = document.querySelector('.tt-dept')!;
+    expect([sales.querySelector('span')!.textContent, sales.querySelectorAll('a').length]).toEqual([text, 1 + Object.keys(more).length]);
   });
 
   it.each([
-    [270, 150, 110, 'All 270 leads, 150 Qualified (110 won)'],
+    [444, 44, 44, 'All 444 leads, 44 Qualified (44 won)'], // 36 characters
+    [444, 444, 44, '444 leads, 444 Qualified'], // 37
     [1466, 1104, 1100, '1,466 leads, 1,104 Qualified'],
-  ])('on desktop the Sales note is shortened before a figure is cut: %i leads', async (total, qualified, won, text) => {
+  ])('on desktop the Sales note is shortened before a figure can be cut: %i leads, %i, %i', async (total, qualified, won, text) => {
     metrics = { ...SALES, pipelineByStage: [{ stage: 'NEW', count: total - qualified, value: 0 }, { stage: 'QUALIFIED', count: qualified - won, value: 0 }] };
     vi.mocked(leadService.stageCounts).mockResolvedValue({ NEW: total - qualified, QUALIFIED: qualified } as any);
     renderPage(ADMIN);
     await settled();
-    const sales = document.querySelector<HTMLElement>('.tt-dept')!;
-    expect([sales.querySelector('span')!.textContent, sales.style.height]).toEqual([text, '20px']);
+    expect(document.querySelector('.tt-dept > span')!.textContent).toBe(text);
   });
 
-  it.each([[3, 2, '3 stages late, 2 at risk', 20], [88888, 1, '88,888 stages late, 1 at risk', 20], [88888, 88888, '88,888 stages late, 88,888 at risk', 40]])('on desktop the Documentation note shows both figures: %i and %i', async (overdueStages, atRiskStages, text, height) => {
-    vi.mocked(documentationService.getDashboardKPIs).mockResolvedValue({ ...DOCS, overdueStages, atRiskStages } as any);
+  it.each([[1, 2], [2, 1]])('on desktop a header is as high as its note was laid out, and a font that comes later moves nothing: %i lines, then %i', async (lines, later) => {
+    const laidOut = (n: number) => vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.textContent!.startsWith('100 leads') ? 20 * n : 20; });
+    const heads = () => [...document.querySelectorAll<HTMLElement>('.tt-dept')].map(h => h.style.height);
+    let answer!: (j: JourneyData) => void;
+    journeys = new Promise(r => { answer = r; }) as any;
+    metrics = { ...SALES, pipelineByStage: [{ stage: 'NEW', count: 82, value: 0 }] };
+    vi.mocked(leadService.stageCounts).mockResolvedValue({ NEW: 82, QUALIFIED: 15, CONVERTED: 3 } as any);
+    laidOut(lines);
     renderPage(ADMIN);
     await settled();
-    expect(board().getByRole('link', { name: text }).closest<HTMLElement>('.tt-dept')!.style.height).toBe(`${height}px`);
+    expect(document.querySelector('.tt-dept > span')!.textContent).toBe('100 leads, 15 Qualified, 3 Converted');
+    expect(heads()).toEqual([`${20 * lines}px`, '20px', '20px']);
+    laidOut(later);
+    answer(JOURNEYS);
+    await drawn();
+    expect(heads()).toEqual([`${20 * lines}px`, '20px', '20px']);
   });
 
   it.each([
