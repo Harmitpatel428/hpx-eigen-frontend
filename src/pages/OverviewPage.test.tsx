@@ -50,7 +50,7 @@ const JOURNEYS: JourneyData = {
     { id: 'a', name: 'Client a', value: 250000, created: 3, path: [[3, 'NEW']] },
     { id: 'b', name: 'Client b', value: 1000000, created: 50, path: [[50, 'NEW'], [44, 'FOLLOW_UP']] },
     { id: 'c', name: 'Client c', caseId: 'case-c', caseNumber: 'HPX-AAAA-0001', created: 40, won: 20, path: [[40, 'NEW'], [37, 'FOLLOW_UP'], [24, 'QUALIFIED'], [20, 'ACTIVE']] },
-    { id: 'd', name: 'Client d', caseId: 'case-d', caseNumber: 'HPX-AAAA-0002', created: 80, won: 60, path: [[80, 'NEW'], [60, 'ACTIVE'], [30, 'PENDING_PROCESS_REVIEW'], [25, 'TRANSFERRED_TO_PROCESS']] },
+    { id: 'd', name: 'Client d', caseId: 'case-d', caseNumber: 'V4UB-AAAA-0002', created: 80, won: 60, path: [[80, 'NEW'], [60, 'ACTIVE'], [30, 'PENDING_PROCESS_REVIEW'], [25, 'TRANSFERRED_TO_PROCESS']] },
     { id: 'e', name: 'Client e', created: 30, lost: 1, path: [[30, 'NEW'], [10, 'DISQUALIFIED']] },
   ],
 };
@@ -118,8 +118,8 @@ describe('what shows follows permissions', () => {
     expect(figure('Average velocity')).toEqual({ text: expect.stringContaining('12.5 days'), href: '/leads?deal=won' });
     expect(station('New')).toEqual({ text: '4 New ₹12,50,000', href: '/leads?deal=open&stage=NEW' });
     // Leads already handed over keep their stage: more leads than open deals.
-    expect(board().getByRole('link', { name: '11 leads' }).parentElement!.textContent).toBe('11 leads, 10 Follow-Up, 10 won');
-    expect(board().getByRole('link', { name: '11 leads' }).getAttribute('href')).toBe('/leads');
+    expect(board().getByRole('link', { name: 'All 11 leads' }).parentElement!.textContent).toBe('All 11 leads, 10 Follow-Up (10 won)');
+    expect(board().getByRole('link', { name: 'All 11 leads' }).getAttribute('href')).toBe('/leads');
     expect(board().getByRole('link', { name: '10 Follow-Up' }).getAttribute('href')).toBe('/leads?stage=FOLLOW_UP');
     expect(station('Active')).toEqual({ text: '6 Active', href: '/documentation?status=ACTIVE' });
     expect(station('Ready')).toEqual({ text: '2 Ready', href: '/documentation?status=DOCUMENTATION_READY' });
@@ -361,6 +361,18 @@ describe('the timetable', () => {
     ]);
   });
 
+  it('says on the drawing what happened, and which move has no date', async () => {
+    const late = (id: string, path: JourneyData['journeys'][number]['path']) => ({ id, name: `Client ${id}`, caseId: `case-${id}`, created: path[0][0], won: path[1][0], path });
+    journeys = { ...JOURNEYS, journeys: [...JOURNEYS.journeys,
+      late('f', [[85, 'NEW'], [70, 'ACTIVE'], [50, 'PENDING_PROCESS_REVIEW'], [35, 'RETURNED_TO_DOCUMENTATION']]),
+      late('g', [[88, 'NEW'], [75, 'ACTIVE'], [45, 'CLOSED']]), late('h', [[70, 'NEW'], [50, 'ACTIVE'], [0, 'DOCUMENTATION_READY', 1]]),
+      late('i', [[84, 'NEW'], [66, 'ACTIVE'], [55, 'TRANSFERRED_TO_PROCESS'], [15, 'COMPLETED']]), late('j', [[82, 'NEW'], [62, 'ACTIVE'], [5, 'QUALIFIED']])] };
+    renderPage(ADMIN);
+    await drawn();
+    expect([...new Set([...document.querySelectorAll('.tt-name')].map(t => t.textContent))].sort())
+      .toEqual(['closed', 'completed', 'date not recorded', 'lost', 'returned by Process', 'returned to Sales', 'won']);
+  });
+
   it('the figures work the drawing: thickness by value, closed deals only, one shared start', async () => {
     renderPage(ADMIN);
     await drawn();
@@ -408,10 +420,10 @@ describe('the timetable', () => {
     expect(story()).toMatch(/^Client d: /); // still pinned
   });
 
-  it('a Case ID lights its journey, and Open case opens it as before', async () => {
+  it('a Case ID lights its journey whatever letters are in front, and Open case opens it as before', async () => {
     renderPage(ADMIN);
     await drawn();
-    const box = screen.getByLabelText('See a case as its client does');
+    const box = screen.getByLabelText('Open a case in the Client Portal');
     fireEvent.change(box, { target: { value: 'hpx-aaaa-0002' } });
     expect(screen.getByText('Lit below')).toBeTruthy();
     expect(story()).toMatch(/^Client d: /);

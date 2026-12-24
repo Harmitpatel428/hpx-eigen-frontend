@@ -2,9 +2,9 @@ import React, { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect,
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../auth/context/AuthContext';
-import { isValidCaseId, normaliseCaseIdInput } from '../../domain/caseId';
+import { CASE_ID_PLACEHOLDER, isValidCaseId, normaliseCaseIdInput } from '../../domain/caseId';
 import {
-  bandHeights, closeOf, dayBefore, distance, flattest, kindOf, layOut, months, pathData, standingByDay, stationLabel, STATIONS, story, turnsBack, undatedData,
+  bandHeights, closeOf, dayBefore, distance, flattest, kindOf, layOut, months, pathData, standingByDay, stationLabel, STATIONS, story, strikes, turnsBack, undatedData,
   type Band, type Drawn, type Journey, type Kind, type Point, type TimetableMode,
 } from '../../domain/timetable';
 import { plural, recordPath, type ClientLineData, type LineDept } from '../../hooks/useClientLine';
@@ -72,10 +72,10 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
       });
       // Won leads keep their stage, so a stage can hold more leads than open deals.
       const total = by && Object.values(by).reduce((a, b) => a + b, 0);
-      const wider = by ? open.filter(s => by[s.key] > (s.count ?? 0)) : [], won = wider.reduce((n, s) => n + by![s.key] - (s.count ?? 0), 0);
+      const wider = by ? open.filter(s => by[s.key] > (s.count ?? 0)) : [];
       out.push({
         name: 'Sales',
-        note: !!total && <><Link to="/leads">{plural(total, 'lead')}{won ? '' : ' in all'}</Link>{wider.map(s => <React.Fragment key={s.key}>, <Link to={`/leads?stage=${s.key}`}>{formatNumber(by![s.key])} {s.label}</Link></React.Fragment>)}{!!won && `, ${formatNumber(won)} won`}</>,
+        note: !!total && <><Link to="/leads">{total > 1 && 'All '}{plural(total, 'lead')}</Link>{wider.map(s => <React.Fragment key={s.key}>, <Link to={`/leads?stage=${s.key}`}>{formatNumber(by![s.key])} {s.label}</Link>{s.open && ` (${formatNumber(by![s.key] - (s.count ?? 0))} won)`}</React.Fragment>)}</>,
         stations: [
           ...open.filter(s => s.key === 'NEW' || used(s)),
           ...[{ key: 'DISQUALIFIED', label: stationLabel('DISQUALIFIED'), count: by && (by.DISQUALIFIED ?? 0), to: '/leads?stage=DISQUALIFIED' }].filter(used),
@@ -168,6 +168,7 @@ const Lines = memo(function Lines({ kind, mine, weighted }: { kind: Kind; mine: 
   );
 }, (a, b) => a.weighted === b.weighted && a.mine.length === b.mine.length && a.mine.every((d, i) => d === b.mine[i]));
 
+type Label = 'won' | 'lost' | 'returned' | 'closed' | 'completed' | 'undated';
 const keyOf = (j: Journey) => j.id ?? j.caseNumber ?? null;
 const openPath = (j: Journey) => {
   const last = j.path.findLast(s => s[1] !== 'CLOSED')![1];
@@ -211,24 +212,27 @@ const Figures: React.FC<{ m: SalesMetrics; mode: TimetableMode; onMode?: (m: Tim
   );
 };
 
+/** Only the last 8 characters name a case. The letters in front belong to the firm and may have changed since. */
+const withCase = (journeys: Journey[] | undefined, id: string) => (isValidCaseId(id) ? journeys?.find(j => j.caseNumber?.slice(-9) === id.slice(-9)) : undefined);
+
 /** Opens the page a client sees for their case; a case drawn below lights up as soon as its ID is complete. */
 const CaseBox: React.FC<{ journeys?: Journey[]; /** The case is in the drawing. */ onFound: () => void }> = ({ journeys, onFound }) => {
   const navigate = useNavigate();
   const [value, setValue] = useState('');
   const isValid = isValidCaseId(value);
-  const found = isValid ? journeys?.find(j => j.caseNumber === value) : undefined;
+  const found = withCase(journeys, value);
   const change = (raw: string) => {
     const next = normaliseCaseIdInput(raw);
     setValue(next);
-    const hit = isValidCaseId(next) ? journeys?.find(j => j.caseNumber === next) : undefined;
+    const hit = withCase(journeys, next);
     if (hit || isValid) pin(hit ? keyOf(hit) : null);
     if (hit) onFound();
   };
   return (
     <form className="tt-case" onSubmit={e => { e.preventDefault(); if (isValid) navigate(`/client-portal?id=${value}`); }}>
       <span id="portal-case-hint" role="status">{isValid && journeys ? (found ? 'Lit below' : 'Not drawn below') : ''}</span>
-      <label htmlFor="portal-case-id">See a case as its client does</label>
-      <input id="portal-case-id" value={value} onChange={e => change(e.target.value)} placeholder="HPX-XXXX-XXXX" autoComplete="off" spellCheck={false} aria-describedby="portal-case-hint" />
+      <label htmlFor="portal-case-id">Open a case in the Client Portal</label>
+      <input id="portal-case-id" value={value} onChange={e => change(e.target.value)} placeholder={CASE_ID_PLACEHOLDER} autoComplete="off" spellCheck={false} aria-describedby="portal-case-hint" />
       <button type="submit" className="btn btn-secondary" disabled={!isValid}>Open case</button>
     </form>
   );
@@ -405,11 +409,11 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
     return wins.length && average ? { x: (width * average) / days, head: rows.get('Sales')!, top: mean(d => d.points[0].y), end: mean(d => d.win!.y) } : undefined;
   }, [mode, drawn, average, width, days, rows]);
 
-  /** Wins, losses and returns are labelled where they happen: a win as it crosses into Documentation. Labels that would collide are left out. */
+  /** What happened is said where it happened: a win as it crosses into Documentation. Words that would collide are left out. */
   const labels = useMemo(() => {
     if (mode === 'value') return [];
-    const docs = rows.get('Documentation'), named = mode !== 'all';
-    const out: { kind: 'won' | 'lost' | 'returned'; x: number; y: number; /** The longest that fits is used. */ texts: string[] }[] = [];
+    const docs = rows.get('Documentation');
+    const out: { kind: Label; x: number; y: number; /** The longest that fits is used. */ texts: string[]; line: Point[] }[] = [];
     if (mode === 'velocity') {
       const byDays = new Map<number, { x: number; y: number; who: string[] }>();
       for (const d of drawn) if (d.win) {
@@ -421,26 +425,34 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
       const ends = [Math.min(...byDays.keys()), Math.max(...byDays.keys())];
       for (const [n, { x, y, who }] of byDays) if (byDays.size <= 6 || ends.includes(n)) {
         const names = who.filter(Boolean), shown = names.slice(0, 2), more = who.length - shown.length, long = n < 1 ? 'under a day' : plural(n, 'day');
-        out.push({ kind: 'won', x, y, texts: [`${shown.length ? `${shown.join(', ')}${more ? ` and ${more} more` : ''}` : plural(more, 'deal')}, ${long}`, long] });
+        out.push({ kind: 'won', x, y, line: [], texts: [`${shown.length ? `${shown.join(', ')}${more ? ` and ${more} more` : ''}` : plural(more, 'deal')}, ${long}`, long] });
       }
     } else for (const d of drawn) {
-      const say = (kind: 'won' | 'lost' | 'returned', x: number, y: number) => { if (x > 0) out.push({ kind, x, y, texts: named && d.journey.name ? [`${d.journey.name}, ${kind}`, kind] : [kind] }); };
-      if (d.win) say('won', d.win.x, docs ? docs.top + docs.height / 2 : d.win.y);
-      if (d.kind === 'lost') say('lost', d.points.at(-1)!.x, d.points.at(-1)!.y);
-      if (mode === 'all') turnsBack(d.points).forEach(([a, b]) => say('returned', a.x, (a.y + b.y) / 2));
+      const say = (kind: Label, x: number, y: number, ...texts: string[]) => { if (x > 0) out.push({ kind, x, y, texts: [...texts, kind], line: d.points }); };
+      const who = (kind: Label) => (mode !== 'all' && d.journey.name ? [`${d.journey.name}, ${kind}`] : []), last = d.points.at(-1)!, end = d.journey.path.at(-1)![1];
+      if (d.win) say('won', d.win.x, docs ? docs.top + docs.height / 2 : d.win.y, ...who('won'));
+      if (d.kind === 'lost') say('lost', last.x, last.y, ...who('lost'));
+      if (mode !== 'all') continue;
+      if (end === 'CLOSED' || end === 'COMPLETED') say(end === 'CLOSED' ? 'closed' : 'completed', last.x, last.y);
+      turnsBack(d.points).forEach(([a, b]) => say('returned', a.x, (a.y + b.y) / 2, b.back!));
+      d.points.forEach(p => p.undated && say('undated', p.x, p.y, 'date not recorded'));
     }
-    // From the right: each takes the first free spot beside its line. With a shared start nothing runs on past the win, so names may go lower too.
+    // From the right, lowest first: each takes the first free spot beside its line. With a shared start nothing runs on past the win, so names may go lower too.
     // Past a dozen of a kind, the latest speaks for all.
     const taken = slope ? [{ from: slope.x - 50, to: slope.x + 8, y: slope.end }] : [];
-    out.sort((a, b) => b.x - a.x);
+    // A word keeps off its own line, and off dotted ones: dots that run through a word look like the same story.
+    const dotted = mode === 'velocity' ? [] : drawn.flatMap(d => d.points.flatMap((p, i) => (p.undated && i ? [[d.points[i - 1], p]] : [])));
+    out.sort((a, b) => b.x - a.x || b.y - a.y);
     return out.filter((t, i) => i === out.findIndex(o => o.kind === t.kind) || out.filter(o => o.kind === t.kind).length <= 12).flatMap(t => {
-      for (const text of t.texts) for (const down of mode === 'velocity' ? [0, 16, 32, 48] : [0]) for (const left of t.kind === 'returned' ? [true] : [false, true]) {
-        const long = text.length * 6.4 + 6, x = left ? t.x - 12 : t.x + 9, from = left ? x - long : x, to = from + long, y = t.y + down;
-        if (from < 0 || to > width || taken.some(o => Math.abs(o.y - y) < 14 && o.from < to && from < o.to)) continue;
-        taken.push({ from, to, y });
-        return [{ kind: t.kind, text, x, y, left }];
-      }
-      return [];
+      const downs = mode === 'velocity' ? [0, 16, 32, 48] : t.kind === 'closed' ? [0, 14, -14] : t.kind === 'undated' ? [9, -9] : [0], sides = t.kind === 'undated' ? [true] : t.kind === 'returned' ? [true, false] : [false, true];
+      const free = t.texts.flatMap(text => downs.flatMap(down => sides.map(left => {
+        const long = text.length * 6.4 + 6, x = left ? t.x - 12 : t.x + 9, from = left ? x - long : x;
+        return { kind: t.kind, text, x, y: t.y + down, left, from, to: from + long };
+      }))).filter(s => s.from >= 0 && s.to <= width && !taken.some(o => Math.abs(o.y - s.y) < 14 && o.from < s.to && s.from < o.to));
+      // Where every spot crosses something the shortest word stands; under a bundle of dotted lines one word is enough.
+      const spot = free.find(s => ![t.line, ...dotted].some(l => strikes(l, s))) ?? (t.kind === 'undated' ? undefined : free.find(s => s.text === t.texts.at(-1)));
+      if (spot) taken.push(spot);
+      return spot ?? [];
     });
   }, [mode, drawn, rows, width, slope]);
 
@@ -472,6 +484,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
                       {Object.entries(PATTERNS).map(([p, [every, long]]) => <pattern key={p} id={`tt-${p}`} x={width - long} width={every} height="8" patternUnits="userSpaceOnUse"><rect width={long} height="8" /></pattern>)}
                     </defs>
                     <path className="tt-rule" d={ticks.map(t => `M${Math.round(t.x) + 0.5} ${AXIS - 6}V${height}`).join('')} />
+                    <path className="tt-rule" d={departments.flatMap(d => d.stations.slice(1).map(s => `M${-blank} ${bands.get(s.key)!.top + 0.5}H${width}`)).join('')} />
                     <path className="tt-border" d={[...rows.values()].map(h => `M${-blank} ${h.top + 0.5}H${width}`).join('')} />
                     {KINDS.map(k => <Lines key={k} kind={k} mine={byKind[k]} weighted={mode === 'value' && k === 'open'} />)}
                     {slope && <g className="tt-slope"><path d={`M0 ${slope.top}L${slope.x} ${slope.end}`} /><path className="is-day" d={`M${slope.x} ${slope.head.top}V${slope.end}`} /></g>}
@@ -545,14 +558,15 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
                 : mode === 'value' ? 'The thicker the line, the more the deal is worth. A dashed deal has no value yet.'
                 : mode === 'closed' ? `The deals that closed in the last 90 days: ${m!.wonCount} won, ${m!.lostCount} lost.`
                 : mode === 'velocity' ? 'Every won deal starts on the same day and stops when it was won. The straight line is the average.'
-                : `Each line is a client. Flat is waiting, bold is waiting now, a slope is moving on. ${narrow ? 'Swipe the drawing' : 'Drag Today'} to go back.${data?.named ? ` ${formatNumber(data.named)} of ${formatNumber(data.journeys.length)} can be picked.` : ''}`}
+                : `Each line is a client: flat is waiting, a slope is moving on, faint is past. ${narrow ? 'Swipe the drawing' : 'Drag Today'} to see an earlier day.${data?.named ? ` ${formatNumber(data.named)} of ${formatNumber(data.journeys.length)} can be picked.` : ''}`}
           </p>
           {picked?.journey.id && pickedKey === pinnedKey && <Link to={openPath(picked.journey)} className="btn btn-secondary">Open client</Link>}
           {mode !== 'all' && <button type="button" className="btn btn-secondary" onClick={() => show('all')}>Show everyone</button>}
           {back > 0 && narrow && <button type="button" className="btn btn-secondary" onClick={today}>Back to today</button>}
         </div>
       )}
-      <table className="sr-only"><caption>Each client over the last 90 days</caption><thead><tr><th scope="col">Client</th><th scope="col">Now</th><th scope="col">Journey</th></tr></thead><tbody>{spokenRows}</tbody></table>
+      {/* A table takes no 1 px size, so the box around it is what hides it. */}
+      <div className="sr-only"><table><caption>Each client over the last 90 days</caption><thead><tr><th scope="col">Client</th><th scope="col">Now</th><th scope="col">Journey</th></tr></thead><tbody>{spokenRows}</tbody></table></div>
     </section>
   );
 };

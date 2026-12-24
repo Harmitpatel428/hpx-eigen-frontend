@@ -42,6 +42,7 @@ export type Kind = 'open' | 'won' | 'lost' | 'case';
 /** How far along a station is. The contact stages between New and Qualified have no order of their own, so moving among them is never a step back. */
 const phase = (s: string) => (s === 'NEW' ? 0 : s === 'QUALIFIED' ? 2 : inSales(s) ? 1 : s === 'LEFT' ? -1 : s === 'RETURNED_TO_DOCUMENTATION' ? 4 : s === 'PENDING_PROCESS_REVIEW' || s === 'WITH_PROCESS' ? 5 : s === 'TRANSFERRED_TO_PROCESS' || s === 'COMPLETED' ? 6 : 3);
 const wentBack = (from: string, to: string) => from !== 'DISQUALIFIED' && to !== 'DISQUALIFIED' && to !== 'CLOSED' && phase(to) < phase(from);
+const backWords = (from: string, to: string) => (to === 'RETURNED_TO_DOCUMENTATION' ? 'returned by Process' : !inSales(from) && (inSales(to) || to === 'LEFT') ? 'returned to Sales' : `back to ${stationLabel(to)}`);
 /** The step where Documentation accepted the client. */
 const winStep = (j: Journey) => j.path.findLastIndex((s, i) => i > 0 && !inSales(s[1]) && inSales(j.path[i - 1][1]));
 export const kindOf = (j: Journey): Kind => (j.lost ? 'lost' : j.won !== undefined ? 'won' : isOpen(j) ? 'open' : 'case');
@@ -82,7 +83,7 @@ export function standingByDay(data: JourneyData): Record<string, number>[] {
 /* ─── Drawing ──────────────────────────────────────────────────────────── */
 
 export interface Band { top: number; height: number }
-export interface Point { x: number; y: number; /** The way here has no recorded date. */ undated?: boolean; /** The way here went back to an earlier phase. */ back?: boolean }
+export interface Point { x: number; y: number; /** The way here has no recorded date. */ undated?: boolean; /** The way here went back to an earlier phase: how to say it. */ back?: string }
 export interface Drawn { journey: Journey; kind: Kind; points: Point[]; width: number; /** 'stop': lost or closed. 'arrive': won or completed. */ end?: 'stop' | 'arrive'; /** Where Documentation accepted the client. */ win?: Point }
 
 /** A move is drawn over this many days and ends on its recorded date. */
@@ -160,7 +161,7 @@ export function layOut(journeys: Journey[], o: { bands: Map<string, Band>; width
       if (s.station === 'CLOSED') end = 'stop';
       else if (s.station === 'LEFT') y -= 12;
       else y = ys.get(s.station)?.[s.lane] ?? y;
-      points.push({ x: at, y, ...(undated && { undated }), ...(i > 0 && wentBack(stays[i - 1].station, s.station) && { back: true }) });
+      points.push({ x: at, y, ...(undated && { undated }), ...(i > 0 && wentBack(stays[i - 1].station, s.station) && { back: backWords(stays[i - 1].station, s.station) }) });
       if (i === winAt) win = { x: at, y };
       if (i === stays.length - 1) {
         if (s.station === 'DISQUALIFIED') end = 'stop';
@@ -192,6 +193,15 @@ export function distance(points: Point[], x: number, y: number): number {
   }
   return best;
 }
+
+/** Does a line run through a word that stands between `from` and `to`, centred on `y`? */
+export const strikes = (points: Point[], word: { from: number; to: number; y: number }): boolean => points.some((b, i) => {
+  const a = points[i - 1];
+  if (!a || a.x > word.to || b.x < word.from) return false;
+  const at = (x: number) => a.y + ((b.y - a.y) * (Math.min(b.x, Math.max(a.x, x)) - a.x)) / (b.x - a.x);
+  const ys = b.x > a.x ? [at(word.from), at(word.to)] : [a.y, b.y];
+  return Math.min(...ys) < word.y + 7 && Math.max(...ys) > word.y - 7;
+});
 
 /** The longest flat stretch inside the drawing: where a name fits. */
 export function flattest(points: Point[], width: number): Point {

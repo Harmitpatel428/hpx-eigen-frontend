@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bandHeights, closeOf, dayBefore, distance, flattest, kindOf, layOut, months, pathData, standingByDay, story, turnsBack, undatedData, type Band, type Journey, type Step } from './timetable';
+import { bandHeights, closeOf, dayBefore, distance, flattest, kindOf, layOut, months, pathData, standingByDay, story, strikes, turnsBack, undatedData, type Band, type Journey, type Step } from './timetable';
 
 const j = (path: Step[], more: Partial<Journey> = {}): Journey => ({ created: path[0][0], path, ...more });
 /** 24/12/2026, 18:00 in India: three quarters of the day are over. */
@@ -101,6 +101,11 @@ describe('who stood where on an earlier day', () => {
 
 describe('finding and naming a line', () => {
   const points = [{ x: -50, y: 10 }, { x: 40, y: 10 }, { x: 48, y: 60 }, { x: 300, y: 60 }];
+  it('knows when a line runs through a word: along it, across it, past it', () => {
+    const word = { from: 100, to: 160, y: 50 };
+    expect([[{ x: 0, y: 52 }, { x: 300, y: 52 }], [{ x: 130, y: 0 }, { x: 130, y: 90 }], [{ x: 0, y: 62 }, { x: 300, y: 62 }], [{ x: 170, y: 0 }, { x: 180, y: 90 }]].map(l => strikes(l, word)))
+      .toEqual([true, true, false, false]);
+  });
   it('measures to the nearest stretch', () => { expect([distance(points, 100, 64), distance(points, 400, 60)]).toEqual([4, 100]); });
   it('names the line on its longest visible wait', () => { expect(flattest(points, 300)).toEqual({ x: 174, y: 60 }); });
 });
