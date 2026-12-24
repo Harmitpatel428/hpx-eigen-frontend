@@ -256,8 +256,9 @@ export function formatCurrency(value: number | string, currency: string = 'INR')
   })).format(num);
 }
 
-// Number formatting (en-IN locale)
+// Number formatting (en-IN locale). One formatter for all calls: building one costs far more than using it.
+const plainNumber = new Intl.NumberFormat('en-IN');
 export function formatNumber(value: number): string {
-  return new Intl.NumberFormat('en-IN').format(value);
+  return plainNumber.format(value);
 }
 

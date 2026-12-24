@@ -6,7 +6,7 @@ import { leadActivityService } from '../services/lead-activity.service';
 import { processService } from '../services/process.service';
 import { stageLabel } from '../domain/leadStage';
 import { toast } from '../components/notifications/notify';
-import { formatDateDMY } from '../utils/crm';
+import { formatDateDMY, formatNumber } from '../utils/crm';
 import type { LeadStage } from '../types';
 
 export type LineDept = 'Sales' | 'Documentation' | 'Process';
@@ -32,7 +32,7 @@ export type LineView = 'waiting' | 'value';
 /** False while no open deal has a value, or the user may not see sales figures. */
 export const hasValue = (d?: ClientLineData) => !!d && (d.clients.some(c => c.value > 0) || d.groups.some(g => g.value > 0));
 
-export const plural = (n: number, one: string) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : `${one}s`}`;
+export const plural = (n: number, one: string) => `${formatNumber(n)} ${n === 1 ? one : `${one}s`}`;
 export const daysLateText = (n: number) => `${plural(n, 'day')} late`;
 export const dueText = (s: { due: string; dateOnly: boolean }) => formatDateDMY(s.due, { utc: s.dateOnly });
 /** The server titles a planned follow-up "Follow-up scheduled", which next to "days late" sounds handled. */
