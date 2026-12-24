@@ -45,5 +45,4 @@ export function safeCompare(a: string, b: string): boolean {
 }
 
 export const caseIdSample = (letters = 'HPX') => `${letters}-XXXX-XXXX`;
-export const CASE_ID_PLACEHOLDER = caseIdSample();
 export const CASE_ID_FORMAT_HINT = 'Format: HPX-XXXX-XXXX (letters and numbers only)';

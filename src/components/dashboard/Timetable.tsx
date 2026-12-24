@@ -2,7 +2,7 @@ import React, { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect,
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../auth/context/AuthContext';
-import { CASE_ID_PLACEHOLDER, isValidCaseId, normaliseCaseIdInput } from '../../domain/caseId';
+import { caseIdSample, isValidCaseId, normaliseCaseIdInput } from '../../domain/caseId';
 import {
   bandHeights, closeOf, dayBefore, distance, flattest, kindOf, layOut, months, pathData, placeWords, standingByDay, stationLabel, STATIONS, story, turnsBack, undatedData,
   type Band, type Drawn, type Journey, type Kind, type Point, type TimetableMode, type Word, type WordKind,
@@ -217,11 +217,12 @@ const withCase = (journeys: Journey[] | undefined, id: string) => (isValidCaseId
 /** Opens the page a client sees for their case; a case drawn below lights up as soon as its ID is complete. */
 const CaseBox: React.FC<{ journeys?: Journey[]; /** The case is in the drawing. */ onFound: () => void }> = ({ journeys, onFound }) => {
   const navigate = useNavigate();
+  const letters = useAuth().user?.firm?.casePrefix ?? undefined;
   const [value, setValue] = useState('');
   const isValid = isValidCaseId(value);
   const found = withCase(journeys, value);
   const change = (raw: string) => {
-    const next = normaliseCaseIdInput(raw);
+    const next = normaliseCaseIdInput(raw, letters);
     setValue(next);
     const hit = withCase(journeys, next);
     if (hit || isValid) pin(hit ? keyOf(hit) : null);
@@ -231,7 +232,7 @@ const CaseBox: React.FC<{ journeys?: Journey[]; /** The case is in the drawing. 
     <form className="tt-case" onSubmit={e => { e.preventDefault(); if (isValid) navigate(`/client-portal?id=${value}`); }}>
       <span id="portal-case-hint" role="status">{isValid && journeys ? (found ? 'Lit below' : 'Not drawn below') : ''}</span>
       <label htmlFor="portal-case-id">Open a case in the Client Portal</label>
-      <input id="portal-case-id" value={value} onChange={e => change(e.target.value)} placeholder={CASE_ID_PLACEHOLDER} autoComplete="off" spellCheck={false} aria-describedby="portal-case-hint" />
+      <input id="portal-case-id" value={value} onChange={e => change(e.target.value)} placeholder={caseIdSample(letters)} autoComplete="off" spellCheck={false} aria-describedby="portal-case-hint" />
       <button type="submit" className="btn btn-secondary" disabled={!isValid}>Open case</button>
     </form>
   );
