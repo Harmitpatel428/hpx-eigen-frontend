@@ -118,7 +118,7 @@ describe('what shows follows permissions', () => {
     expect(figure('Average velocity')).toEqual({ text: expect.stringContaining('12.5 days'), href: '/leads?deal=won' });
     expect(station('New')).toEqual({ text: '4 New ₹12,50,000', href: '/leads?deal=open&stage=NEW' });
     // Leads already handed over keep their stage: more leads than open deals.
-    expect(board().getByRole('link', { name: 'All 11 leads' }).parentElement!.textContent).toBe('All 11 leads, 10 Follow-Up (10 won)');
+    expect(board().getByRole('link', { name: 'All 11 leads' }).parentElement!.textContent).toBe('All 11 leads, 10 Follow-Up (0 open)');
     expect(board().getByRole('link', { name: 'All 11 leads' }).getAttribute('href')).toBe('/leads');
     expect(board().getByRole('link', { name: '10 Follow-Up' }).getAttribute('href')).toBe('/leads?stage=FOLLOW_UP');
     expect(station('Active')).toEqual({ text: '6 Active', href: '/documentation?status=ACTIVE' });
@@ -162,7 +162,7 @@ describe('what shows follows permissions', () => {
   });
 
   it.each([
-    [{ QUALIFIED: 5 }, 'All 6 leads, 5 Qualified (5 won)'],
+    [{ QUALIFIED: 5 }, 'All 6 leads, 5 Qualified (0 open)'],
     [{ QUALIFIED: 5, CONVERTED: 5 }, '11 leads, 5 Qualified, 5 Converted'],
     [{ FOLLOW_UP: 5, QUALIFIED: 5, CONVERTED: 5 }, '16 leads, 5 Follow-Up, 5 Qualified, 5 Converted'],
   ])('on desktop the Sales note names every link: %o', async (more, text) => {
@@ -174,15 +174,17 @@ describe('what shows follows permissions', () => {
   });
 
   it.each([
-    [444, 44, 44, 'All 444 leads, 44 Qualified (44 won)'], // 36 characters
-    [444, 444, 44, '444 leads, 444 Qualified'], // 37
-    [1466, 1104, 1100, '1,466 leads, 1,104 Qualified'],
-  ])('on desktop the Sales note is shortened before a figure can be cut: %i leads, %i, %i', async (total, qualified, won, text) => {
-    metrics = { ...SALES, pipelineByStage: [{ stage: 'NEW', count: total - qualified, value: 0 }, { stage: 'QUALIFIED', count: qualified - won, value: 0 }] };
+    [27, 15, 4, 'All 27 leads, 15 Qualified (4 open)'],
+    [444, 44, 4, 'All 444 leads, 44 Qualified (4 open)'], // 36 characters
+    [444, 444, 4, '444 leads, 444 Qualified'], // 37
+    [1466, 1104, 4, '1,466 leads, 1,104 Qualified'],
+  ])('on desktop the Sales note says how many are still open, and is shortened before a figure can be cut: %i leads, %i, %i', async (total, qualified, open, text) => {
+    metrics = { ...SALES, pipelineByStage: [{ stage: 'NEW', count: total - qualified, value: 0 }, { stage: 'QUALIFIED', count: open, value: 0 }] };
     vi.mocked(leadService.stageCounts).mockResolvedValue({ NEW: total - qualified, QUALIFIED: qualified } as any);
     renderPage(ADMIN);
     await settled();
     expect(document.querySelector('.tt-dept > span')!.textContent).toBe(text);
+    expect(station('Qualified').text).toBe(`${open} Qualified`);
   });
 
   it.each([[1, 2], [2, 1]])('on desktop a header is as high as its note was laid out, and a font that comes later moves nothing: %i lines, then %i', async (lines, later) => {

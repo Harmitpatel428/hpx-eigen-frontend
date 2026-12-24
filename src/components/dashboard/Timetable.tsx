@@ -70,20 +70,20 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
         const deal = m?.pipelineByStage.find(p => p.stage === s);
         return { key: s, label: stationLabel(s), count: m ? deal?.count ?? 0 : onLine('Sales', s), value: deal?.value, to: `/leads?deal=open&stage=${s}`, open: s !== 'CONVERTED' };
       });
-      // Won leads keep their stage, so a stage can hold more leads than open deals.
+      // Won leads keep their stage, so a stage can hold more leads than open deals. The note counts the open ones, like the row: won ones of all time would seem to contradict the win rate of 90 days.
       const total = by && Object.values(by).reduce((a, b) => a + b, 0);
       const wider = by ? open.filter(s => by[s.key] > (s.count ?? 0)) : [];
       const all = plural(total || 0, 'lead');
-      const links = wider.map(s => ({ key: s.key, name: `${formatNumber(by![s.key])} ${s.label}`, won: s.open ? `(${formatNumber(by![s.key] - (s.count ?? 0))} won)` : '' }));
+      const links = wider.map(s => ({ key: s.key, name: `${formatNumber(by![s.key])} ${s.label}`, open: s.open ? `(${formatNumber(s.count ?? 0)} open)` : '' }));
       // Beside the name 36 characters always fit on one line. Longer notes leave out what the rows say anyway.
-      const brief = !narrow && [`All ${all}`, ...links.map(l => `${l.name} ${l.won}`)].join(', ').length > 36;
+      const brief = !narrow && [`All ${all}`, ...links.map(l => `${l.name} ${l.open}`)].join(', ').length > 36;
       out.push({
         name: 'Sales',
         note: !!total && <>
           <Link to="/leads">{total > 1 && !brief && 'All '}{all}</Link>{links.length > 0 && ', '}
           {links.map((l, i) => (
             <span key={l.key}>
-              <Link to={`/leads?stage=${l.key}`}>{l.name}</Link>{l.won && !brief && <> <span className="inline-block">{l.won}</span></>}{i < links.length - 1 && ', '}
+              <Link to={`/leads?stage=${l.key}`}>{l.name}</Link>{l.open && !brief && <> <span className="inline-block">{l.open}</span></>}{i < links.length - 1 && ', '}
             </span>
           ))}
         </>,
