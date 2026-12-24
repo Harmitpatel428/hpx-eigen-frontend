@@ -6,7 +6,7 @@ import { enter, keepSession, knownFirm, rememberFirm, type KnownFirm, type Opene
 import { useCaptcha } from '../forms/captcha';
 import { Field, PasswordField, Problem } from '../forms/Field';
 import { Refused } from '../forms/refused';
-import { useForm } from '../forms/useForm';
+import { useDetails } from '../account/useDetails';
 
 type Detail = 'name' | 'phone' | 'age';
 interface Lacking { missing: Detail[]; token: string; firm: KnownFirm }
@@ -17,7 +17,7 @@ export function LoginPage() {
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [letter, setLetter] = useState(false);
   const captcha = useCaptcha();
-  const form = useForm({ email: '', password: '', name: '', phone: '', age: '' });
+  const form = useDetails({ email: '', password: '', name: '', phone: '', age: '' });
   const { email, password } = form.values;
 
   const open = async (session: Opened) => { keepSession(session); await enter(); };

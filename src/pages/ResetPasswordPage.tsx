@@ -7,7 +7,7 @@ import { knownFirm } from '../auth/session';
 import { passwordProblem, PASSWORD_RULE } from '../domain/password';
 import { PasswordField, Problem } from '../forms/Field';
 import { Refused } from '../forms/refused';
-import { useForm } from '../forms/useForm';
+import { useDetails } from '../account/useDetails';
 
 const REASONS: Record<string, Dead> = { INVALID_TOKEN: ['This link has run out', 'It works for 15 minutes, and only once.', '/forgot-password', 'Get a new link'] };
 
@@ -15,7 +15,7 @@ const REASONS: Record<string, Dead> = { INVALID_TOKEN: ['This link has run out',
 export function ResetPasswordPage() {
   const token = useSearchParams()[0].get('token');
   const [firm] = useState(knownFirm);
-  const form = useForm({ password: '' });
+  const form = useDetails({ password: '' });
   const [state, setState] = useState<'open' | 'gone' | 'done'>(token ? 'open' : 'gone');
 
   const save = form.run(async () => {

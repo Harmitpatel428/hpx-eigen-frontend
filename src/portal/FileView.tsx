@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { firmStyle } from '../brand/color';
 import { FirmMark, Seal } from '../brand/Seal';
-import { showPhone } from '../domain/identity';
+import { showPhone } from '../forms/phone';
 import { day, lead, words, type Lang } from './words';
 import './file.css';
 

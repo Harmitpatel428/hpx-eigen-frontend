@@ -5,11 +5,11 @@ import { send } from '../account/send';
 import { knownFirm } from '../auth/session';
 import { useCaptcha } from '../forms/captcha';
 import { Field, Problem } from '../forms/Field';
-import { useForm } from '../forms/useForm';
+import { useDetails } from '../account/useDetails';
 
 export function ForgotPasswordPage() {
   const [firm] = useState(knownFirm);
-  const form = useForm({ email: (useLocation().state as { email?: string } | null)?.email ?? '' });
+  const form = useDetails({ email: (useLocation().state as { email?: string } | null)?.email ?? '' });
   const captcha = useCaptcha();
   const [letters, setLetters] = useState(0);
   const { email } = form.values;

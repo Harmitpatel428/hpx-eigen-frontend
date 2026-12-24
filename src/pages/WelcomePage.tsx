@@ -8,7 +8,7 @@ import { Seal } from '../brand/Seal';
 import { passwordProblem, PASSWORD_RULE } from '../domain/password';
 import { PasswordField, Problem } from '../forms/Field';
 import { Refused } from '../forms/refused';
-import { useForm } from '../forms/useForm';
+import { useDetails } from '../account/useDetails';
 import { PortalLink } from '../portal/PortalLink';
 
 interface Waiting { companyName: string; name: string; email: string; color: string | null }
@@ -26,7 +26,7 @@ const read = (token: string) => send<Waiting>('signup/link', { token });
 export function WelcomePage() {
   const { token, found: waiting, problem, setProblem, again } = useLink(read, 'LINK_EXPIRED');
   const [firm, setFirm] = useState<Firm>();
-  const form = useForm({ password: '' });
+  const form = useDetails({ password: '' });
 
   const open = form.run(async () => {
     const weak = passwordProblem(form.values.password, waiting);

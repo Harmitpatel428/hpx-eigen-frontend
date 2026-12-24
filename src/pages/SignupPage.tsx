@@ -8,7 +8,7 @@ import { Seal } from '../brand/Seal';
 import { parse, prefixFrom } from '../domain/identity';
 import { useCaptcha } from '../forms/captcha';
 import { Field, Problem } from '../forms/Field';
-import { useForm } from '../forms/useForm';
+import { useDetails } from '../account/useDetails';
 import { FileView, PortalFrame, type PortalFile, type PortalFirm } from '../portal/FileView';
 
 const INKS = { Teal: DEFAULT_COLOR, Navy: '#1E3A8A', Forest: '#1B5E3B', Burgundy: '#7F1D3A', Violet: '#4C2A85', Bronze: '#8A4B14' };
@@ -24,7 +24,7 @@ function useSettled(value: string): string {
 
 export function SignupPage() {
   const [start] = useState(() => DRAFT.read(EMPTY));
-  const form = useForm(start);
+  const form = useDetails(start);
   const captcha = useCaptcha();
   const [mail, setMail] = useState<'sent' | 'again' | 'failed'>('sent');
   const { values, set } = form;

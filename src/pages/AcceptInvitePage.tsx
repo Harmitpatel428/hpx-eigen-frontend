@@ -5,7 +5,7 @@ import { enter, keepSession, type KnownFirm, type Opened } from '../auth/session
 import { passwordProblem, PASSWORD_RULE } from '../domain/password';
 import { Field, PasswordField, Problem } from '../forms/Field';
 import { Refused } from '../forms/refused';
-import { useForm } from '../forms/useForm';
+import { useDetails } from '../account/useDetails';
 
 interface Invite { email: string; roleName: string; userExists: boolean; firm: KnownFirm }
 
@@ -21,7 +21,7 @@ const look = (token: string) => send<Invite>(`invite/${encodeURIComponent(token)
 /** An invited colleague joins a firm that exists. Its name is shown here and is never theirs to type. */
 export function AcceptInvitePage() {
   const { token, found: invite, problem, setProblem, again } = useLink(look, 'INVITATION_NOT_FOUND');
-  const form = useForm({ name: '', phone: '', age: '', password: '' });
+  const form = useDetails({ name: '', phone: '', age: '', password: '' });
 
   const join = form.run(async () => {
     const { name, password } = form.values;

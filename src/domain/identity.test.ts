@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { check, parse, prefixFrom, showPhone } from './identity';
+import { check, parse, prefixFrom } from './identity';
+import { showPhone } from '../forms/phone';
 import cases from './identity.cases.json';
 
 /** The same table runs against the backend's copy of these rules, so the page and the server agree. */
