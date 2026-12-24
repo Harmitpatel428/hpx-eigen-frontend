@@ -1,0 +1,39 @@
+.firm {
+  --firm-line: var(--firm-line-light);
+  --firm-text: var(--firm-text-light);
+}
+:root[data-theme='dark'] .firm {
+  --firm-line: var(--firm-line-dark);
+  --firm-text: var(--firm-text-dark);
+}
+
+.seal {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+  fill: none;
+  stroke: var(--firm-line);
+}
+.seal-open { opacity: 0.32; }
+.seal-letters {
+  fill: var(--firm-text);
+  stroke: none;
+  font-family: inherit;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.firm-logo {
+  display: block;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+/* The dash exists only while the line is being cut, so a finished line has no seam. */
+.seal-cut { animation: seal-cut 900ms cubic-bezier(0.2, 0, 0.1, 1) backwards; }
+@keyframes seal-cut {
+  from { stroke-dasharray: 0 1; }
+  to { stroke-dasharray: 1 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seal-cut { animation: none; }
+}
