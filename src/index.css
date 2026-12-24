@@ -853,6 +853,7 @@ button.fact:active { opacity: 0.7; }
   .tt-head { column-gap: 12px; }
   .tt-case { column-gap: 8px; }
   .tt-case input { width: 148px; }
+  .tt-foot { margin-top: 4px; } /* the sentence under a shared start takes two lines here */
 }
 
 @media (max-width: 899px) {

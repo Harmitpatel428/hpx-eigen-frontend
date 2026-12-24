@@ -10,7 +10,7 @@ import { documentationService } from '../services/documentation.service';
 import { processService } from '../services/process.service';
 import { toast } from '../components/notifications/notify';
 import type { ClientLineData } from '../hooks/useClientLine';
-import type { JourneyData } from '../domain/timetable';
+import type { JourneyData, Step } from '../domain/timetable';
 
 let granted: string[] = [];
 vi.mock('../auth/context/AuthContext', () => ({
@@ -388,6 +388,15 @@ describe('the timetable', () => {
     expect(board().getByText('12.5 days on average')).toBeTruthy();
     press('12.5 days');
     expect(mode()).toBe('all');
+  });
+
+  it('names the quickest and the slowest win; one between them says its days', async () => {
+    const won = (id: string, created: number, at: number) => ({ id, name: `Client ${id}`, caseId: `case-${id}`, created, won: at, path: [[created, 'NEW'], [at, 'ACTIVE']] as Step[] });
+    journeys = { ...JOURNEYS, journeys: [won('q', 15, 10), won('m', 40, 20), won('s', 70, 30)] };
+    renderPage(ADMIN);
+    await drawn();
+    fireEvent.click(board().getByRole('button', { name: '12.5 days' }));
+    expect([...document.querySelectorAll('.tt-name:not(.is-average)')].map(t => t.textContent).sort()).toEqual(['20 days', 'Client q, 5 days', 'Client s, 40 days']);
   });
 
   it('Rewind counts who stood where that day, dims what is only known for today, and keeps the day until told otherwise', async () => {

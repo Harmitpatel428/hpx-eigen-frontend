@@ -298,9 +298,9 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
   // With a shared start all of it fits; otherwise a narrow screen shows a part, and blank paper on the left lets the first weeks reach the edge.
   const slides = narrow && mode !== 'velocity';
   const width = slides ? Math.max(SHEET, room) : room || 800, blank = slides ? Math.max(0, room - KEPT) : 0;
-  /** The days the drawing spans. With a shared start only the won deals are left, so they get the whole width. */
+  /** The days the drawing spans. With a shared start only the won deals are left, so they get the width, less room to name the slowest on its right. A small laptop has none for that name, and needs it for the quickest. */
   const period = data?.days ?? 90;
-  const span = useMemo(() => 1.2 * Math.max(5, ...(data?.journeys ?? []).map(j => (j.won === undefined ? 0 : j.path[0][0] - j.won))), [data]);
+  const span = useMemo(() => (!narrow && width < 600 ? 1.2 : 1.45) * Math.max(5, ...(data?.journeys ?? []).map(j => (j.won === undefined ? 0 : j.path[0][0] - j.won))), [data, width, narrow]);
   const days = mode === 'velocity' ? span : period;
 
   const frame = useMemo(() => ({ bands, width, days: period, pitch }), [bands, width, period, pitch]);
@@ -395,7 +395,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
     if (!data) return [];
     if (mode === 'velocity') {
       const step = [1, 5, 10, 30, 60].find(d => (d * width) / days >= 72) ?? 180;
-      return Array.from({ length: Math.ceil(days / step) }, (_, i) => ({ x: (width * i * step) / days, text: i ? plural(i * step, 'day') : 'Day added' })).filter(t => t.x < width - 60);
+      return Array.from({ length: Math.ceil(days / step) }, (_, i) => ({ x: (width * i * step) / days, text: i ? plural(i * step, 'day') : 'Day added' })).filter(t => t.x < width - 60 && !(narrow && t.x && t.x < 80)); // on a phone "Day added" starts further in
     }
     const begins = months(data.now, days).map(m => ({ x: width * (1 - m.ago / days), text: m.name }));
     return begins.filter(t => t.x < width - (narrow ? 90 : 120));
@@ -420,11 +420,14 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
         same.who.push(d.journey.name ?? '');
         byDays.set(n, same);
       }
-      // With many wins only the quickest and the slowest are named; the average says the rest.
+      // Only the quickest and the slowest are named. The others say their days right beside their dot or not at all, and past 6 lengths not even that.
       const ends = [Math.min(...byDays.keys()), Math.max(...byDays.keys())];
-      for (const [n, { x, y, who }] of byDays) if (byDays.size <= 6 || ends.includes(n)) {
-        const names = who.filter(Boolean), shown = names.slice(0, 2), more = who.length - shown.length, long = n < 1 ? 'under a day' : plural(n, 'day');
-        out.push({ kind: 'won', x, y, line: [], downs: [0, 16, 32, 48], texts: [`${shown.length ? `${shown.join(', ')}${more ? ` and ${more} more` : ''}` : plural(more, 'deal')}, ${long}`, long] });
+      for (const [n, { x, y, who }] of byDays) {
+        const end = ends.includes(n), long = n < 1 ? 'under a day' : plural(n, 'day');
+        if (!end && byDays.size > 6) continue;
+        const names = who.filter(Boolean), shown = names.slice(0, 2), more = who.length - shown.length;
+        const named = `${shown.length ? `${shown.join(', ')}${more ? ` and ${more} more` : ''}` : plural(more, 'deal')}, ${long}`;
+        out.push({ kind: 'won', x, y, line: [], downs: end ? [0, 16] : [0], texts: end ? [named, long] : [long] });
       }
     } else for (const d of drawn) {
       const say = (kind: WordKind, x: number, y: number, ...texts: string[]) => { if (x > 0) out.push({ kind, x, y, texts: [...texts, kind], line: d.points }); };
@@ -482,7 +485,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
                   </svg>
                 </div>
                 <svg className="tt-names" width={width} height={height} aria-hidden="true" focusable="false">
-                  {slope && <text className="is-average" x={slope.x + (slope.x + 150 > width ? -9 : 9)} y={slope.head.top + 10} dy="0.35em" textAnchor={slope.x + 150 > width ? 'end' : 'start'}>{plural(average!, 'day')} on average</text>}
+                  {slope && <text className="is-average" x={slope.x + (slope.x + 150 > width ? -9 : 9)} y={slope.head.top + 10} dy="0.35em" textAnchor={slope.x + 150 > width ? 'end' : 'start'}>{plural(average!, 'day')} {slope.x < 150 && slope.x + 150 > width ? 'avg.' : 'on average'}</text>}
                   {labels.map(t => <text key={`${t.kind}-${t.x}-${t.y}`} x={t.x} y={t.y} dy="0.35em" textAnchor={t.left ? 'end' : 'start'} className={`tt-name is-${t.kind}`}>{t.text}</text>)}
                   {label && <text x={Math.min(width - 60, Math.max(60, label.x))} y={label.y - 9} textAnchor="middle" className="tt-name is-picked">{picked!.journey.name}</text>}
                 </svg>
