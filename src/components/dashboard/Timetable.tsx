@@ -35,7 +35,7 @@ const SHEET = 416, KEPT = 48;
 /* ─── Stations ─────────────────────────────────────────────────────────── */
 
 interface Station { key: string; label: string; count?: number; value?: number; to?: string; /** Its clients are open deals. */ open?: boolean }
-interface Department { name: LineDept; note?: React.ReactNode; stations: Station[]; more?: React.ReactNode }
+interface Department { name: LineDept; note?: React.ReactNode; /** Height of the note on a phone, when it is not the usual three lines. */ tall?: number; stations: Station[]; more?: React.ReactNode }
 
 const isSales = (s: string) => STATIONS.indexOf(s) < STATIONS.indexOf('WON');
 /** The handover: Documentation's "With Process" and Process's "Incoming" are the same cases, and so are the two "Returned". */
@@ -75,7 +75,9 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
       const wider = by ? open.filter(s => by[s.key] > (s.count ?? 0)) : [];
       out.push({
         name: 'Sales',
-        note: !!total && <><Link to="/leads">{total > 1 && 'All '}{plural(total, 'lead')}</Link>{wider.map(s => <React.Fragment key={s.key}>, <Link to={`/leads?stage=${s.key}`}>{formatNumber(by![s.key])} {s.label}</Link>{s.open && ` (${formatNumber(by![s.key] - (s.count ?? 0))} won)`}</React.Fragment>)}</>,
+        note: !!total && <><Link to="/leads">{total > 1 && 'All '}{plural(total, 'lead')}</Link>{wider.length > 0 && ', '}{wider.map((s, i) => <span key={s.key}><Link to={`/leads?stage=${s.key}`}>{formatNumber(by![s.key])} {s.label}</Link>{s.open && <> <span className="whitespace-nowrap">({formatNumber(by![s.key] - (s.count ?? 0))} won)</span></>}{i < wider.length - 1 && ', '}</span>)}</>,
+        // On a phone every link after the first has 40 px to itself; the two longest names take a line more.
+        tall: wider.length ? 48 + wider.reduce((h, s) => h + (s.label.length > 15 ? 60 : 40), 0) : undefined,
         stations: [
           ...open.filter(s => s.key === 'NEW' || used(s)),
           ...[{ key: 'DISQUALIFIED', label: stationLabel('DISQUALIFIED'), count: by && (by.DISQUALIFIED ?? 0), to: '/leads?stage=DISQUALIFIED' }].filter(used),
@@ -279,11 +281,11 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
     let y = AXIS, i = 0;
     for (const d of departments) {
       // In the slim column a note takes three lines under the name, the short one of Process two.
-      const head = !narrow ? 20 : !d.note ? 28 : d.name === 'Process' ? 68 : 88;
+      const head = !narrow ? 20 : !d.note ? 28 : d.name === 'Process' ? 68 : d.tall ?? 88;
       heads.set(d.name, { top: y, height: head });
       y += head;
       for (const s of d.stations) { at.set(s.key, { top: y, height: size.heights[i] }); y += size.heights[i++]; }
-      if (d.more) y += narrow ? 204 : 48;
+      if (d.more) y += narrow ? 204 : 48; // On a phone five lines of 40 px and 4 px of padding.
     }
     return { rows: heads, bands: at, height: y, pitch: size.pitch };
   }, [departments, narrow]);

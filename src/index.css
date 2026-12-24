@@ -758,11 +758,14 @@ button.fact:active { opacity: 0.7; }
 
 /* Timetable: stations down, days across, a line for every client */
 .timetable { position: relative; margin-top: var(--space-12); letter-spacing: 0; } /* relative: hidden text stays inside the page that scrolls */
+.timetable { --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1); } /* ordered: nothing here answers in under 150 ms */
 .tt-figures { display: flex; align-items: baseline; gap: clamp(24px, 3.4vw, 48px); min-height: 92px; }
 .tt-figure:not(.is-main) { min-width: 0; }
+/* A line that is there but clear can fade in. */
+.timetable :where(a:not(.btn), .tt-when button) { text-decoration: underline transparent; text-underline-offset: 3px; transition: color var(--transition-fast), text-decoration-color var(--transition-fast); }
 /* Underlined means it can be pressed, as in the figures. */
-:is(.tt-figures, .tt-dept) a, .tt-when button { color: var(--text-quiet); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 28%, transparent); }
-.timetable :is(a:not(.btn), .tt-when button):hover { color: var(--text-primary); text-decoration: underline currentColor; text-underline-offset: 3px; }
+:is(.tt-figures, .tt-dept) a, .tt-when button { color: var(--text-quiet); text-decoration-color: color-mix(in srgb, currentColor 28%, transparent); }
+.timetable :is(a:not(.btn), .tt-when button):hover { color: var(--text-primary); text-decoration-color: currentColor; }
 /* On white the green of the large figure is too light for small sums. */
 :root:not([data-theme="dark"]) .timetable span.is-money { color: color-mix(in srgb, var(--color-success) 88%, #000); }
 .tt-value { font-size: 24px; line-height: 32px; letter-spacing: -0.02em; color: var(--text-primary); font-variant-numeric: tabular-nums; }
@@ -887,15 +890,15 @@ button.fact:active { opacity: 0.7; }
   .tt-when { position: relative; }
   .tt-when > .tt-pill { right: auto; left: calc(var(--space-4) * -1 - 1px); transform: translateX(-50%); }
   .tt-dept { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; padding-top: var(--space-1); margin-right: -16px; padding-right: 16px; white-space: normal; }
-  /* Room for a finger here too: the first link reaches up over the department's name, the last one down. */
-  .tt-dept > span { margin: -28px -4px; padding: 28px 4px; text-wrap: balance; }
-  .tt-dept a:first-child { padding-top: 24px; }
-  .tt-dept a:last-child:not(:first-child) { position: relative; padding-bottom: 24px; }
-  .tt-dept a:not(:only-child), .tt-more a { white-space: nowrap; }
+  /* Room for a finger here too: the first link reaches up over the department's name, the others down over a second line of their own. */
+  .tt-dept > span { margin: -28px -4px; padding: 28px 4px; }
+  .tt-dept a { padding-top: 24px; }
+  .tt-dept > span > span { display: block; min-height: 40px; }
+  .tt-dept > span > span > a { position: relative; padding: 0 0 24px; }
   .tt-stations li > * { display: grid; grid-template-columns: var(--digits) minmax(0, 1fr); align-content: center; gap: 0 var(--space-2); line-height: 18px; }
   .tt-worth { grid-column: 2; margin: 0; }
   .tt-more { height: 204px; line-height: 40px; }
-  .tt-more a { padding: 12px 0; }
+  .tt-more a { padding: 12px 0; white-space: nowrap; }
   .tt-foot { align-items: flex-start; position: sticky; bottom: 0; background: var(--bg-app); min-height: 92px; padding: var(--space-2) 0; }
 }
 @media (max-width: 899px) and (hover: hover) { .line-scroll, .tt-plot { scrollbar-width: thin; } }

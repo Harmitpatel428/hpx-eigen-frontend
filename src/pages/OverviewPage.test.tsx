@@ -105,7 +105,7 @@ beforeEach(() => {
   vi.mocked(processService.listMyComponents).mockResolvedValue([]);
 });
 
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('what shows follows permissions', () => {
   it('admin sees every figure and station once, each linked to its list', async () => {
@@ -159,6 +159,22 @@ describe('what shows follows permissions', () => {
     await settled();
     expect(figure('Win rate').text).toContain('1,240 won, 1,100 lost in 90 days');
     expect(board().getByRole('link', { name: 'Case stages: 1,234 past the deadline, 1,050 close to it' })).toBeTruthy();
+  });
+
+  it.each([
+    ['', 88], ['QUALIFIED', 88], ['QUALIFIED CONVERTED', 128], ['FOLLOW_UP QUALIFIED CONVERTED', 168], ['CALL_BACK_REQUESTED QUALIFIED', 148], // that name takes a line more
+  ])('on a phone the Sales note has room for a finger on every link, from the first moment its rows show: %s', async (stages, height) => {
+    const more = stages.split(' ').filter(Boolean);
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    let answer!: (by: any) => void;
+    vi.mocked(leadService.stageCounts).mockReturnValue(new Promise(r => { answer = r; }));
+    renderPage(ADMIN);
+    await waitFor(() => expect(figure('Win rate').text).toContain('75%'));
+    expect(document.querySelector('.tt-dept')).toBeNull();
+    answer({ NEW: 1, ...Object.fromEntries(more.map(s => [s, 5])) });
+    await settled();
+    const sales = document.querySelector<HTMLElement>('.tt-dept')!;
+    expect([sales.querySelectorAll('a').length, sales.style.height]).toEqual([1 + more.length, `${height}px`]);
   });
 
   it('figures without any client list: the sentence comes from the figures and no client is asked for', async () => {

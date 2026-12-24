@@ -181,6 +181,21 @@ describe('words on the drawing', () => {
     expect(said([undated(400), undated(403)])).toEqual([['date not recorded', 'left']]);
     expect(said([win(400, 'A', { texts: ['A, won'] }), win(400, 'B', { texts: ['B, won'] })])).toEqual([]);
   });
+  it.each([[0, 0], [0, 4], [3, 0], [3, 4]])('lets one word speak for two finished cases %i px and %i px apart, whose dots are both drawn', (dx, dy) => {
+    const a = { x: 400, y: 50 }, b = { x: 400 + dx, y: 50 + dy };
+    const done = (m: { x: number; y: number }): Word => ({ kind: 'completed', ...m, texts: ['completed'], line: [], marks: [m] });
+    expect(said([done(a), done(b)], { marks: [a, b] })).toEqual([['completed', 'right']]);
+    // The other dot belongs to a win: "completed" is not true of it.
+    expect(said([done(a), win(b.x, 'B', { y: 300, marks: [b] })], { marks: [a, b] }).map(([text]) => text)).not.toContain('completed');
+    // Nor of the win of a case that was completed on another day.
+    const later = { x: 600, y: 50 };
+    expect(said([done(a), { ...done(later), marks: [later, b] }], { marks: [a, b, later] })).toHaveLength(1);
+  });
+  it('covers the dot of a silent one with the bare word only, never with a name', () => {
+    const crowd = Array.from({ length: 13 }, (_, i) => { const m = { x: i ? 400 - i * 25 : 403, y: 50 }; return win(m.x, 'A', { marks: [m] }); });
+    crowd[1] = win(400, 'B', { marks: [{ x: 400, y: 50 }] });
+    expect(said(crowd, { marks: crowd.flatMap(w => w.marks!) })).toEqual([['won', 'right']]);
+  });
   it('still keeps off the marks of those the latest speaks for', () => {
     expect(said(Array.from({ length: 13 }, (_, i) => win(770 - i * 20, 'x')))).toEqual([]);
   });

@@ -254,7 +254,8 @@ export function placeWords(words: Word[], o: { width: number; dotted: Point[][];
   const covers = (w: Word, s: PlacedWord) => {
     const same = (v: { x: number }) => bare(w, s.text) && Math.abs(v.x - w.x) < SPOT, near = (m: { x: number; y: number }) => gap(m, s) < gap(w, s) + 4;
     return words.some(v => v !== w && !(v.kind === w.kind && same(v)) && near(v))
-      || !!o.marks?.some(m => !w.marks?.includes(m) && !(w.kind === 'won' && same(m)) && near(m))
+      // A dot at this spot is spoken for when it belongs to a word that says the same.
+      || !!o.marks?.some(m => !w.marks?.includes(m) && !(same(m) && words.some(v => v.kind === w.kind && same(v) && v.marks?.includes(m))) && near(m))
       || spoke.some(v => v.kind === w.kind && same(v) && Math.abs(v.y - w.y) < 14);
   };
   return sorted.filter(speaks).flatMap(w => {
