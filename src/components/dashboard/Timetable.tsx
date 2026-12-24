@@ -73,15 +73,26 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
       // Won leads keep their stage, so a stage can hold more leads than open deals.
       const total = by && Object.values(by).reduce((a, b) => a + b, 0);
       const wider = by ? open.filter(s => by[s.key] > (s.count ?? 0)) : [];
-      const all = plural(total || 0, 'lead'), links = wider.map(s => `${formatNumber(by![s.key])} ${s.label}`);
-      // Beside the name there is room for three links once they leave out what the rows say anyway.
-      const brief = !narrow && links.length > 1;
+      const all = plural(total || 0, 'lead');
+      const links = wider.map(s => ({ key: s.key, name: `${formatNumber(by![s.key])} ${s.label}`, won: s.open ? `(${formatNumber(by![s.key] - (s.count ?? 0))} won)` : '' }));
+      // Beside the name there is room for 38 characters. Longer notes leave out what the rows say anyway.
+      const brief = !narrow && [`All ${all}`, ...links.map(l => `${l.name} ${l.won}`)].join(', ').length > 38;
       out.push({
         name: 'Sales',
-        note: !!total && <><Link to="/leads">{total > 1 && !brief && 'All '}{all}</Link>{wider.length > 0 && ', '}{wider.map((s, i) => <span key={s.key}><Link to={`/leads?stage=${s.key}`}>{links[i]}</Link>{s.open && !brief && <> <span className="whitespace-nowrap">({formatNumber(by![s.key] - (s.count ?? 0))} won)</span></>}{i < wider.length - 1 && ', '}</span>)}</>,
-        // On a phone every link after the first has 40 px to itself; the two longest names take a line more. Elsewhere 35 characters always fit on a line.
-        tall: narrow ? wider.length ? 48 + wider.reduce((h, s) => h + (s.label.length > 15 ? 60 : 40), 0) : undefined
-          : brief ? 20 * links.reduce(([n, at], t) => (at + t.length > 35 ? [n + 1, t.length + 2] : [n, at + t.length + 2]), [1, all.length + 2])[0] : undefined,
+        note: !!total && <>
+          <Link to="/leads">{total > 1 && !brief && 'All '}{all}</Link>{links.length > 0 && ', '}
+          {links.map((l, i) => (
+            <span key={l.key}>
+              {/* A block is left out whole where wide digits still need more room; it is never cut. */}
+              <Link to={`/leads?stage=${l.key}`}>{l.name}</Link>{l.won && !brief && <> <span className="inline-block">{l.won}</span></>}{i < links.length - 1 && ', '}
+            </span>
+          ))}
+        </>,
+        tall: narrow
+          // On a phone every link after the first has 40 px to itself; the two longest names take a line more.
+          ? links.length ? 48 + wider.reduce((h, s) => h + (s.label.length > 15 ? 60 : 40), 0) : undefined
+          // Elsewhere 35 characters without brackets always fit on a line.
+          : brief ? 20 * links.reduce(([n, at], { name }) => (at + name.length > 35 ? [n + 1, name.length + 2] : [n, at + name.length + 2]), [1, all.length + 2])[0] : undefined,
         stations: [
           ...open.filter(s => s.key === 'NEW' || used(s)),
           ...[{ key: 'DISQUALIFIED', label: stationLabel('DISQUALIFIED'), count: by && (by.DISQUALIFIED ?? 0), to: '/leads?stage=DISQUALIFIED' }].filter(used),

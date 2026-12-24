@@ -175,6 +175,18 @@ describe('what shows follows permissions', () => {
     expect([sales.querySelector('span')!.textContent, sales.querySelectorAll('a').length, sales.style.height]).toEqual([text, 1 + Object.keys(more).length, `${height}px`]);
   });
 
+  it.each([
+    [270, 150, 110, 'All 270 leads, 150 Qualified (110 won)'],
+    [1466, 1104, 1100, '1,466 leads, 1,104 Qualified'],
+  ])('on desktop the Sales note is shortened before a figure is cut: %i leads', async (total, qualified, won, text) => {
+    metrics = { ...SALES, pipelineByStage: [{ stage: 'NEW', count: total - qualified, value: 0 }, { stage: 'QUALIFIED', count: qualified - won, value: 0 }] };
+    vi.mocked(leadService.stageCounts).mockResolvedValue({ NEW: total - qualified, QUALIFIED: qualified } as any);
+    renderPage(ADMIN);
+    await settled();
+    const sales = document.querySelector<HTMLElement>('.tt-dept')!;
+    expect([sales.querySelector('span')!.textContent, sales.style.height]).toEqual([text, '20px']);
+  });
+
   it.each([[3, 2, '3 stages late, 2 at risk', 20], [88888, 1, '88,888 stages late, 1 at risk', 20], [88888, 88888, '88,888 stages late, 88,888 at risk', 40]])('on desktop the Documentation note shows both figures: %i and %i', async (overdueStages, atRiskStages, text, height) => {
     vi.mocked(documentationService.getDashboardKPIs).mockResolvedValue({ ...DOCS, overdueStages, atRiskStages } as any);
     renderPage(ADMIN);
