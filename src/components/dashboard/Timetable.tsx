@@ -98,7 +98,7 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
       const late = k?.overdueStages ?? 0, risk = k?.atRiskStages ?? 0;
       out.push({
         name: 'Documentation',
-        note: late + risk > 0 && <Link to="/reports" className={late ? 'is-late' : undefined}>Case stages: {late} past the deadline, {risk} close to it</Link>,
+        note: late + risk > 0 && <Link to="/reports" className={late ? 'is-late' : undefined}>Case stages: {formatNumber(late)} past the deadline, {formatNumber(risk)} close to it</Link>,
         stations: [
           ...[{ key: 'INCOMING', label: stationLabel('INCOMING'), count: onLine('Documentation', 'INCOMING'), to: '/documentation?status=INCOMING' }].filter(used),
           { key: 'ACTIVE', label: 'Active', count: k?.activeCases, to: '/documentation?status=ACTIVE' },
@@ -205,7 +205,7 @@ const Figures: React.FC<{ m: SalesMetrics; mode: TimetableMode; onMode?: (m: Tim
         to={m.dealsWithoutValue ? '/leads?deal=no_value' : '/leads?deal=open'} note={m.dealsWithoutValue ? `${plural(m.dealsWithoutValue, 'deal')} ${m.dealsWithoutValue === 1 ? 'has' : 'have'} no value` : m.activeDeals ? 'Every deal has a value' : 'See open deals'}
         hint="Draw each deal as thick as its value" {...press('value', m.pipelineValue > 0)} />
       <Figure dated title="Active deals" value={formatNumber(past ?? m.activeDeals)} to="/leads?deal=open" note="See open deals" />
-      <Figure title="Win rate" value={m.winRate === null ? null : `${m.winRate}%`} empty="No closed deals yet" to="/leads?deal=closed" note={none ? 'Last 90 days' : `${m.wonCount} won, ${m.lostCount} lost in 90 days`}
+      <Figure title="Win rate" value={m.winRate === null ? null : `${m.winRate}%`} empty="No closed deals yet" to="/leads?deal=closed" note={none ? 'Last 90 days' : `${formatNumber(m.wonCount)} won, ${formatNumber(m.lostCount)} lost in 90 days`}
         hint="Show only the deals won and lost" {...press('closed', !none)} />
       <Figure title="Average velocity" value={m.avgVelocityDays === null ? null : m.avgVelocityDays < 1 ? 'Under 1 day' : plural(m.avgVelocityDays, 'day')} empty={none ? 'No closed deals yet' : 'No won deals yet'} to="/leads?deal=won" note="Creation to won, last 90 days"
         hint="Start every won deal on the same day" {...press('velocity', m.wonCount > 0)} />
@@ -283,7 +283,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
       heads.set(d.name, { top: y, height: head });
       y += head;
       for (const s of d.stations) { at.set(s.key, { top: y, height: size.heights[i] }); y += size.heights[i++]; }
-      if (d.more) y += narrow ? 124 : 48;
+      if (d.more) y += narrow ? 204 : 48;
     }
     return { rows: heads, bands: at, height: y, pitch: size.pitch };
   }, [departments, narrow]);
@@ -551,7 +551,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
               : query.isPending ? 'Loading each client\'s journey'
               : back ? `Who stood where at the close of ${date}. Values and rates are today's, so they are dimmed.`
                 : mode === 'value' ? 'The thicker the line, the more the deal is worth. A dashed deal has no value yet.'
-                : mode === 'closed' ? `The deals that closed in the last 90 days: ${m!.wonCount} won, ${m!.lostCount} lost.`
+                : mode === 'closed' ? `The deals that closed in the last 90 days: ${formatNumber(m!.wonCount)} won, ${formatNumber(m!.lostCount)} lost.`
                 : mode === 'velocity' ? 'Every won deal starts on the same day and stops when it was won. The straight line is the average.'
                 : `Each line is a client: flat is waiting, a slope is moving on, faint is past. ${narrow ? 'Swipe the drawing' : 'Drag Today'} to see an earlier day.${data?.named ? ` ${formatNumber(data.named)} of ${formatNumber(data.journeys.length)} can be picked.` : ''}`}
           </p>

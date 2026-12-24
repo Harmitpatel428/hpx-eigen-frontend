@@ -152,6 +152,15 @@ describe('what shows follows permissions', () => {
     expect(board().getByRole('link', { name: '1 blocked' }).getAttribute('href')).toBe('/process?status=BLOCKED');
   });
 
+  it('writes thousands the same way in every count', async () => {
+    metrics = { ...SALES, wonCount: 1240, lostCount: 1100 };
+    vi.mocked(documentationService.getDashboardKPIs).mockResolvedValue({ ...DOCS, overdueStages: 1234, atRiskStages: 1050 } as any);
+    renderPage(ADMIN);
+    await settled();
+    expect(figure('Win rate').text).toContain('1,240 won, 1,100 lost in 90 days');
+    expect(board().getByRole('link', { name: 'Case stages: 1,234 past the deadline, 1,050 close to it' })).toBeTruthy();
+  });
+
   it('figures without any client list: the sentence comes from the figures and no client is asked for', async () => {
     renderPage(['opportunity:view']);
     await waitFor(() => expect(headline()).toBe('Good morning. Your active pipeline is currently sitting at ₹12,50,000.'));
