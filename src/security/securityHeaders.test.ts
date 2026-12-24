@@ -45,7 +45,8 @@ describe('frontend security headers (vercel.json)', () => {
     const inline = [...indexHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) =>
       `'sha256-${createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
     expect(inline.length).toBeGreaterThan(0);
-    expect(d['script-src']).toEqual(["'self'", ...inline]); // editing the inline script must update the hash
+    // Turnstile's script is the one outside script: the public forms load it when a field is touched.
+    expect(d['script-src']).toEqual(["'self'", ...inline, 'https://challenges.cloudflare.com']); // editing the inline script must update the hash
     expect(d['script-src']).not.toContain("'unsafe-inline'");
     expect(d['script-src']).not.toContain("'unsafe-eval'");
   });
@@ -56,6 +57,7 @@ describe('frontend security headers (vercel.json)', () => {
     expect(d['default-src']).toEqual(["'self'"]);
     expect(d['connect-src']).toEqual(expect.arrayContaining(["'self'", R2]));          // API + presigned uploads
     expect(d['frame-src']).toEqual(expect.arrayContaining(['blob:', R2]));             // document viewer + mandate preview
+    expect(d['frame-src']).toContain('https://challenges.cloudflare.com');              // the CAPTCHA draws itself in a frame
     expect(d['img-src']).toEqual(expect.arrayContaining(["'self'", 'data:', 'blob:', R2]));
     expect(d['worker-src']).toEqual(expect.arrayContaining(['blob:']));                 // a bundled lib starts a blob: worker
     expect(d['style-src']).toEqual(expect.arrayContaining(['https://fonts.googleapis.com']));

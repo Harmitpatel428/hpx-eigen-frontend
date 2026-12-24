@@ -111,6 +111,13 @@ export function LeadsPage() {
       .finally(() => { if (live) dropParam('leadId'); });
     return () => { live = false; };
   }, [linkedLeadId, dropParam]);
+  // "Add your first client" on the welcome page (?new=1): open the empty form, then drop the param.
+  const wantsNewLead = searchParams.has('new');
+  useEffect(() => {
+    if (!wantsNewLead) return;
+    setModal({ mode: 'create' });
+    dropParam('new');
+  }, [wantsNewLead, dropParam]);
   const setSelectedStage = useCallback((stage: LeadStage | '') => {
     saveStageFilter(stage);
     setSelectedStageState(stage);

@@ -69,9 +69,10 @@ const toSend = (doc: { state: string }) => doc.state === 'SEND' || doc.state ===
 
 /**
  * One client's file. Sign-up, Settings, the staff preview and the portal itself all show this same view,
- * so a preview is what the client sees. `cut`: which rings engrave themselves on arrival.
+ * so a preview is what the client sees. `cut`: which rings engrave themselves on arrival. `sealOf`: the name
+ * the seal is drawn from, where that waits for a pause in typing.
  */
-export function FileView({ firm, file, lang, cut }: { firm: PortalFirm; file: PortalFile; lang: Lang; cut?: 'all' | 'newest' }) {
+export function FileView({ firm, file, lang, cut, sealOf = firm.name }: { firm: PortalFirm; file: PortalFile; lang: Lang; cut?: 'all' | 'newest'; sealOf?: string }) {
   const say = words[lang];
   const { title, lines } = lead(lang, firm.name, file);
   const where = firm.contact.email ?? (firm.contact.phone && showPhone(firm.contact.phone));
@@ -90,7 +91,7 @@ export function FileView({ firm, file, lang, cut }: { firm: PortalFirm; file: Po
         <p className="file-id">{say.caseId} <span translate="no">{file.caseNumber}</span></p>
       </div>
       <div className="file-seal">
-        <Seal name={firm.name} color={firm.color} size={320} done={file.done} started={['IN_REVIEW', 'PROCESSING', 'BACK'].includes(file.state)} cut={cut} label={say.stages(file.done)} />
+        <Seal key={sealOf} name={sealOf} color={firm.color} size={320} done={file.done} started={['IN_REVIEW', 'PROCESSING', 'BACK'].includes(file.state)} cut={cut} label={say.stages(file.done)} />
       </div>
       <div className="file-parts">
         {file.history.length > 0 && (
