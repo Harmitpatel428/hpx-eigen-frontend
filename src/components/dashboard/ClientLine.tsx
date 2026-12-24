@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FLAT, GRID, SETTLE_MS, places, sagAt, settledModes, shape, stretches, swing, weightOf, type Modes } from '../../domain/clientLine';
-import { daysLateText, dueText, lineStage, plural, recordPath, subjectText, type ClientLineData, type LineClient, type LineDept, type LineGroup } from '../../hooks/useClientLine';
+import { formatCurrency } from '../../utils/crm';
+import { daysLateText, dueText, hasValue, lineStage, plural, recordPath, subjectText, type ClientLineData, type LineClient, type LineDept, type LineGroup, type LineView } from '../../hooks/useClientLine';
 
 const HEIGHT = 200;
 /** Where the straight line runs. The cap (96 px) and the largest mark fit below it. */
@@ -21,14 +22,19 @@ const PLAYED = 'hpx:line-settled';
 const played = () => { try { return !!sessionStorage.getItem(PLAYED); } catch { return true; } };
 const rememberPlayed = () => { try { sessionStorage.setItem(PLAYED, '1'); } catch { /* storage unavailable */ } };
 
-/** Runs once the page has drawn its text and figures, so the swing never competes with them. */
+/** Runs once the page has drawn its text and figures in its own font, so the swing never competes with them. */
 const whenIdle = (cb: () => void) => {
-  if (!window.requestIdleCallback) { const t = setTimeout(cb, 150); return () => clearTimeout(t); }
-  const id = window.requestIdleCallback(cb, { timeout: 2000 });
-  return () => window.cancelIdleCallback(id);
+  let live = true;
+  const idle = (f: () => void) => { if (window.requestIdleCallback) window.requestIdleCallback(f, { timeout: 2000 }); else setTimeout(f, 150); };
+  const font = () => Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 2000))]);
+  idle(() => { void font().then(() => idle(() => { if (live) cb(); })); });
+  return () => { live = false; };
 };
 
-interface Entry { key: string; dept: LineDept; x: number; s: number[]; weight: number; late: number; client?: LineClient; group?: LineGroup }
+/** All the money together pulls about as hard as fifteen clients late by weeks, so its shape says where it sits. */
+const MONEY = 50;
+
+interface Entry { key: string; dept: LineDept; x: number; s: number[]; weight: number; /** Mark radius. */ r: number; late: number; value: number; client?: LineClient; group?: LineGroup }
 
 const LISTS: Record<LineDept, (stage: string | null) => string> = {
   Sales: s => `/leads?stage=${s}`, Documentation: s => `/documentation?status=${s}`,
@@ -39,12 +45,14 @@ const titleOf = (e: Entry) => e.client ? e.client.name : plural(e.group!.count, 
 const statusOf = (e: Entry) => e.group ? (e.late ? `${e.late} overdue` : 'None overdue') : e.late ? daysLateText(e.late) : 'On time';
 const nextOf = (e: Entry) => e.group ? 'Open the list' : e.client!.next ? `Next: ${subjectText(e.client!.next.subject)}, ${e.late ? 'was due' : 'due'} ${dueText(e.client!.next)}` : 'Nothing planned';
 const placeOf = (e: Entry) => `${e.dept}, ${lineStage(e.dept, (e.client ?? e.group!).stage)}`;
-const describe = (e: Entry) => `${titleOf(e)}. ${placeOf(e)}. ${statusOf(e)}. ${nextOf(e)}`;
+const describe = (e: Entry) => `${titleOf(e)}. ${placeOf(e)}. ${e.value ? `${formatCurrency(e.value)}. ` : ''}${statusOf(e)}. ${nextOf(e)}`;
 
-function layOut(data: ClientLineData, narrow: boolean) {
+function layOut(data: ClientLineData, narrow: boolean, view: LineView) {
   const all: { dept: LineDept; client?: LineClient; group?: LineGroup }[] = data.clients.map(client => ({ dept: client.dept, client }));
   [...data.groups].reverse().forEach(group => all.splice(group.at, 0, { dept: group.dept, group }));
   const byDept = data.departments.map(d => all.filter(e => e.dept === d));
+  const total = all.reduce((n, e) => n + (e.client ?? e.group!).value, 0);
+  const largest = Math.max(1, ...data.clients.map(c => c.value));
   const wide = groupRoom(data.clients.length, data.groups.length, 820);
   const room = byDept.map(es => {
     const groups = es.filter(e => e.group).length;
@@ -54,26 +62,35 @@ function layOut(data: ClientLineData, narrow: boolean) {
   const parts = stretches(room.map(r => r.reduce((a, b) => a + b, 0)), narrow);
   const entries: Entry[] = byDept.flatMap((es, d) => {
     const xs = places(parts[d], room[d]);
-    return es.map((e, i) => ({
-      ...e, key: e.client?.id ?? `${e.dept}:${e.group!.stage}`, x: xs[i], s: shape(xs[i]),
-      late: e.client?.late ?? e.group!.late, weight: e.group?.weight ?? weightOf(e.client!.late),
-    }));
+    return es.map((e, i) => {
+      const { late, value } = e.client ?? e.group!;
+      const waited = e.group?.weight ?? weightOf(late);
+      return {
+        ...e, key: e.client?.id ?? `${e.dept}:${e.group!.stage}`, x: xs[i], s: shape(xs[i]), late, value,
+        weight: view === 'waiting' ? waited : total && (MONEY * value) / total,
+        r: 3.5 + (view === 'waiting' ? waited : 5 * Math.sqrt(value / largest)),
+      };
+    });
   });
   const depts = data.departments.map((name, d) => ({
     name, ...parts[d],
     count: byDept[d].reduce((n, e) => n + (e.group?.count ?? 1), 0),
     late: byDept[d].reduce((n, e) => n + (e.group?.late ?? (e.client!.late ? 1 : 0)), 0),
   }));
-  // The client the page's headline names.
-  const heaviest = entries.findIndex(e => e.client && e.client.id === data.overdue.items[0]?.clientId);
+  // The client the page's headline names, or the largest deal.
+  const heaviest = entries.findIndex(e => e.client && (view === 'waiting' ? e.client.id === data.overdue.items[0]?.clientId : e.value === largest));
   return { entries, depts, heaviest, modes: settledModes(entries.filter(e => e.weight > 0)) };
 }
 
 /** Every client in progress as one mark on a line fixed at both ends; overdue clients pull it down. */
-export const ClientLine: React.FC<{ data?: ClientLineData; departments: LineDept[]; /** Changes when a follow-up is done or put back: the line then swings to its new shape. */ stir: unknown }> = ({ data, departments, stir }) => {
+export const ClientLine: React.FC<{
+  data?: ClientLineData; departments: LineDept[]; view: LineView; onView: (v: LineView) => void;
+  /** Changes when a follow-up is done or put back, or the view changes: the line then swings to its new shape. */
+  stir: unknown;
+}> = ({ data, departments, view, onView, stir }) => {
   const navigate = useNavigate();
   const narrow = useSyncExternalStore(subscribe, isNarrow, () => false);
-  const line = useMemo(() => data && layOut(data, narrow), [data, narrow]);
+  const line = useMemo(() => data && layOut(data, narrow, view), [data, narrow, view]);
   const entries = useMemo(() => line?.entries ?? [], [line]);
   const heaviest = line?.heaviest ?? -1;
   const [active, setActive] = useState<number | null>(null);
@@ -99,7 +116,7 @@ export const ClientLine: React.FC<{ data?: ClientLineData; departments: LineDept
     entries.forEach((e, i) => {
       const y = (BASE + sagAt(modes, e.s)).toFixed(2);
       marks.current[i]?.setAttribute(e.group ? 'y' : 'cy', y);
-      if (e.late) threads += `M${(e.x * 1000).toFixed(1)} ${i === heaviest ? BASE - 12 : BASE}V${y}`;
+      if (e.weight) threads += `M${(e.x * 1000).toFixed(1)} ${i === heaviest ? BASE - 12 : BASE}V${y}`;
     });
     hangers.current?.setAttribute('d', threads);
     if (shown) {
@@ -135,17 +152,17 @@ export const ClientLine: React.FC<{ data?: ClientLineData; departments: LineDept
   }, [line, stir]);
 
   const show = (i: number | null) => { setActive(i); return i; };
-  // One department fills the screen: bring the right one in, starting with the longest wait.
+  // One department fills the screen: bring the right one in, the longest wait or the largest deal first.
   const reveal = useCallback((x: number) => {
     const el = scroller.current, d = line?.depts.find(p => x >= p.start && x < p.start + p.width);
     if (narrow && el && d) el.scrollLeft = d.start * el.scrollWidth;
   }, [line, narrow]);
-  const revealed = useRef(false);
+  const revealed = useRef<LineView>(undefined);
   useEffect(() => {
-    if (!narrow || revealed.current || heaviest < 0) return;
-    revealed.current = true;
+    if (!narrow || revealed.current === view || heaviest < 0) return;
+    revealed.current = view;
     reveal(entries[heaviest].x);
-  }, [narrow, heaviest, entries, reveal]);
+  }, [narrow, view, heaviest, entries, reveal]);
 
   const nearest = (e: React.PointerEvent | React.MouseEvent): number | null => {
     const box = track.current!.getBoundingClientRect();
@@ -169,34 +186,39 @@ export const ClientLine: React.FC<{ data?: ClientLineData; departments: LineDept
   const onFocus = (e: React.FocusEvent) => { if (active === null && entries.length && e.currentTarget.matches(':focus-visible')) show(Math.max(0, heaviest)); };
 
   const dense = entries.length > 60 ? 0.6 : 1;
-  const drawn = useMemo(() => entries.map((e, i) => e.group ? (
+  const drawn = useMemo(() => { const on = (e: Entry) => (!e.weight ? '' : view === 'waiting' ? ' is-late' : ' is-money'); return entries.map((e, i) => e.group ? (
     <svg key={e.key} ref={el => { marks.current[i] = el; }} x={`${e.x * 100}%`} y={BASE} overflow="visible">
-      <rect x={-17} y={-10} width={34} height={20} rx={10} className={e.late ? 'line-group is-late' : 'line-group'} />
+      <rect x={-17} y={-10} width={34} height={20} rx={10} className={`line-group${on(e)}`} />
       <text textAnchor="middle" dy="0.35em" className="line-group-count">{e.group.count}</text>
     </svg>
   ) : (
     <circle key={e.key} ref={el => { marks.current[i] = el; }} cx={`${e.x * 100}%`} cy={BASE}
-      r={(e.late ? 3.5 + e.weight : 3.5) * dense} strokeWidth={1.5 * dense * dense} className={e.late ? 'line-mark is-late' : 'line-mark'} />
-  )), [entries, dense]);
+      r={e.r * dense} strokeWidth={1.5 * dense * dense} className={`line-mark${on(e)}`} />
+  )); }, [entries, dense, view]);
+
+  const spoken = useMemo(() => entries.map(e => <li key={e.key}>{describe(e)}</li>), [entries]);
 
   const details = shown && (
     <>
       <div>
         <p className="line-card-name">{titleOf(shown)}</p>
         <p>{placeOf(shown)}</p>
+        {shown.value > 0 && <p className="is-money">{formatCurrency(shown.value)}</p>}
         <p className={shown.late ? 'is-late' : undefined}>{statusOf(shown)}</p>
         <p>{nextOf(shown)}</p>
       </div>
       {byTouch && <Link className="btn btn-secondary" to={pathOf(shown)}>{shown.client ? 'Open client' : 'Open list'}</Link>}
     </>
   );
-  const note = data && `Each mark is a client; the bigger a red mark, the longer the wait. Late clients pull the line down, and a straight line means everyone is on time.${narrow ? ' Pick a mark to see who it is.' : ''}`;
+  const note = data && `${view === 'waiting'
+    ? 'Each mark is a client; the bigger a red mark, the longer the wait. Late clients pull the line down, and a straight line means everyone is on time.'
+    : 'A green mark is an open deal with a value; the bigger it is, the more the deal is worth. The line dips towards the money.'}${narrow ? ' Pick a mark to see who it is.' : ''}`;
   const top = heaviest >= 0 ? entries[heaviest] : undefined;
   const edge = (x: number) => (x < 0.16 ? 'at-start' : x > 0.84 ? 'at-end' : '');
   const names = line?.depts ?? stretches(departments.map(() => 1), narrow).map((p, i) => ({ ...p, name: departments[i], count: undefined, late: 0 }));
 
   return (
-    <section className="client-line" aria-label="Client line">
+    <section className={data ? 'client-line' : 'client-line is-loading'} aria-label="Client line">
       <div ref={scroller} className="line-scroll">
         <div ref={track} className="line-track" style={{ '--departments': names.length } as React.CSSProperties}>
           {names.map(d => (
@@ -219,16 +241,16 @@ export const ClientLine: React.FC<{ data?: ClientLineData; departments: LineDept
             <svg width="100%" height={HEIGHT} aria-hidden="true" focusable="false">
               <svg viewBox={`0 0 1000 ${HEIGHT}`} width="100%" height={HEIGHT} preserveAspectRatio="none">
                 <path className="line-straight" d={`M0 ${BASE}H1000`} />
-                <path ref={hangers} className="line-hanger" />
+                <path ref={hangers} className={view === 'waiting' ? 'line-hanger is-late' : 'line-hanger is-money'} />
                 <path ref={curve} className="line-curve" />
                 <path className="line-peg" d={`M0 ${BASE - 8}v16M1000 ${BASE - 8}v16${names.slice(1).map(d => `M${d.start * 1000} ${BASE - 5}v10`).join('')}`} />
               </svg>
               {drawn}
-              {shown?.client && <circle ref={ring} cx={`${shown.x * 100}%`} r={(3.5 + shown.weight) * dense + 4} className="line-ring" />}
+              {shown?.client && <circle ref={ring} cx={`${shown.x * 100}%`} r={shown.r * dense + 4} className="line-ring" />}
             </svg>
           </div>
           {top && !(shown && !narrow && shown === top) && (
-            <p className={`line-first ${edge(top.x)}`} style={{ left: `${top.x * 100}%`, top: BASE - 34 }} aria-hidden="true">{top.client!.name}</p>
+            <p className={`line-first ${edge(top.x)}`} style={{ left: `${top.x * 100}%`, top: BASE - 34 }} aria-hidden="true">{top.client!.name}{view === 'value' && <span className="is-money"> {formatCurrency(top.value)}</span>}</p>
           )}
           {!narrow && shown && (
             <div ref={card} className={`line-card ${edge(shown.x)}`} style={{ left: `${shown.x * 100}%`, pointerEvents: byTouch ? 'auto' : 'none' }}>{details}</div>
@@ -236,8 +258,15 @@ export const ClientLine: React.FC<{ data?: ClientLineData; departments: LineDept
         </div>
       </div>
       {/* Without room for a card the client takes the note's place, so nothing below moves. */}
-      <div className="line-note">{(narrow && details) || <p>{note}</p>}</div>
-      <ol className="sr-only" aria-label="Clients on the line">{entries.map(e => <li key={e.key}>{describe(e)}</li>)}</ol>
+      <div className="line-foot">
+        <div className="line-note">{(narrow && details) || <p>{note}</p>}</div>
+        {hasValue(data) && (
+          <div className="line-views" role="group" aria-label="What the line shows">
+            {(['waiting', 'value'] as const).map(v => <button key={v} type="button" aria-pressed={v === view} onClick={() => onView(v)}>{v === 'waiting' ? 'Waiting' : 'Value'}</button>)}
+          </div>
+        )}
+      </div>
+      <ol className="sr-only" aria-label="Clients on the line">{spoken}</ol>
     </section>
   );
 };

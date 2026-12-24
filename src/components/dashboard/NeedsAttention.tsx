@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/context/AuthContext';
+import { formatCurrency } from '../../utils/crm';
 import { daysLateText, dueText, itemKey, recordPath, subjectText, type ClientLineData, type LineDept, type OverdueItem } from '../../hooks/useClientLine';
 
 const LIMIT = 5;
@@ -11,7 +12,7 @@ const EDIT: Record<LineDept, string> = { Sales: 'lead:edit', Documentation: 'doc
 const dayFromNow = (n: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(Date.now() + n * 86_400_000);
 
 /** Overdue follow-ups, longest wait first. */
-export const NeedsAttention: React.FC<{ overdue: ClientLineData['overdue']; onDone: (item: OverdueItem, date?: string) => void }> = ({ overdue, onDone }) => {
+export const NeedsAttention: React.FC<{ data: ClientLineData; onDone: (item: OverdueItem, date?: string) => void }> = ({ data: { overdue, clients }, onDone }) => {
   const { permissions } = useAuth();
   const [all, setAll] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
@@ -38,11 +39,12 @@ export const NeedsAttention: React.FC<{ overdue: ClientLineData['overdue']; onDo
         <ul>
           {rows.map(item => {
             const key = itemKey(item);
+            const worth = clients.find(c => c.id === item.clientId)?.value;
             return (
               <li key={key} className="attention-item">
                 <Link to={recordPath(item.dept, item.clientId, item.caseId)} className="attention-link">
                   <span className="attention-name">{item.name}</span>
-                  <span className="attention-what">{item.dept}: {subjectText(item.subject)}</span>
+                  <span className="attention-what">{item.dept}: {subjectText(item.subject)}{worth ? <span className="is-money">{formatCurrency(worth)}</span> : null}</span>
                 </Link>
                 {asking === key
                   ? <NextDate onPick={date => finish(item, date)} onCancel={() => setAsking(null)} />

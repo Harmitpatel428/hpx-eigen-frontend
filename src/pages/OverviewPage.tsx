@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/context/AuthContext';
 import { ClientLine } from '../components/dashboard/ClientLine';
@@ -8,7 +8,8 @@ import { NeedsAttention } from '../components/dashboard/NeedsAttention';
 import { LoadError } from '../components/dashboard/OverviewSection';
 import { ProcessDashboard } from '../components/dashboard/ProcessDashboard';
 import { SalesDashboard } from '../components/dashboard/SalesDashboard';
-import { daysLateText, dueText, plural, recordPath, useClientLine, type ClientLineData, type LineDept } from '../hooks/useClientLine';
+import { greeting } from '../domain/greeting';
+import { dueText, hasValue, plural, recordPath, useClientLine, type ClientLineData, type LineDept, type LineView } from '../hooks/useClientLine';
 import { useDashboardMetrics } from '../hooks/useDashboardMetrics';
 import { formatCurrency } from '../utils/crm';
 
@@ -20,8 +21,10 @@ const LINE: { dept: LineDept; permission: string }[] = [
   { dept: 'Sales', permission: 'lead:view' }, { dept: 'Documentation', permission: 'doc:view' }, { dept: 'Process', permission: 'process:view' },
 ];
 
-/** The first thing the page says: one true sentence about whoever comes first, and the way to them. */
-interface Lead { sentence: React.ReactNode; detail?: string; to?: string; action?: string }
+/** Who comes first: one true sentence, and the way to them. */
+interface First { sentence?: React.ReactNode; detail?: string; to?: string; action?: string }
+type Metrics = Pick<ReturnType<typeof useDashboardMetrics>, 'data' | 'isPending'>;
+interface Views { view: LineView; onView?: (v: LineView) => void }
 
 const DAY = 86_400_000;
 const indianDay = (t: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(t);
@@ -30,51 +33,81 @@ const whenDue = (next: { due: string; dateOnly: boolean }) => {
   return day === indianDay(Date.now()) ? 'due today' : day === indianDay(Date.now() + DAY) ? 'due tomorrow' : `due on ${dueText(next)}`;
 };
 
-function lead(d: ClientLineData, canAdd: boolean): Lead {
+/** A coloured figure in the sentence. Where the line can show it, pressing it does. */
+const Fact: React.FC<Views & { shows: LineView; children: React.ReactNode }> = ({ shows, view, onView, children }) => {
+  const tone = shows === 'value' ? 'is-money' : 'is-late';
+  return onView
+    ? <button type="button" className={`fact ${tone}`} aria-pressed={view === shows} title={shows === 'value' ? 'Show where it sits on the line' : 'Show who is waiting on the line'} onClick={() => onView(shows)}>{children}</button>
+    : <span className={`fact ${tone}`}>{children}</span>;
+};
+
+function whoFirst(d: ClientLineData, views: Views, canAdd: boolean): First {
   const first = d.overdue.items[0];
   if (first) {
     const more = d.overdue.total - 1;
     return {
-      sentence: <>The <span className="whitespace-nowrap">follow-up</span> with {first.name} is <span className="is-late">{daysLateText(first.daysLate)}</span></>,
-      detail: `Due ${dueText(first)}.${more > 0 ? ` ${more.toLocaleString('en-IN')} more ${more === 1 ? 'follow-up is' : 'follow-ups are'} overdue.` : ' No other follow-up is overdue.'}`,
+      sentence: <>{first.name} has waited <Fact shows="waiting" {...views}>{plural(first.daysLate, 'day')}</Fact>.</>,
+      detail: `The follow-up was due ${dueText(first)}.${more > 0 ? ` ${more.toLocaleString('en-IN')} more ${more === 1 ? 'is' : 'are'} overdue.` : ' No other is overdue.'}`,
       to: recordPath(first.dept, first.clientId, first.caseId), action: 'Open client',
     };
   }
   const next = d.nextUp ?? d.clients.filter(c => c.next).sort((a, b) => Date.parse(a.next!.due) - Date.parse(b.next!.due))[0];
   if (next) return {
-    sentence: <>The next <span className="whitespace-nowrap">follow-up,</span> with {next.name}, is {whenDue(next.next!)}</>, detail: 'No follow-up is overdue',
+    sentence: `${next.name} is next, ${whenDue(next.next!)}.`, detail: 'No follow-up is overdue',
     to: recordPath(next.dept, next.id, next.caseId), action: 'Open client',
   };
-  if (d.total > 0) return { sentence: `No follow-up is planned for your ${plural(d.total, 'client')}`, detail: 'Open a client to plan the next step' };
-  return { sentence: 'No clients in progress', ...(canAdd ? { detail: 'A client appears here once you add a lead', to: '/leads', action: 'Go to Sales' } : { detail: 'A client appears here once one is assigned to you' }) };
+  if (d.total > 0) return { sentence: `No follow-up is planned for your ${plural(d.total, 'client')}.`, detail: 'Open a client to plan the next step' };
+  return canAdd ? { detail: 'A client appears here once you add a lead', to: '/leads', action: 'Go to Sales' } : { detail: 'A client appears here once one is assigned to you' };
 }
 
-const Headline: React.FC<{ lead?: Lead }> = ({ lead: l }) => (
-  <header className="overview-lead" aria-busy={!l}>
-    <h1 className="overview-headline">{l?.sentence ?? <span className="sr-only">Overview is loading</span>}</h1>
-    {l && (l.detail || l.to) && (
+/** Never ₹0 for a missing value: deals without one are counted instead. */
+const PipelineSentence: React.FC<Views & { metrics: Metrics }> = ({ metrics: { data: m, isPending }, ...views }) => {
+  // While it loads the sentence already takes its room, unseen, so nothing under it moves when it arrives.
+  if (!m) return isPending ? <span className="invisible"> Your active pipeline is currently sitting at ₹10,00,000.</span> : null;
+  if (m.activeDeals === 0) return <> Your active pipeline is empty.</>;
+  return <> Your active pipeline is currently sitting at {m.pipelineValue > 0 ? <Fact shows="value" {...views}>{formatCurrency(m.pipelineValue, m.currency)}</Fact> : plural(m.activeDeals, 'deal')}.</>;
+};
+
+/** What the total alone does not say: how much of it is waiting, and what it leaves out. */
+const PipelineNote: React.FC<{ metrics: Metrics; late: number }> = ({ metrics: { data: m }, late }) => {
+  if (!m || m.activeDeals === 0) return null;
+  if (m.pipelineValue === 0) return <p>{m.activeDeals === 1 ? 'The deal has' : `The ${m.activeDeals.toLocaleString('en-IN')} deals have`} no value yet. <Link to="/leads?deal=no_value">Add {m.activeDeals === 1 ? 'one' : 'values'}</Link></p>;
+  return late > 0 ? <p><span className="is-money">{formatCurrency(late, m.currency)}</span> of the pipeline is with late clients.</p> : null;
+};
+
+interface HeadlineProps extends Views { first?: First; valueLate?: number }
+const Headline: React.FC<HeadlineProps & { metrics?: Metrics }> = ({ first, metrics, valueLate = 0, ...views }) => (
+  <header className={metrics ? 'overview-lead has-pipeline' : 'overview-lead'} aria-busy={!first}>
+    <h1 className="overview-headline">
+      <span>{greeting()}.{metrics && <PipelineSentence metrics={metrics} {...views} />}</span>
+      {first?.sentence && <span>{first.sentence}</span>}
+    </h1>
+    {first && (
       <div className="overview-next">
-        {l.to && <Link to={l.to} className="btn btn-primary">{l.action}</Link>}
-        {l.detail && <p>{l.detail}</p>}
+        {first.to && <Link to={first.to} className="btn btn-primary">{first.action}</Link>}
+        {first.detail && <p>{first.detail}</p>}
+        {metrics && <PipelineNote metrics={metrics} late={valueLate} />}
       </div>
     )}
   </header>
 );
+/** With the pipeline figures: one request for the sentence and its note. */
+const PipelineHeadline: React.FC<HeadlineProps> = props => <Headline {...props} metrics={useDashboardMetrics()} />;
 
-/** Sales figures without any client list: the sentence comes from the figures. */
-const FiguresHeadline: React.FC = () => {
-  const { data: m, isError } = useDashboardMetrics();
-  if (isError) return <Headline lead={{ sentence: 'Overview' }} />;
-  if (!m) return <Headline />;
-  const deals = plural(m.activeDeals, 'open deal');
-  const is = m.activeDeals === 1 ? 'is' : 'are';
-  return <Headline lead={{
-    sentence: m.activeDeals === 0 ? 'No open deals'
-      : m.pipelineValue > 0 ? <>{deals} {is} worth <span className="is-money">{formatCurrency(m.pipelineValue, m.currency)}</span></>
-        : `${deals}, ${m.activeDeals === 1 ? 'without a value' : 'none with a value yet'}`,
-    detail: m.pipelineValue > 0 && m.dealsWithoutValue > 0 ? `${plural(m.dealsWithoutValue, 'more deal')} ${m.dealsWithoutValue === 1 ? 'has' : 'have'} no value` : undefined,
-    to: '/leads?deal=open', action: 'See open deals',
-  }} />;
+/** The sentence and the line it describes. The chosen view lives here, so changing it leaves the rest of the page alone. */
+const Lead: React.FC<{ data?: ClientLineData; departments: LineDept[]; done: unknown; pipeline: boolean; canAdd: boolean }> = ({ data, departments, done, pipeline, canAdd }) => {
+  const [chosen, setView] = useState<LineView>('waiting');
+  const canSwitch = hasValue(data);
+  const view = canSwitch ? chosen : 'waiting';
+  const views = { view, onView: canSwitch ? setView : undefined };
+  const stir = useMemo(() => [done, view], [done, view]);
+  const Top = pipeline ? PipelineHeadline : Headline;
+  return (
+    <>
+      <Top {...views} valueLate={data?.valueLate} first={data && whoFirst(data, views, canAdd)} />
+      <ClientLine data={data} departments={departments} view={view} onView={setView} stir={stir} />
+    </>
+  );
 };
 
 export const OverviewPage: React.FC = () => {
@@ -86,23 +119,22 @@ export const OverviewPage: React.FC = () => {
 
   if (!hasLine && !canSales) return (
     <div className="overview-page">
-      <Headline lead={{ sentence: 'Nothing to show here yet' }} />
+      <Headline view="waiting" first={{}} />
       <p className="type-body">Your role has no figures to show here yet. Ask your administrator to give it access to Sales, Documentation or Process.</p>
     </div>
   );
 
   return (
     <div className="overview-page">
-      {!hasLine ? <FiguresHeadline /> : query.isError && !data ? (
+      {!hasLine ? <PipelineHeadline view="waiting" first={{ to: '/leads?deal=open', action: 'See open deals' }} /> : query.isError && !data ? (
         <>
-          <Headline lead={{ sentence: 'Overview' }} />
+          {canSales ? <PipelineHeadline view="waiting" first={{}} /> : <Headline view="waiting" first={{}} />}
           <LoadError what="your clients and overdue follow-ups" onRetry={() => { void query.refetch(); }} />
         </>
       ) : (
         <>
-          <Headline lead={data && lead(data, permissions.can('lead:create'))} />
-          <ClientLine data={data} departments={departments} stir={done} />
-          {data && <NeedsAttention overdue={data.overdue} onDone={markDone} />}
+          <Lead data={data} departments={departments} done={done} pipeline={canSales} canAdd={permissions.can('lead:create')} />
+          {data && <NeedsAttention data={data} onDone={markDone} />}
         </>
       )}
       {/* Requested at once, shown once the list above has its height, so nothing jumps under the pointer. */}

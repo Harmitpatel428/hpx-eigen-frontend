@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -32,18 +32,18 @@ const SALES = {
 const DOCS = { activeCases: 6, readyCases: 2, pendingProcessReview: 3, returnedToDocumentation: 1, overdueStages: 0, atRiskStages: 0 };
 const QUEUE = { incoming: 5, processing: 7, completed: 2, returned: 1, overdue: 4 };
 
-const client = (id: string, dept: string, stage: string, late = 0, next: object | null = null) =>
-  ({ id, name: `Client ${id}`, dept, stage, caseId: dept === 'Sales' ? null : `case-${id}`, late, next });
+const client = (id: string, dept: string, stage: string, late = 0, next: object | null = null, value = 0) =>
+  ({ id, name: `Client ${id}`, dept, stage, caseId: dept === 'Sales' ? null : `case-${id}`, late, next, value });
 const item = (id: string | null, clientId: string, dept: string, daysLate: number, needsDate = false) => ({
   id, dept, clientId, caseId: dept === 'Sales' ? null : `case-${clientId}`, name: `Client ${clientId}`, subject: `Call ${clientId}`,
   due: '2026-12-01T00:00:00.000Z', dateOnly: true, daysLate, needsDate,
 });
 const LINE = {
-  departments: ['Sales', 'Documentation', 'Process'], total: 4, late: 3, groups: [], nextUp: null,
+  departments: ['Sales', 'Documentation', 'Process'], total: 4, late: 3, valueLate: 0, groups: [], nextUp: null,
   clients: [client('a', 'Sales', 'NEW'), client('b', 'Sales', 'FOLLOW_UP', 23), client('c', 'Documentation', 'ACTIVE', 9), client('d', 'Process', 'TRANSFERRED_TO_PROCESS', 2)],
   overdue: { total: 3, items: [item('t-b', 'b', 'Sales', 23, true), item('t-c', 'c', 'Documentation', 9), item('t-d', 'd', 'Process', 2)] },
 } as unknown as ClientLineData;
-const EMPTY = { ...LINE, total: 0, late: 0, clients: [], overdue: { total: 0, items: [] } } as ClientLineData;
+const EMPTY = { ...LINE, total: 0, late: 0, valueLate: 0, clients: [], overdue: { total: 0, items: [] } } as ClientLineData;
 
 let line: ClientLineData | Error;
 let metrics: object | Error;
@@ -63,12 +63,17 @@ const figure = (section: string, title: string) => {
   const el = within(screen.getByRole('region', { name: section })).getByText(title).closest('a')!;
   return { text: el.textContent, href: el.getAttribute('href') };
 };
+const RICH = {
+  ...LINE, valueLate: 1000000,
+  clients: [client('a', 'Sales', 'NEW', 0, null, 250000), client('b', 'Sales', 'FOLLOW_UP', 23, null, 1000000), LINE.clients[2], LINE.clients[3]],
+} as ClientLineData;
 const settled = () => waitFor(() => expect(document.querySelector('[aria-busy=true]')).toBeNull());
 const attention = () => within(screen.getByRole('region', { name: 'Needs attention' }));
 const rows = () => attention().queryAllByRole('listitem').map(li => li.textContent!.match(/Client (\w)/)![1]);
 const deepest = () => Math.max(...document.querySelector('.line-curve')!.getAttribute('d')!.split(/[ML]/).filter(Boolean).map(p => +p.split(' ')[1])) - 88;
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 24, 9, 30) });
   vi.clearAllMocks();
   sessionStorage.setItem('hpx:line-settled', '1');
   line = LINE; metrics = SALES;
@@ -83,6 +88,8 @@ beforeEach(() => {
   vi.mocked(processService.listMyComponents).mockResolvedValue([]);
 });
 
+afterEach(() => { vi.useRealTimers(); });
+
 describe('what shows follows permissions', () => {
   it('admin sees all twelve figures and the stage counts, each linked to its list', async () => {
     renderPage(ADMIN);
@@ -96,6 +103,7 @@ describe('what shows follows permissions', () => {
     for (const [t, [n, s]] of Object.entries(doc)) expect(figure('Documentation', t)).toEqual({ text: n + t, href: `/documentation?status=${s}` });
     const proc = { Incoming: ['5', 'incoming'], 'In progress': ['7', 'processing'], Returned: ['1', 'returned'], 'Past the case deadline': ['4', 'overdue'] };
     for (const [t, [n, s]] of Object.entries(proc)) expect(figure('Process', t)).toEqual({ text: expect.stringContaining(n + t), href: `/process?status=${s}` });
+    expect(asked().sort()).toEqual(['/api/v1/dashboard/line', '/api/v1/dashboard/metrics']); // each asked once
     const stages = within(screen.getByRole('region', { name: 'Leads by stage' }));
     expect(stages.getByText('11 total')).toBeTruthy();
     expect(stages.getAllByRole('link').map(a => [a.textContent, a.getAttribute('href')])).toEqual([['Follow-Up 10', '/leads?stage=FOLLOW_UP'], ['New 1', '/leads?stage=NEW']]);
@@ -107,6 +115,7 @@ describe('what shows follows permissions', () => {
     expect(asked()).toEqual(['/api/v1/dashboard/line']);
     expect(leadService.stageCounts).not.toHaveBeenCalled();
     expect(container.textContent).not.toContain('₹');
+    expect(headline()).toBe('Good morning.Client b has waited 23 days.');
   });
 
   it('a Process Executive counts own components, not the queue', async () => {
@@ -121,7 +130,7 @@ describe('what shows follows permissions', () => {
 
   it('figures without any client list: the sentence comes from the figures and no client is asked for', async () => {
     renderPage(['opportunity:view']);
-    await waitFor(() => expect(headline()).toBe('4 open deals are worth ₹12,50,000'));
+    await waitFor(() => expect(headline()).toBe('Good morning. Your active pipeline is currently sitting at ₹12,50,000.'));
     expect(asked()).not.toContain('/api/v1/dashboard/line');
   });
 
@@ -142,31 +151,32 @@ describe('what shows follows permissions', () => {
 describe('the sentence is true', () => {
   it('names the longest wait and opens that record', async () => {
     renderPage(ADMIN);
-    await waitFor(() => expect(headline()).toBe('The follow-up with Client b is 23 days late'));
+    await waitFor(() => expect(headline()).toBe('Good morning. Your active pipeline is currently sitting at ₹12,50,000.Client b has waited 23 days.'));
     expect(screen.getByRole('link', { name: 'Open client' }).getAttribute('href')).toBe('/leads?leadId=b');
-    expect(screen.getByText('Due 01/12/2026. 2 more follow-ups are overdue.')).toBeTruthy();
+    expect(screen.getByText('The follow-up was due 01/12/2026. 2 more are overdue.')).toBeTruthy();
   });
 
   it('with nothing overdue it names the next follow-up; with none planned or no clients it says so', async () => {
     const next = client('n', 'Documentation', 'ACTIVE', 0, { subject: 'Call', due: '2036-01-09T00:00:00.000Z', dateOnly: true });
     line = { ...EMPTY, total: 1, clients: [next], nextUp: next } as any;
     const a = renderPage(ADMIN);
-    await waitFor(() => expect(headline()).toBe('The next follow-up, with Client n, is due on 09/01/2036'));
+    await waitFor(() => expect(headline()).toMatch(/Client n is next, due on 09\/01\/2036\.$/));
     expect(screen.getByRole('link', { name: 'Open client' }).getAttribute('href')).toBe('/documentation?caseId=case-n');
     expect(deepest()).toBe(0);
     a.unmount();
     line = { ...EMPTY, total: 2, clients: [client('a', 'Sales', 'NEW'), client('e', 'Sales', 'NEW')] } as any;
     const b = renderPage(ADMIN);
-    await waitFor(() => expect(headline()).toBe('No follow-up is planned for your 2 clients'));
+    await waitFor(() => expect(headline()).toMatch(/No follow-up is planned for your 2 clients\.$/));
     b.unmount();
-    line = EMPTY;
+    line = EMPTY; metrics = { ...SALES, pipelineValue: 0, activeDeals: 0, dealsWithoutValue: 0 };
     renderPage(ADMIN);
-    await waitFor(() => expect(headline()).toBe('No clients in progress'));
+    await waitFor(() => expect(headline()).toBe('Good morning. Your active pipeline is empty.'));
+    expect(await screen.findByRole('link', { name: 'Go to Sales' })).toBeTruthy();
   });
 
   it.each([
-    [{ pipelineValue: 0, dealsWithoutValue: 4 }, 'No values yet', '4 open deals, none with a value yet'],
-    [{ pipelineValue: 0, activeDeals: 0, dealsWithoutValue: 0 }, 'No open deals', 'No open deals'],
+    [{ pipelineValue: 0, dealsWithoutValue: 4 }, 'No values yet', 'Good morning. Your active pipeline is currently sitting at 4 deals.'],
+    [{ pipelineValue: 0, activeDeals: 0, dealsWithoutValue: 0 }, 'No open deals', 'Good morning. Your active pipeline is empty.'],
   ])('never shows ₹0 for a missing value (%o)', async (change, shown, sentence) => {
     metrics = { ...SALES, ...change };
     const { container } = renderPage(['opportunity:view']);
@@ -215,6 +225,49 @@ describe('the line', () => {
   });
 });
 
+describe('the money on the line', () => {
+  const pressed = () => within(screen.getByRole('group', { name: 'What the line shows' })).getAllByRole('button').filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent);
+  const money = () => document.querySelectorAll('.line-mark.is-money').length;
+
+  it('pressing the amount weighs the line by value; pressing the days goes back', async () => {
+    line = RICH;
+    renderPage(ADMIN);
+    await settled();
+    expect(screen.getByText('₹10,00,000', { selector: '.overview-next *' }).parentElement!.textContent).toBe('₹10,00,000 of the pipeline is with late clients.');
+    expect([pressed(), money(), document.querySelectorAll('.line-mark.is-late').length]).toEqual([['Waiting'], 0, 3]);
+    expect(attention().getAllByRole('link').map(a => a.querySelector('.is-money')?.textContent)).toEqual(['₹10,00,000', undefined, undefined]);
+    const waiting = deepest();
+    fireEvent.click(screen.getByRole('button', { name: '₹12,50,000' }));
+    expect([pressed(), money(), document.querySelectorAll('.line-mark.is-late').length]).toEqual([['Value'], 2, 0]);
+    expect(document.querySelector('.line-first')!.textContent).toBe('Client b ₹10,00,000');
+    await waitFor(() => expect(Math.abs(deepest() - waiting)).toBeGreaterThan(1), { timeout: 2000 });
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Home' });
+    expect(screen.getByRole('option').textContent).toBe('Client a. Sales, New. ₹2,50,000. On time. Nothing planned');
+    fireEvent.click(screen.getByRole('button', { name: '23 days' }));
+    expect([pressed(), money()]).toEqual([['Waiting'], 0]);
+  });
+
+  it('offers no switch while no deal has a value, and links to the deals that need one', async () => {
+    metrics = { ...SALES, pipelineValue: 0, dealsWithoutValue: 4 };
+    renderPage(ADMIN);
+    await settled();
+    expect(screen.queryByRole('group', { name: 'What the line shows' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '23 days' })).toBeNull();
+    expect(screen.getByText(/deals have no value yet/).textContent).toBe('The 4 deals have no value yet. Add values');
+    expect(screen.getByRole('link', { name: 'Add values' }).getAttribute('href')).toBe('/leads?deal=no_value');
+  });
+
+  it('a finished follow-up takes its money off the late total', async () => {
+    line = RICH;
+    vi.mocked(leadActivityService.markComplete).mockResolvedValue({} as any);
+    renderPage(ADMIN);
+    await settled();
+    fireEvent.click(attention().getByRole('button', { name: /^Done: Client b/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tomorrow' }));
+    await waitFor(() => expect(screen.queryByText(/of the pipeline is with late clients/)).toBeNull());
+  });
+});
+
 describe('Done', () => {
   const done = (id: string) => fireEvent.click(attention().getByRole('button', { name: new RegExp(`^Done: Client ${id}`) }));
 
@@ -253,7 +306,7 @@ describe('Done', () => {
     expect(rows()).toEqual(['c', 'd']);
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(Date.now() + 7 * 86_400_000);
     expect(leadActivityService.markComplete).toHaveBeenCalledWith('t-b', { nextFollowUp: day });
-    await waitFor(() => expect(headline()).toBe('The follow-up with Client c is 9 days late'));
+    await waitFor(() => expect(headline()).toMatch(/Client c has waited 9 days\.$/));
   });
 
   it('a follow-up date without a task is replaced by a new follow-up', async () => {

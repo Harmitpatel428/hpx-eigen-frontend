@@ -11,9 +11,9 @@ import type { LeadStage } from '../types';
 
 export type LineDept = 'Sales' | 'Documentation' | 'Process';
 export interface NextStep { subject: string; due: string; dateOnly: boolean }
-export interface LineClient { id: string; name: string; dept: LineDept; stage: string | null; caseId: string | null; late: number; next: NextStep | null }
+export interface LineClient { id: string; name: string; dept: LineDept; stage: string | null; caseId: string | null; late: number; next: NextStep | null; /** Expected value of an open deal; 0 = none entered, or not for this user to see. */ value: number }
 /** Clients counted instead of drawn (above 150). `at`: how many drawn clients stand before them. */
-export interface LineGroup { dept: LineDept; stage: string | null; at: number; count: number; late: number; weight: number }
+export interface LineGroup { dept: LineDept; stage: string | null; at: number; count: number; late: number; weight: number; value: number }
 export interface OverdueItem {
   /** null: the follow-up date has no open task behind it. */
   id: string | null; dept: LineDept; clientId: string; caseId: string | null; name: string;
@@ -23,9 +23,14 @@ export interface OverdueItem {
 }
 /** GET /dashboard/line — needs lead:view, doc:view or process:view, and returns only what those allow. */
 export interface ClientLineData {
-  departments: LineDept[]; total: number; late: number; clients: LineClient[]; groups: LineGroup[];
+  departments: LineDept[]; total: number; late: number; /** Pipeline value held by overdue clients. */ valueLate: number; clients: LineClient[]; groups: LineGroup[];
   nextUp: LineClient | null; overdue: { total: number; items: OverdueItem[] };
 }
+
+/** What weighs on the line: how long clients have waited, or what their open deals are worth. */
+export type LineView = 'waiting' | 'value';
+/** False while no open deal has a value, or the user may not see sales figures. */
+export const hasValue = (d?: ClientLineData) => !!d && (d.clients.some(c => c.value > 0) || d.groups.some(g => g.value > 0));
 
 export const plural = (n: number, one: string) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : `${one}s`}`;
 export const daysLateText = (n: number) => `${plural(n, 'day')} late`;
@@ -52,17 +57,17 @@ export function withoutDone(data: ClientLineData, done: ReadonlyMap<string, stri
   const removed = data.overdue.items.filter(i => done.has(itemKey(i)));
   if (removed.length === 0) return data;
   const items = data.overdue.items.filter(i => !done.has(itemKey(i)));
-  let cleared = 0;
+  let cleared = 0, valueCleared = 0;
   const clients = data.clients.map(c => {
     const mine = removed.filter(i => i.clientId === c.id);
     if (mine.length === 0) return c;
     const left = items.filter(i => i.clientId === c.id); // oldest first
     if (left.length) return { ...c, late: left[0].daysLate, next: left[0] };
-    if (c.late) cleared++;
+    if (c.late) { cleared++; valueCleared += c.value; }
     const date = mine.map(i => done.get(itemKey(i))).find(Boolean);
     return { ...c, late: 0, next: date ? { subject: 'Follow-up', due: date, dateOnly: true } : null };
   });
-  return { ...data, clients, late: data.late - cleared, overdue: { total: data.overdue.total - removed.length, items } };
+  return { ...data, clients, late: data.late - cleared, valueLate: data.valueLate - valueCleared, overdue: { total: data.overdue.total - removed.length, items } };
 }
 
 const complete = (i: OverdueItem, date?: string): Promise<unknown> => {
