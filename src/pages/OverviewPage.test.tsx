@@ -10,6 +10,7 @@ import { documentationService } from '../services/documentation.service';
 import { processService } from '../services/process.service';
 import { toast } from '../components/notifications/notify';
 import type { ClientLineData } from '../hooks/useClientLine';
+import type { JourneyData } from '../domain/timetable';
 
 let granted: string[] = [];
 vi.mock('../auth/context/AuthContext', () => ({
@@ -43,10 +44,21 @@ const LINE = {
   clients: [client('a', 'Sales', 'NEW'), client('b', 'Sales', 'FOLLOW_UP', 23), client('c', 'Documentation', 'ACTIVE', 9), client('d', 'Process', 'TRANSFERRED_TO_PROCESS', 2)],
   overdue: { total: 3, items: [item('t-b', 'b', 'Sales', 23, true), item('t-c', 'c', 'Documentation', 9), item('t-d', 'd', 'Process', 2)] },
 } as unknown as ClientLineData;
+/** Client c was won 20 days ago after 20 days, client d 60 days ago after 20; client e was lost. */
+const JOURNEYS: JourneyData = {
+  now: '2026-12-24T04:00:00.000Z', days: 90, named: null, journeys: [
+    { id: 'a', name: 'Client a', value: 250000, created: 3, path: [[3, 'NEW']] },
+    { id: 'b', name: 'Client b', value: 1000000, created: 50, path: [[50, 'NEW'], [44, 'FOLLOW_UP']] },
+    { id: 'c', name: 'Client c', caseId: 'case-c', caseNumber: 'HPX-AAAA-0001', created: 40, won: 20, path: [[40, 'NEW'], [37, 'FOLLOW_UP'], [24, 'QUALIFIED'], [20, 'ACTIVE']] },
+    { id: 'd', name: 'Client d', caseId: 'case-d', caseNumber: 'HPX-AAAA-0002', created: 80, won: 60, path: [[80, 'NEW'], [60, 'ACTIVE'], [30, 'PENDING_PROCESS_REVIEW'], [25, 'TRANSFERRED_TO_PROCESS']] },
+    { id: 'e', name: 'Client e', created: 30, lost: 1, path: [[30, 'NEW'], [10, 'DISQUALIFIED']] },
+  ],
+};
 const EMPTY = { ...LINE, total: 0, late: 0, valueLate: 0, clients: [], overdue: { total: 0, items: [] } } as ClientLineData;
 
 let line: ClientLineData | Error;
 let metrics: object | Error;
+let journeys: JourneyData | Error;
 const VIEW = ['opportunity:view', 'lead:view', 'doc:view', 'process:view', 'process:case:view-all'];
 const ADMIN = [...VIEW, 'lead:edit', 'doc:edit', 'process:activity:write', 'lead:create'];
 
@@ -59,15 +71,20 @@ function renderPage(permissions: string[]) {
 }
 const asked = () => vi.mocked(get).mock.calls.map(c => c[0]);
 const headline = () => screen.getByRole('heading', { level: 1 }).textContent;
-const figure = (section: string, title: string) => {
-  const el = within(screen.getByRole('region', { name: section })).getByText(title).closest('a')!;
-  return { text: el.textContent, href: el.getAttribute('href') };
-};
+const board = () => within(screen.getByRole('region', { name: 'The last 90 days' }));
+/** A figure above the timetable, and a station beside it. */
+const figure = (title: string) => { const el = board().getByText(title).parentElement!; return { text: el.textContent, href: el.querySelector('a')!.getAttribute('href') }; };
+const station = (label: string) => { const el = board().getByText(label, { selector: '.tt-station' }).closest('a')!; return { text: el.textContent!.trim(), href: el.getAttribute('href') }; };
+const counts = () => Object.fromEntries([...document.querySelectorAll('.tt-stations li')].map(l => [l.querySelector('.tt-station')!.textContent, l.querySelector('.tt-count')!.textContent]));
+const lineBox = () => screen.getByRole('listbox', { name: /^Clients in order of stage/ });
+const journeyBox = () => screen.getByRole('listbox', { name: /^Journeys/ });
+const drawn = () => waitFor(() => expect(journeyBox()).toBeTruthy());
 const RICH = {
   ...LINE, valueLate: 1000000,
   clients: [client('a', 'Sales', 'NEW', 0, null, 250000), client('b', 'Sales', 'FOLLOW_UP', 23, null, 1000000), LINE.clients[2], LINE.clients[3]],
 } as ClientLineData;
-const settled = () => waitFor(() => expect(document.querySelector('[aria-busy=true]')).toBeNull());
+/** The timetable is drawn right after the headline and the line. */
+const settled = () => waitFor(() => expect(document.querySelector('[aria-busy=true], .timetable[hidden]')).toBeNull());
 const attention = () => within(screen.getByRole('region', { name: 'Needs attention' }));
 const rows = () => attention().queryAllByRole('listitem').map(li => li.textContent!.match(/Client (\w)/)![1]);
 const deepest = () => Math.max(...document.querySelector('.line-curve')!.getAttribute('d')!.split(/[ML]/).filter(Boolean).map(p => +p.split(' ')[1])) - 88;
@@ -76,9 +93,9 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 24, 9, 30) });
   vi.clearAllMocks();
   sessionStorage.setItem('hpx:line-settled', '1');
-  line = LINE; metrics = SALES;
+  line = LINE; metrics = SALES; journeys = JOURNEYS;
   vi.mocked(get).mockImplementation(async (url: string) => {
-    const r = url.endsWith('/line') ? line : metrics;
+    const r = url.endsWith('/line') ? line : url.endsWith('/journeys') ? journeys : metrics;
     if (r instanceof Error) throw r;
     return r as never;
   });
@@ -91,28 +108,35 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe('what shows follows permissions', () => {
-  it('admin sees all twelve figures and the stage counts, each linked to its list', async () => {
+  it('admin sees every figure and station once, each linked to its list', async () => {
     renderPage(ADMIN);
     await settled();
-    expect(figure('Sales', 'Pipeline value')).toEqual({ text: expect.stringContaining('₹12,50,000'), href: '/leads?deal=open' });
-    expect(figure('Sales', 'Active deals')).toEqual({ text: expect.stringContaining('4'), href: '/leads?deal=open' });
-    expect(figure('Sales', 'Win rate')).toEqual({ text: expect.stringContaining('75%'), href: '/leads?deal=closed' });
-    expect(figure('Sales', 'Average velocity')).toEqual({ text: expect.stringContaining('12.5 days'), href: '/leads?deal=won' });
-    expect(screen.getByText('1 deal has no value').getAttribute('href')).toBe('/leads?deal=no_value');
-    const doc = { 'Active cases': ['6', 'ACTIVE'], Ready: ['2', 'DOCUMENTATION_READY'], 'With Process': ['3', 'PENDING_PROCESS_REVIEW'], 'Returned by Process': ['1', 'RETURNED_TO_DOCUMENTATION'] };
-    for (const [t, [n, s]] of Object.entries(doc)) expect(figure('Documentation', t)).toEqual({ text: n + t, href: `/documentation?status=${s}` });
-    const proc = { Incoming: ['5', 'incoming'], 'In progress': ['7', 'processing'], Returned: ['1', 'returned'], 'Past the case deadline': ['4', 'overdue'] };
-    for (const [t, [n, s]] of Object.entries(proc)) expect(figure('Process', t)).toEqual({ text: expect.stringContaining(n + t), href: `/process?status=${s}` });
-    expect(asked().sort()).toEqual(['/api/v1/dashboard/line', '/api/v1/dashboard/metrics']); // each asked once
-    const stages = within(screen.getByRole('region', { name: 'Leads by stage' }));
-    expect(stages.getByText('11 total')).toBeTruthy();
-    expect(stages.getAllByRole('link').map(a => [a.textContent, a.getAttribute('href')])).toEqual([['Follow-Up 10', '/leads?stage=FOLLOW_UP'], ['New 1', '/leads?stage=NEW']]);
+    expect(figure('Pipeline value')).toEqual({ text: expect.stringContaining('₹12,50,000'), href: '/leads?deal=no_value' });
+    expect(board().getByRole('link', { name: '1 deal has no value' })).toBeTruthy();
+    expect(figure('Active deals')).toEqual({ text: expect.stringContaining('4'), href: '/leads?deal=open' });
+    expect(figure('Win rate')).toEqual({ text: expect.stringContaining('75%'), href: '/leads?deal=closed' });
+    expect(figure('Average velocity')).toEqual({ text: expect.stringContaining('12.5 days'), href: '/leads?deal=won' });
+    expect(station('New')).toEqual({ text: '4 New ₹12,50,000', href: '/leads?deal=open&stage=NEW' });
+    // Leads already handed over keep their stage: more leads than open deals.
+    expect(board().getByRole('link', { name: '11 leads' }).parentElement!.textContent).toBe('11 leads, 10 Follow-Up, 10 won');
+    expect(board().getByRole('link', { name: '11 leads' }).getAttribute('href')).toBe('/leads');
+    expect(board().getByRole('link', { name: '10 Follow-Up' }).getAttribute('href')).toBe('/leads?stage=FOLLOW_UP');
+    expect(station('Active')).toEqual({ text: '6 Active', href: '/documentation?status=ACTIVE' });
+    expect(station('Ready')).toEqual({ text: '2 Ready', href: '/documentation?status=DOCUMENTATION_READY' });
+    expect(station('In progress')).toEqual({ text: '7 In progress', href: '/process?status=processing' });
+    expect(station('Completed')).toEqual({ text: '2 Completed', href: '/process?status=completed' });
+    expect(board().getByRole('link', { name: '4 past the case deadline' }).getAttribute('href')).toBe('/process?status=overdue');
+    // The two pairs of captions count the same cases: each is one station, with the wider department's count and list.
+    expect(station('Waiting for Process')).toEqual({ text: '5 Waiting for Process', href: '/process?status=incoming' });
+    expect(station('Returned by Process')).toEqual({ text: '1 Returned by Process', href: '/documentation?status=RETURNED_TO_DOCUMENTATION' });
+    await drawn();
+    expect(asked().sort()).toEqual(['/api/v1/dashboard/journeys', '/api/v1/dashboard/line', '/api/v1/dashboard/metrics']); // each asked once
   });
 
   it('a Documentation role never asks for sales figures and sees no money', async () => {
     const { container } = renderPage(['doc:view']);
     await settled();
-    expect(asked()).toEqual(['/api/v1/dashboard/line']);
+    await waitFor(() => expect(asked()).toEqual(['/api/v1/dashboard/line', '/api/v1/dashboard/journeys']));
     expect(leadService.stageCounts).not.toHaveBeenCalled();
     expect(container.textContent).not.toContain('₹');
     expect(headline()).toBe('Good morning.Client b has waited 23 days.');
@@ -125,13 +149,14 @@ describe('what shows follows permissions', () => {
     renderPage(['process:view']);
     await settled();
     expect(processService.getDashboard).not.toHaveBeenCalled();
-    expect(figure('Process', 'Blocked')).toEqual({ text: '1Blocked', href: '/process?status=BLOCKED' });
+    expect(board().getByRole('link', { name: '1 blocked' }).getAttribute('href')).toBe('/process?status=BLOCKED');
   });
 
   it('figures without any client list: the sentence comes from the figures and no client is asked for', async () => {
     renderPage(['opportunity:view']);
     await waitFor(() => expect(headline()).toBe('Good morning. Your active pipeline is currently sitting at ₹12,50,000.'));
-    expect(asked()).not.toContain('/api/v1/dashboard/line');
+    expect(asked()).toEqual(['/api/v1/dashboard/metrics']);
+    expect(station('New').text).toBe('4 New ₹12,50,000');
   });
 
   it('a role with none of the permissions gets a next step and no request', async () => {
@@ -181,7 +206,7 @@ describe('the sentence is true', () => {
     metrics = { ...SALES, ...change };
     const { container } = renderPage(['opportunity:view']);
     await waitFor(() => expect(headline()).toBe(sentence));
-    expect(figure('Sales', 'Pipeline value').text).toContain(shown);
+    expect(figure('Pipeline value').text).toContain(shown);
     expect(container.textContent).not.toContain('₹0');
   });
 
@@ -194,8 +219,8 @@ describe('the sentence is true', () => {
     metrics = { ...SALES, wonCount: 0, lostCount: 2, winRate: 0, avgVelocityDays: null };
     renderPage(['opportunity:view']);
     await settled();
-    expect(figure('Sales', 'Win rate').text).toContain('0%');
-    expect(figure('Sales', 'Average velocity').text).toContain('No won deals yet');
+    expect(figure('Win rate').text).toContain('0%');
+    expect(figure('Average velocity').text).toContain('No won deals yet');
   });
 });
 
@@ -203,10 +228,10 @@ describe('the line', () => {
   it('is one tab stop: arrows move client by client, Enter opens the client', async () => {
     renderPage(ADMIN);
     await settled();
-    const box = screen.getByRole('listbox');
+    const box = lineBox();
     expect(document.querySelectorAll('.client-line [tabindex="0"], .client-line a, .client-line button')).toHaveLength(1);
     fireEvent.keyDown(box, { key: 'End' });
-    expect(screen.getByRole('option').textContent).toBe('Client d. Process, In progress. 2 days late. Nothing planned');
+    expect(within(box).getByRole('option').textContent).toBe('Client d. Process, In progress. 2 days late. Nothing planned');
     fireEvent.keyDown(box, { key: 'ArrowLeft' });
     expect(box.getAttribute('aria-activedescendant')).toBe('line-c');
     fireEvent.keyDown(box, { key: 'Enter' });
@@ -219,8 +244,7 @@ describe('the line', () => {
     await settled();
     expect(within(screen.getByRole('list', { name: 'Clients on the line' })).getAllByRole('listitem').map(l => l.textContent!.split('.')[0]))
       .toEqual(['Client a', 'Client b', '336 clients', 'Client c', 'Client d']);
-    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Home' });
-    ['ArrowRight', 'ArrowRight', 'Enter'].forEach(key => fireEvent.keyDown(screen.getByRole('listbox'), { key }));
+    ['Home', 'ArrowRight', 'ArrowRight', 'Enter'].forEach(key => fireEvent.keyDown(lineBox(), { key }));
     expect(path).toBe('/leads?stage=FOLLOW_UP');
   });
 });
@@ -237,12 +261,12 @@ describe('the money on the line', () => {
     expect([pressed(), money(), document.querySelectorAll('.line-mark.is-late').length]).toEqual([['Waiting'], 0, 3]);
     expect(attention().getAllByRole('link').map(a => a.querySelector('.is-money')?.textContent)).toEqual(['₹10,00,000', undefined, undefined]);
     const waiting = deepest();
-    fireEvent.click(screen.getByRole('button', { name: '₹12,50,000' }));
+    fireEvent.click(within(screen.getByRole('heading', { level: 1 })).getByRole('button', { name: '₹12,50,000' }));
     expect([pressed(), money(), document.querySelectorAll('.line-mark.is-late').length]).toEqual([['Value'], 2, 0]);
     expect(document.querySelector('.line-first')!.textContent).toBe('Client b ₹10,00,000');
     await waitFor(() => expect(Math.abs(deepest() - waiting)).toBeGreaterThan(1), { timeout: 2000 });
-    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Home' });
-    expect(screen.getByRole('option').textContent).toBe('Client a. Sales, New. ₹2,50,000. On time. Nothing planned');
+    fireEvent.keyDown(lineBox(), { key: 'Home' });
+    expect(within(lineBox()).getByRole('option').textContent).toBe('Client a. Sales, New. ₹2,50,000. On time. Nothing planned');
     fireEvent.click(screen.getByRole('button', { name: '23 days' }));
     expect([pressed(), money()]).toEqual([['Waiting'], 0]);
   });
@@ -320,21 +344,117 @@ describe('Done', () => {
   });
 });
 
+describe('the timetable', () => {
+  const story = () => document.querySelector('.tt-story')!.textContent;
+  const mode = () => document.querySelector('.timetable')!.getAttribute('data-mode');
+  const lines = (kind: string) => [...document.querySelectorAll<SVGPathElement>(`.tt-lines.is-${kind} > path:not([class*="is-now"], .is-undated, .is-back, .is-end)`)];
+
+  it('draws one line per client and tells each journey in a table', async () => {
+    renderPage(ADMIN);
+    await drawn();
+    expect(['open', 'won', 'lost', 'case'].map(k => lines(k).length)).toEqual([2, 2, 1, 0]);
+    expect(within(screen.getByRole('table', { name: 'Each client over the last 90 days' })).getAllByRole('row').map(r => r.textContent)).toEqual([
+      'ClientNowJourney', 'Client aNewNew for 3 days so far.', 'Client bFollow-UpNew for 6 days, Follow-Up for 44 days so far.',
+      'Client cActiveNew for 3 days, Follow-Up for 13 days, Qualified for 4 days, Documentation for 20 days so far. Won in 20 days.',
+      'Client dIn progressNew for 20 days, Documentation for 30 days, Waiting for Process for 5 days, Process for 25 days so far. Won in 20 days.',
+      'Client eDisqualifiedNew for 20 days, disqualified 10 days ago.',
+    ]);
+  });
+
+  it('the figures work the drawing: thickness by value, closed deals only, one shared start', async () => {
+    renderPage(ADMIN);
+    await drawn();
+    const press = (name: string) => fireEvent.click(board().getByRole('button', { name }));
+    press('₹12,50,000');
+    expect([mode(), lines('open').map(l => l.style.strokeWidth)]).toEqual(['value', ['4.5', '12']]);
+    press('75%');
+    expect(mode()).toBe('closed');
+    expect([...document.querySelectorAll('.tt-name')].map(t => t.textContent).sort()).toEqual(['Client c, won', 'Client d, won', 'Client e, lost']);
+    press('12.5 days');
+    expect(mode()).toBe('velocity');
+    expect(lines('won').map(l => l.getAttribute('d')!.split('L').at(-1)!.startsWith('0 '))).toEqual([true, true]);
+    expect(board().getByText('12.5 days on average')).toBeTruthy();
+    press('12.5 days');
+    expect(mode()).toBe('all');
+  });
+
+  it('Rewind counts who stood where that day, dims what is only known for today, and keeps the day until told otherwise', async () => {
+    renderPage(ADMIN);
+    await drawn();
+    const now = counts(), slider = screen.getByRole('slider', { name: 'Day shown' });
+    expect([slider.getAttribute('aria-valuetext')!.startsWith('Today. '), figure('Active deals').text]).toEqual([true, '4Active dealsSee open deals']);
+    ['PageDown', 'PageDown', 'PageDown', 'ArrowLeft'].forEach(key => fireEvent.keyDown(slider, { key }));
+    expect(slider.getAttribute('aria-valuetext')).toMatch(/^02\/12\/2026\. /);
+    // 22 days ago c was still Qualified, e still New, a not yet a client.
+    expect(counts()).toEqual({ ...now, New: '4', Qualified: '1', Active: '5', Disqualified: '0' });
+    expect(document.querySelector('.tt-figures')!.className).toContain('is-past');
+    expect(document.querySelectorAll('.tt-stations li a')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to today' }));
+    expect(counts()).toEqual(now);
+  });
+
+  it('a client picked on either drawing lights up on both', async () => {
+    renderPage(ADMIN);
+    await drawn();
+    fireEvent.keyDown(journeyBox(), { key: 'End' });
+    expect(story()).toBe('Client d: New for 20 days, Documentation for 30 days, Waiting for Process for 5 days, Process for 25 days so far. Won in 20 days.');
+    const at = (i: number) => document.querySelectorAll('.line-mark')[i].getAttribute('cx');
+    expect(document.querySelector('.line-ring')!.getAttribute('cx')).toBe(at(3));
+    fireEvent.keyDown(journeyBox(), { key: ' ' });
+    expect(screen.getAllByRole('link', { name: 'Open client' }).at(-1)!.getAttribute('href')).toBe('/process?caseId=case-d');
+    fireEvent.keyDown(lineBox(), { key: 'Home' });
+    expect(story()).toMatch(/^Client a: New for 3 days so far\./);
+    fireEvent.keyDown(lineBox(), { key: 'Escape' });
+    expect(story()).toMatch(/^Client d: /); // still pinned
+  });
+
+  it('a Case ID lights its journey, and Open case opens it as before', async () => {
+    renderPage(ADMIN);
+    await drawn();
+    const box = screen.getByLabelText('See a case as its client does');
+    fireEvent.change(box, { target: { value: 'hpx-aaaa-0002' } });
+    expect(screen.getByText('Lit below')).toBeTruthy();
+    expect(story()).toMatch(/^Client d: /);
+    fireEvent.change(box, { target: { value: 'HPX-ZZZZ-0009' } });
+    expect(screen.getByText('Not drawn below')).toBeTruthy();
+    expect(document.querySelector('.tt-pick')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open case' }));
+    expect(path).toBe('/client-portal?id=HPX-ZZZZ-0009');
+  });
+
+  it('without a client there is a first step instead of an empty drawing', async () => {
+    line = EMPTY; journeys = { ...JOURNEYS, journeys: [] };
+    renderPage(ADMIN);
+    expect(await screen.findByText('A line starts here with your first client')).toBeTruthy();
+    expect(screen.queryByRole('slider')).toBeNull();
+  });
+});
+
 describe('failures stay in their section', () => {
   it('one failed section keeps the others, and Retry recovers it', async () => {
     metrics = new Error('boom');
     renderPage(ADMIN);
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('We could not load the Sales figures'));
-    expect(figure('Documentation', 'Active cases').text).toContain('6');
+    expect(station('Active').text).toContain('6');
     metrics = SALES;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(figure('Sales', 'Active deals').text).toContain('4'));
+    await waitFor(() => expect(figure('Active deals').text).toContain('4'));
+  });
+
+  it('a failed history keeps the counts, and Retry draws the lines', async () => {
+    journeys = new Error('boom');
+    renderPage(ADMIN);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('We could not load how each client moved'));
+    expect(station('Active').text).toContain('6');
+    journeys = JOURNEYS;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await drawn();
   });
 
   it('a failed line keeps the figures', async () => {
     line = new Error('boom');
     renderPage(ADMIN);
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('your clients and overdue follow-ups'));
-    await waitFor(() => expect(figure('Sales', 'Active deals').text).toContain('4'));
+    await waitFor(() => expect(figure('Active deals').text).toContain('4'));
   });
 });

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FLAT, GRID, SETTLE_MS, places, sagAt, settledModes, shape, stretches, swing, weightOf, type Modes } from '../../domain/clientLine';
+import { pin, pointAt, usePicked, usePinned } from '../../hooks/usePickedClient';
 import { formatCurrency } from '../../utils/crm';
 import { daysLateText, dueText, hasValue, lineStage, plural, recordPath, subjectText, type ClientLineData, type LineClient, type LineDept, type LineGroup, type LineView } from '../../hooks/useClientLine';
 
@@ -95,7 +96,10 @@ export const ClientLine: React.FC<{
   const heaviest = line?.heaviest ?? -1;
   const [active, setActive] = useState<number | null>(null);
   const [byTouch, setByTouch] = useState(false);
-  const shown: Entry | undefined = active === null ? undefined : entries[active];
+  const picked = usePicked(), pinned = usePinned();
+  // A tapped client keeps its details until another one is picked, here or in the timetable below.
+  const shown: Entry | undefined = active === null || (byTouch && pinned !== (entries[active]?.client?.id ?? null)) ? undefined : entries[active];
+  const lit = shown ?? (picked ? entries.find(e => e.client?.id === picked) : undefined);
 
   const scroller = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -119,12 +123,12 @@ export const ClientLine: React.FC<{
       if (e.weight) threads += `M${(e.x * 1000).toFixed(1)} ${i === heaviest ? BASE - 12 : BASE}V${y}`;
     });
     hangers.current?.setAttribute('d', threads);
-    if (shown) {
-      const y = BASE + sagAt(modes, shown.s);
+    if (lit) {
+      const y = BASE + sagAt(modes, lit.s);
       ring.current?.setAttribute('cy', String(y));
       if (card.current) card.current.style.top = `${y + 20}px`;
     }
-  }, [entries, heaviest, shown]);
+  }, [entries, heaviest, lit]);
   const drawRef = useRef(draw);
   useLayoutEffect(() => { drawRef.current = draw; draw(now.current); }, [draw]);
 
@@ -151,7 +155,7 @@ export const ClientLine: React.FC<{
     return () => { cancelAnimationFrame(frame); cancelWait?.(); };
   }, [line, stir]);
 
-  const show = (i: number | null) => { setActive(i); return i; };
+  const show = (i: number | null, touch = false) => { setActive(i); (touch ? pin : pointAt)((i !== null && entries[i].client?.id) || null); return i; };
   // One department fills the screen: bring the right one in, the longest wait or the largest deal first.
   const reveal = useCallback((x: number) => {
     const el = scroller.current, d = line?.depts.find(p => x >= p.start && x < p.start + p.width);
@@ -163,6 +167,9 @@ export const ClientLine: React.FC<{
     revealed.current = view;
     reveal(entries[heaviest].x);
   }, [narrow, view, heaviest, entries, reveal]);
+
+  // Picked in the timetable: on a narrow screen its department may be out of sight.
+  useEffect(() => { if (pinned && !shown && lit) reveal(lit.x); }, [pinned, shown, lit, reveal]);
 
   const nearest = (e: React.PointerEvent | React.MouseEvent): number | null => {
     const box = track.current!.getBoundingClientRect();
@@ -235,7 +242,7 @@ export const ClientLine: React.FC<{
             onPointerDown={e => setByTouch(e.pointerType !== 'mouse')}
             onPointerMove={e => { if (e.pointerType === 'mouse') show(nearest(e)); }}
             onPointerLeave={e => { if (e.pointerType === 'mouse') show(null); }}
-            onClick={e => { const i = nearest(e); if (i !== null && (!byTouch || i === active)) navigate(pathOf(entries[i])); else show(i); }}
+            onClick={e => { const i = nearest(e); if (i !== null && (!byTouch || i === active)) navigate(pathOf(entries[i])); else show(i, byTouch); }}
           >
             {shown && <span role="option" id={`line-${shown.key}`} aria-selected aria-setsize={entries.length} aria-posinset={active! + 1} className="sr-only">{describe(shown)}</span>}
             <svg width="100%" height={HEIGHT} aria-hidden="true" focusable="false">
@@ -246,7 +253,7 @@ export const ClientLine: React.FC<{
                 <path className="line-peg" d={`M0 ${BASE - 8}v16M1000 ${BASE - 8}v16${names.slice(1).map(d => `M${d.start * 1000} ${BASE - 5}v10`).join('')}`} />
               </svg>
               {drawn}
-              {shown?.client && <circle ref={ring} cx={`${shown.x * 100}%`} r={shown.r * dense + 4} className="line-ring" />}
+              {lit?.client && <circle ref={ring} cx={`${lit.x * 100}%`} r={lit.r * dense + 4} className="line-ring" />}
             </svg>
           </div>
           {top && !(shown && !narrow && shown === top) && (

@@ -2,12 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/context/AuthContext';
 import { ClientLine } from '../components/dashboard/ClientLine';
-import { ClientPortalRow, DocumentationDashboard } from '../components/dashboard/DocumentationDashboard';
-import { LeadStageCounts } from '../components/dashboard/LeadStageCounts';
 import { NeedsAttention } from '../components/dashboard/NeedsAttention';
 import { LoadError } from '../components/dashboard/OverviewSection';
-import { ProcessDashboard } from '../components/dashboard/ProcessDashboard';
-import { SalesDashboard } from '../components/dashboard/SalesDashboard';
+import { Timetable } from '../components/dashboard/Timetable';
 import { greeting } from '../domain/greeting';
 import { dueText, hasValue, plural, recordPath, useClientLine, type ClientLineData, type LineDept, type LineView } from '../hooks/useClientLine';
 import { useDashboardMetrics } from '../hooks/useDashboardMetrics';
@@ -114,7 +111,7 @@ export const OverviewPage: React.FC = () => {
   const { permissions } = useAuth();
   const departments = LINE.filter(l => permissions.can(l.permission)).map(l => l.dept);
   const hasLine = departments.length > 0;
-  const canSales = permissions.can('opportunity:view'), canDocs = permissions.can('doc:view'), canProcess = permissions.can('process:view');
+  const canSales = permissions.can('opportunity:view');
   const { query, data, done, markDone } = useClientLine(hasLine);
 
   if (!hasLine && !canSales) return (
@@ -137,15 +134,8 @@ export const OverviewPage: React.FC = () => {
           {data && <NeedsAttention data={data} onDone={markDone} />}
         </>
       )}
-      {/* Requested at once, shown once the list above has its height, so nothing jumps under the pointer. */}
-      <div className="strips" hidden={hasLine && query.isPending}>
-        {canSales && <SalesDashboard />}
-        {/* Lead viewers without the Sales figures (e.g. Documentation Manager) still see their leads by stage. */}
-        {!canSales && permissions.can('lead:view') && <LeadStageCounts />}
-        {canDocs && <DocumentationDashboard />}
-        {canProcess && <ProcessDashboard />}
-        {canDocs && <ClientPortalRow />}
-      </div>
+      {/* Its figures are requested at once and shown when the list above has its height, so nothing jumps under the pointer. */}
+      <Timetable line={data} ready={!hasLine || !query.isPending} hasLine={hasLine} />
     </div>
   );
 };

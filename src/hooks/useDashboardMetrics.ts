@@ -19,11 +19,12 @@ export interface SalesMetrics {
 }
 
 /** Overview passes no filters; Pipeline passes the ones chosen there. */
-export function useDashboardMetrics(filters?: LeadFilters) {
+export function useDashboardMetrics(filters?: LeadFilters, enabled = true) {
   const params = { source: filters?.source || undefined, priority: filters?.priority || undefined, ...assigneeQuery(filters?.assignee ?? '') };
   return useQuery({
     queryKey: ['dashboard', 'metrics', params],
     queryFn: () => get<SalesMetrics>('/api/v1/dashboard/metrics', params),
+    enabled,
     staleTime: 0, // a lead edited elsewhere shows as soon as the page opens again
   });
 }

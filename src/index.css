@@ -679,7 +679,7 @@ ul, ol { list-style: none; }
 .overview-page .is-money { color: var(--color-success); }
 /* Red means late here, so a failed load is not red. */
 .overview-page [role="alert"] { --color-danger: var(--text-primary); --color-danger-tint: var(--bg-subtle); }
-.overview-page :is(a, input, .line-hit, .fact, .line-views button):focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; border-radius: var(--radius-sm); }
+.overview-page :is(a, input, .line-hit, .tt-hit, .tt-when button, .fact, .line-views button):focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; border-radius: var(--radius-sm); }
 
 .overview-lead { min-height: calc(var(--headline) * 2.2 + 84px); }
 .overview-lead.has-pipeline { min-height: calc(var(--headline) * 3.3 + 84px); }
@@ -753,36 +753,96 @@ button.fact:active { opacity: 0.7; }
 .attention-late > .is-late { font-size: var(--text-sm); font-weight: var(--font-semibold); }
 .attention-more { margin-top: var(--space-4); }
 .next-date { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3) 0; }
-.next-date input, .portal-form input { height: 36px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--bg-app); color: var(--text-primary); font-size: var(--text-sm); color-scheme: light; }
+.next-date input, .tt-case input { height: 36px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--bg-app); color: var(--text-primary); font-size: var(--text-sm); color-scheme: light; }
 :root[data-theme="dark"] .next-date input { color-scheme: dark; }
 
-/* Figures */
-.strips { margin-top: var(--space-12); border-bottom: var(--rule); }
-.strips:empty { display: none; }
-.strip { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--space-2) var(--space-6); padding: 20px 0; min-height: 88px; border-top: var(--rule); }
-.strip-head h2 { font-size: var(--text-sm); font-weight: var(--font-semibold); line-height: 28px; color: var(--text-primary); }
-.strip-head > :not(h2) { display: block; color: var(--text-quiet); }
-.strip-head > .is-late { color: var(--color-danger); }
-.strip a:hover { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
-.strip-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4) var(--space-6); align-items: start; }
-.figure > span { display: block; }
-.figure-value { font-size: 24px; line-height: 28px; font-weight: var(--font-normal); letter-spacing: -0.02em; color: var(--text-primary); overflow-wrap: anywhere; }
-.figure-value.is-zero { color: var(--text-quiet); }
-.figure-value.is-unknown { font-size: var(--text-base); letter-spacing: 0; color: var(--text-secondary); }
-.figure-detail { color: var(--text-quiet); }
-.strip-stages { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); }
-.strip-stages a { display: inline-block; line-height: 28px; font-size: var(--text-sm); }
-.strip-stages strong { font-weight: var(--font-semibold); color: var(--text-primary); }
-.strip-empty { line-height: 28px; }
-.strip:has(.portal-form) { align-items: center; }
-.portal-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-.portal-form label { flex: 1 1 200px; font-size: var(--text-sm); }
-.portal-form input { width: 176px; letter-spacing: 0.02em; }
-.portal-form input::placeholder { color: var(--text-quiet); }
+/* Timetable: stations down, days across, a line for every client */
+.timetable { margin-top: var(--space-12); }
+.tt-figures { display: flex; align-items: baseline; gap: clamp(24px, 3.4vw, 48px); min-height: 92px; }
+.tt-figure:not(.is-main) { min-width: 0; }
+.tt-figures a, .tt-dept a { color: var(--text-quiet); }
+.timetable a:hover { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
+.tt-value { font-size: 24px; line-height: 32px; letter-spacing: -0.02em; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.tt-value.is-unknown { font-size: var(--text-base); letter-spacing: 0; color: var(--text-secondary); }
+.is-main > .tt-value:not(.is-unknown) { font-size: 48px; line-height: 52px; font-weight: var(--font-medium); letter-spacing: -0.04em; }
+.tt-figure { transition: opacity var(--transition-smooth); }
+/* Room for a finger, without moving anything. */
+.tt-figures .fact { position: relative; }
+.tt-figures .fact::after { content: ''; position: absolute; inset: -6px 0; }
+.tt-worth, .tt-dept > span { transition: opacity var(--transition-smooth); }
+/* Kept for today only, so an earlier day cannot show them. */
+.is-past > .tt-figure:not(.is-dated), .is-past :is(.tt-worth, .tt-dept > span) { opacity: 0.35; }
+.tt-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); margin: 20px 0 var(--space-2); }
+.tt-case { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.tt-case > [role="status"]:empty { margin-right: calc(var(--space-3) * -1); }
+.tt-case input { width: 160px; letter-spacing: 0.02em; }
+.tt-case input::placeholder { color: var(--text-quiet); }
+.tt-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+.tt-sheet { position: relative; }
+.tt-canvas svg { display: block; }
+/* The first time in a session the lines are uncovered once, from the oldest day to today. */
+.tt-canvas.is-wait { clip-path: inset(0 100% 0 -100vw); }
+.tt-canvas.is-run { animation: tt-uncover 700ms cubic-bezier(0.25, 0.1, 0.25, 1) both; }
+@keyframes tt-uncover { from { clip-path: inset(0 100% 0 -100vw); } to { clip-path: inset(0 0 0 -100vw); } }
+.tt-names { position: absolute; top: 0; left: 0; }
+.tt-canvas path { fill: none; }
+.tt-rule { stroke: var(--border-medium); stroke-opacity: 0.6; }
+.tt-border { stroke: var(--border-strong); }
+.tt-tick { position: absolute; top: 0; line-height: 20px; color: var(--text-quiet); pointer-events: none; }
+.tt-lines { transition: opacity var(--transition-smooth); }
+/* Picking a client, or a figure above, quiets the rest. */
+.has-pick > svg > .tt-lines { opacity: 0.4; }
+[data-mode="value"] .tt-lines:not(.is-open), [data-mode="closed"] .tt-lines:is(.is-open, .is-case) { opacity: 0.12; }
+[data-mode="velocity"] .tt-lines:not(.is-won) { opacity: 0; }
+/* Solid tones, not transparency: hundreds of see-through lines on top of each other add up to black. */
+.tt-lines path { stroke: color-mix(in srgb, var(--text-primary) 50%, var(--bg-app)); stroke-width: 1.5; stroke-linejoin: round; transition: d var(--transition-smooth), stroke-width var(--transition-smooth); }
+.tt-lines .is-rest { stroke: color-mix(in srgb, var(--text-primary) 24%, var(--bg-app)); stroke-width: 1; }
+.tt-lines .is-undated, .tt-pick .is-undated { stroke-dasharray: 1 4; stroke-linecap: round; }
+.tt-canvas pattern { fill: color-mix(in srgb, var(--text-primary) 34%, var(--bg-app)); }
+.tt-lines .is-now { stroke: var(--text-primary); }
+.tt-lines .is-now.is-rest { stroke: color-mix(in srgb, var(--text-primary) 42%, var(--bg-app)); }
+.tt-lines .is-back { stroke: var(--text-primary); stroke-width: 2.5; }
+.tt-lines .is-end, .tt-pick .is-end { stroke: none; fill: var(--text-primary); }
+[data-mode="closed"] .tt-lines:is(.is-won, .is-lost) path { stroke: var(--text-primary); }
+[data-mode="value"] .is-open path { stroke: var(--color-success); }
+[data-mode="value"] .is-open .is-unvalued { stroke: var(--text-secondary); stroke-width: 1.5; stroke-dasharray: 5 4; }
+[data-mode="value"] .is-open .is-now { display: none; }
+.tt-pick path { stroke: var(--text-primary); stroke-linejoin: round; }
+.tt-slope path { stroke: var(--text-primary); stroke-width: 3; stroke-linecap: round; }
+.tt-slope .is-day { stroke-width: 1; stroke-dasharray: 2 4; }
+.tt-names .is-average { font-size: 13px; font-weight: var(--font-semibold); fill: var(--text-primary); }
+.tt-name { font-size: 12px; fill: var(--text-quiet); paint-order: stroke; stroke: var(--bg-app); stroke-width: 4; stroke-linejoin: round; }
+.tt-name.is-returned { font-weight: var(--font-semibold); fill: var(--text-primary); }
+.tt-name.is-picked { font-size: 13px; font-weight: var(--font-semibold); fill: var(--text-primary); }
+/* On layers of their own, so going back in time never repaints the lines underneath. */
+.tt-now, .tt-after { transition: transform 160ms cubic-bezier(0.25, 0.1, 0.25, 1); will-change: transform; }
+.tt-sheet:has(> .is-held) > :is(.tt-now, .tt-after) { transition: none; }
+.tt-now { position: absolute; top: 0; bottom: 0; left: -12px; width: 24px; cursor: ew-resize; touch-action: none; }
+.tt-now::before { content: ''; position: absolute; top: 20px; bottom: 0; left: 11px; width: 2px; background: var(--text-primary); }
+.tt-pill { position: absolute; top: -2px; right: 0; padding: 0 var(--space-2); border-radius: var(--radius-full); background: var(--text-primary); color: var(--bg-app); font-size: 12px; font-weight: var(--font-medium); line-height: 22px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tt-now.is-left > .tt-pill { right: auto; left: 0; }
+.tt-now:focus-visible { outline: none; }
+.tt-now:focus-visible > .tt-pill, .tt-when > .tt-pill:focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; }
+.tt-after { position: absolute; top: 20px; bottom: 0; left: 0; right: 0; background: var(--bg-app); opacity: 0.82; transform-origin: right; pointer-events: none; }
+.tt-hit { position: absolute; inset: 0; touch-action: pan-x pan-y; }
+.tt-stations { padding-left: var(--space-4); }
+.tt-when button { font-size: 13px; line-height: 20px; color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
+.tt-dept { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); margin-left: calc(var(--space-4) * -1); padding-left: var(--space-4); box-shadow: inset 0 1px var(--border-strong); white-space: nowrap; }
+.tt-dept h3 { font-size: 13px; font-weight: var(--font-semibold); color: var(--text-primary); }
+.tt-dept > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-quiet); }
+.tt-dept .is-late { color: var(--color-danger); }
+.tt-stations li { display: flex; }
+.tt-stations li > * { flex: 1; display: flex; align-items: center; gap: var(--space-2); }
+.tt-count { min-width: var(--digits); text-align: right; font-size: var(--text-sm); font-weight: var(--font-semibold); color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.tt-count.is-zero { font-weight: var(--font-normal); color: var(--text-quiet); }
+.tt-worth { margin-left: auto; font-variant-numeric: tabular-nums; }
+.tt-more { height: 48px; padding-top: var(--space-1); color: var(--text-quiet); }
+.tt-more strong { font-weight: var(--font-semibold); color: var(--text-primary); }
+.tt-instead { position: absolute; top: 36px; left: 0; }
+.tt-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-6); min-height: 36px; margin-top: var(--space-2); }
+.tt-story { flex: 1 1 0; min-width: 0; text-wrap: pretty; }
+.tt-story strong { font-weight: var(--font-semibold); color: var(--text-primary); }
 
-@media (max-width: 1099px) {
-  .strip { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 899px) {
   /* One department per swipe; the next one shows at the edge. */
   .line-scroll { margin: 0 -16px; padding: 0 16px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 16px; scrollbar-width: none; }
@@ -792,10 +852,28 @@ button.fact:active { opacity: 0.7; }
   .line-note .btn { flex: 0 0 auto; }
   .line-foot { flex-direction: column-reverse; }
   .line-note { flex: none; width: 100%; }
-  .strip-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .portal-form label { flex-basis: 100%; }
+  /* The days slide under stations that stay put; the edge between them is the day shown. */
+  .tt-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--space-4); min-height: 268px; }
+  .tt-figure:is(.is-main, :last-child) { grid-column: 1 / -1; }
+  .tt-figures a { display: inline-block; padding: 10px 0; margin: -10px 0; }
+  /* The label and what is said about the case share a line of their own. */
+  .tt-case { display: grid; grid-template-columns: auto minmax(0, 1fr); width: 100%; }
+  .tt-case label { order: -2; }
+  .tt-case > [role="status"] { order: -1; }
+  .tt-case > .btn { justify-self: start; }
+  .tt-body { grid-template-columns: minmax(0, 1fr) 144px; margin: 0 -16px; }
+  .tt-plot { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; border-right: 2px solid var(--text-primary); }
+  .tt-sheet svg { overflow: visible; }
+  .tt-stations { padding-right: 16px; }
+  .tt-when { position: relative; }
+  .tt-when > .tt-pill { right: auto; left: calc(var(--space-4) * -1 - 1px); transform: translateX(-50%); }
+  .tt-dept { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; padding-top: var(--space-1); margin-right: -16px; padding-right: 16px; white-space: normal; }
+  .tt-stations li > * { display: grid; grid-template-columns: var(--digits) minmax(0, 1fr); align-content: center; gap: 0 var(--space-2); line-height: 18px; }
+  .tt-worth { grid-column: 2; margin: 0; }
+  .tt-more { height: 124px; }
+  .tt-foot { align-items: flex-start; position: sticky; bottom: 0; background: var(--bg-app); min-height: 92px; padding: var(--space-2) 0; }
 }
-@media (max-width: 899px) and (hover: hover) { .line-scroll { scrollbar-width: thin; } }
+@media (max-width: 899px) and (hover: hover) { .line-scroll, .tt-plot { scrollbar-width: thin; } }
 @media (max-width: 639px) {
   .overview-lead { min-height: 176px; }
   .overview-lead.has-pipeline { min-height: 316px; }
@@ -804,7 +882,7 @@ button.fact:active { opacity: 0.7; }
   .attention-item { flex-wrap: wrap; gap: 0 var(--space-3); padding: var(--space-3) 0; }
   .attention-link { flex-basis: 100%; padding: 0 0 var(--space-2); }
   .attention-late { flex: 1 1 0; display: flex; gap: var(--space-2); text-align: left; }
-  .overview-page .btn, .portal-form input, .next-date input { min-height: 40px; }
+  .overview-page .btn, .tt-case input, .next-date input { min-height: 40px; }
 }
 
 .kpi-card-link { transition: border-color var(--transition-fast); }
@@ -815,6 +893,7 @@ button.fact:active { opacity: 0.7; }
 @media (prefers-reduced-motion: reduce) {
   .sidebar-root { transition: none; }
   .app-nav-backdrop { animation: none; }
+  .timetable :is(path, g, div, p, span) { transition: none; animation: none; }
 }
 
 /* ─── Global notifications (AppToast, rendered via sonner) ───────────────── */

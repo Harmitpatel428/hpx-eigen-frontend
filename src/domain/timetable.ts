@@ -1,0 +1,236 @@
+/**
+ * The Overview timetable, after Marey's train graph: stations run down, time runs across, every client is a line.
+ * Flat is waiting, a slant is a move. Pure geometry and counting; no DOM, no requests.
+ */
+import { formatNumber } from '../utils/crm';
+import { LEAD_STAGE_LABELS } from './leadStage';
+
+/** [days ago, station], or [days ago, station, 1] when the client stood there by then and nobody recorded since when. */
+export type Step = readonly [number, string, 1?];
+export interface Journey {
+  /** Missing on journeys drawn as background when there are too many to name. */
+  id?: string; name?: string; caseId?: string; caseNumber?: string;
+  value?: number;
+  /** Days ago. `won` and `lost` are the deals the 90-day win rate counts. */
+  created?: number; won?: number; lost?: 1;
+  path: Step[];
+}
+/** GET /dashboard/journeys */
+export interface JourneyData { now: string; days: number; /** How many carry a name; null when all do. */ named: number | null; journeys: Journey[] }
+
+/** What the drawing shows: everyone, the money, the closed deals, or how fast deals were won. */
+export type TimetableMode = 'all' | 'value' | 'closed' | 'velocity';
+
+/** Top to bottom, in the order clients pass them (the client line uses the same). Qualified is the last stop before a handover. */
+export const STATIONS = [
+  'NEW', 'CONTACTED', 'CALL_NOT_RECEIVED', 'CALL_BACK_REQUESTED', 'FOLLOW_UP', 'INTERESTED', 'OTHER', 'QUALIFIED', 'CONVERTED', 'DISQUALIFIED', 'WON',
+  'INCOMING', 'ACTIVE', 'DOCUMENTATION_READY', 'RETURNED_TO_DOCUMENTATION', 'PENDING_PROCESS_REVIEW', 'WITH_PROCESS',
+  'TRANSFERRED_TO_PROCESS', 'COMPLETED',
+];
+const CASE_LABELS: Record<string, string> = {
+  WON: 'Won', INCOMING: 'Incoming', ACTIVE: 'Active', DOCUMENTATION_READY: 'Ready', RETURNED_TO_DOCUMENTATION: 'Returned by Process',
+  PENDING_PROCESS_REVIEW: 'Waiting for Process', WITH_PROCESS: 'Accepted by Process', TRANSFERRED_TO_PROCESS: 'In progress', COMPLETED: 'Completed',
+  CLOSED: 'Closed', LEFT: 'Sent back',
+};
+export const stationLabel = (s: string) => CASE_LABELS[s] ?? LEAD_STAGE_LABELS[s as keyof typeof LEAD_STAGE_LABELS] ?? s;
+
+/** Reaching one of these finishes the line; nobody waits there. */
+const FINISH = new Set(['CONVERTED', 'DISQUALIFIED', 'WON', 'WITH_PROCESS', 'COMPLETED', 'CLOSED', 'LEFT']);
+const inSales = (s: string) => STATIONS.indexOf(s) >= 0 && STATIONS.indexOf(s) < STATIONS.indexOf('WON');
+const isOpen = (j: Journey) => { const s = j.path.at(-1)![1]; return inSales(s) && !FINISH.has(s); };
+export type Kind = 'open' | 'won' | 'lost' | 'case';
+/** How far along a station is. The contact stages between New and Qualified have no order of their own, so moving among them is never a step back. */
+const phase = (s: string) => (s === 'NEW' ? 0 : s === 'QUALIFIED' ? 2 : inSales(s) ? 1 : s === 'LEFT' ? -1 : s === 'RETURNED_TO_DOCUMENTATION' ? 4 : s === 'PENDING_PROCESS_REVIEW' || s === 'WITH_PROCESS' ? 5 : s === 'TRANSFERRED_TO_PROCESS' || s === 'COMPLETED' ? 6 : 3);
+const wentBack = (from: string, to: string) => from !== 'DISQUALIFIED' && to !== 'DISQUALIFIED' && to !== 'CLOSED' && phase(to) < phase(from);
+/** The step where Documentation accepted the client. */
+const winStep = (j: Journey) => j.path.findLastIndex((s, i) => i > 0 && !inSales(s[1]) && inSales(j.path[i - 1][1]));
+export const kindOf = (j: Journey): Kind => (j.lost ? 'lost' : j.won !== undefined ? 'won' : isOpen(j) ? 'open' : 'case');
+
+/* ─── Days ─────────────────────────────────────────────────────────────── */
+
+const DAY = 86_400_000;
+const IST = 5.5 * 3_600_000;
+/** How much of the Indian day has passed, 0 to 1. */
+const partOfDay = (now: string) => ((Date.parse(now) + IST) % DAY) / DAY;
+/** The Indian calendar day `back` days before now, as a UTC date. */
+export const dayBefore = (now: string, back: number) => new Date(Math.floor((Date.parse(now) + IST) / DAY) * DAY - back * DAY);
+/** The close of that day as days ago. Today is not over: it is now. */
+export const closeOf = (now: string, back: number) => (back === 0 ? 0 : partOfDay(now) + back - 1);
+
+/** Where each month begins, as days ago. */
+export function months(now: string, days: number): { ago: number; name: string }[] {
+  const out = [];
+  for (let back = days; back >= 0; back--) {
+    const d = dayBefore(now, back), ago = partOfDay(now) + back;
+    if (d.getUTCDate() === 1 && ago < days) out.push({ ago, name: d.toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }) });
+  }
+  return out;
+}
+
+/** Which station the client stood at `ago` days ago; undefined before the first one. */
+const standing = (j: Journey, ago: number) => j.path.findLast(s => s[0] >= ago)?.[1];
+
+/** How many clients stood at each station at the close of each day: `[back][station]`. */
+export function standingByDay(data: JourneyData): Record<string, number>[] {
+  return Array.from({ length: data.days + 1 }, (_, back) => {
+    const at: Record<string, number> = {}, ago = closeOf(data.now, back);
+    for (const j of data.journeys) { const s = standing(j, ago); if (s) at[s] = (at[s] ?? 0) + 1; }
+    return at;
+  });
+}
+
+/* ─── Drawing ──────────────────────────────────────────────────────────── */
+
+export interface Band { top: number; height: number }
+export interface Point { x: number; y: number; /** The way here has no recorded date. */ undated?: boolean; /** The way here went back to an earlier phase. */ back?: boolean }
+export interface Drawn { journey: Journey; kind: Kind; points: Point[]; width: number; /** 'stop': lost or closed. 'arrive': won or completed. */ end?: 'stop' | 'arrive'; /** Where Documentation accepted the client. */ win?: Point }
+
+/** A move is drawn over this many days and ends on its recorded date. */
+const SLANT = 0.9;
+const LINE = 1.5;
+/** Room between a line that leaves a lane and the next one in it, in days. */
+const BREATH = 1;
+
+interface Stay { station: string; from: number; to: number; /** Still there. */ now: boolean; width: number; lane: number }
+
+/** Everyone waiting today gets a lane of their own, newest on top; those who left share what is free. Returns each lane's width. */
+function pack(stays: Stay[]): number[] {
+  const lanes: { free: number; until: number; width: number }[] = [];
+  const now = stays.filter(s => s.now).sort((a, b) => a.from - b.from);
+  const past = stays.filter(s => !s.now).sort((a, b) => b.from - a.from);
+  now.forEach((s, i) => { s.lane = i; lanes.push({ free: Infinity, until: s.from, width: s.width }); });
+  for (const s of past) {
+    let i = lanes.findIndex(l => l.free >= s.from && l.until + BREATH <= s.to);
+    if (i < 0) i = lanes.push({ free: Infinity, until: -Infinity, width: 0 }) - 1;
+    s.lane = i;
+    lanes[i].free = s.to - BREATH;
+    lanes[i].width = Math.max(lanes[i].width, s.width);
+  }
+  return lanes.map(l => l.width);
+}
+
+/** The centre of each lane: evenly apart when all lines are alike, by thickness when they are not. */
+function centres(widths: number[], band: Band, pitch: number): number[] {
+  const n = widths.length, room = band.height - 6;
+  if (widths.every(w => w === widths[0])) {
+    // On whole pixels a 1.5 px line looks the same in every lane.
+    const fit = Math.min(pitch, room / n), step = fit >= 3 ? Math.floor(fit) : fit, top = band.top + (band.height - step * (n - 1)) / 2;
+    return widths.map((_, i) => (step >= 3 ? Math.round(top) + i * step - 0.25 : top + i * step));
+  }
+  const thick = sum(widths), gap = Math.min(4, (room - thick) / Math.max(1, n - 1));
+  let y = band.top + (band.height - thick - gap * (n - 1)) / 2;
+  return widths.map(w => { const c = y + w / 2; y += w + gap; return c; });
+}
+
+const thickness = (value: number | undefined, largest: number) => (value ? 2 + (10 * value) / largest : LINE);
+const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
+
+/**
+ * Every journey as points. `weighted` draws open deals 2 to 12 px thick by value, all thinner by the same factor where a station
+ * could not hold them. `shared` starts won journeys at x 0 and stops them at the win; `days` is then the longest of them.
+ */
+export function layOut(journeys: Journey[], o: { bands: Map<string, Band>; width: number; days: number; pitch: number; weighted?: boolean; shared?: boolean }): Drawn[] {
+  const largest = Math.max(1, ...journeys.map(j => j.value ?? 0));
+  const x = (ago: number) => Math.round(o.width * (1 - ago / o.days) * 10) / 10, slant = Math.round((SLANT * o.width) / o.days);
+  const all = journeys.map(journey => {
+    const width = o.weighted ? thickness(journey.value, largest) : LINE;
+    const shift = o.shared ? o.days - journey.path[0][0] : 0;
+    const steps = o.shared ? journey.path.slice(0, winStep(journey) + 1) : journey.path;
+    const stays: Stay[] = steps.map(([ago, station], i) => {
+      const next = steps[i + 1], now = !next && !FINISH.has(station) && !o.shared;
+      // Before an undated move, all that is known is the day the client arrived.
+      const to = next ? (next[2] ? ago : next[0]) : ago - BREATH;
+      return { station, from: ago + shift, to: now ? 0 : to + shift, now, width, lane: 0 };
+    });
+    return { journey, width, stays, steps };
+  });
+
+  const byStation = new Map<string, Stay[]>();
+  for (const s of all.flatMap(a => a.stays)) { const l = byStation.get(s.station); if (l) l.push(s); else byStation.set(s.station, [s]); }
+  const lanes = [...byStation].flatMap(([station, stays]) => { const band = o.bands.get(station); return band ? [{ station, band, widths: pack(stays) }] : []; });
+  const thin = o.weighted ? Math.min(1, ...lanes.map(l => (l.band.height - 6) / (sum(l.widths) + l.widths.length - 1))) : 1;
+  const ys = new Map(lanes.map(l => [l.station, centres(l.widths.map(w => w * thin), l.band, o.pitch)]));
+
+  return all.map(({ journey, width, stays, steps }) => {
+    const points: Point[] = [], winAt = journey.won === undefined ? -1 : winStep(journey);
+    let y = 0, end: Drawn['end'], win: Point | undefined;
+    stays.forEach((s, i) => {
+      const undated = !!steps[i][2], next = steps[i + 1], at = x(s.from);
+      // Closed cases stop where they stood; those sent back out of sight turn up and end.
+      if (s.station === 'CLOSED') end = 'stop';
+      else if (s.station === 'LEFT') y -= 12;
+      else y = ys.get(s.station)?.[s.lane] ?? y;
+      points.push({ x: at, y, ...(undated && { undated }), ...(i > 0 && wentBack(stays[i - 1].station, s.station) && { back: true }) });
+      if (i === winAt) win = { x: at, y };
+      if (i === stays.length - 1) {
+        if (s.station === 'DISQUALIFIED') end = 'stop';
+        else if (!o.shared && (s.station === 'WON' || s.station === 'WITH_PROCESS' || s.station === 'COMPLETED')) end = 'arrive';
+        points.push({ x: s.now ? o.width : at, y });
+      } else if (next[2]) points.push({ x: at, y });
+      else { const to = x(stays[i + 1].from); points.push({ x: Math.max(at, stays[i + 1].station === 'CLOSED' ? to : to - slant), y }); }
+    });
+    // One shape for every mode, so a line can move from one to the other.
+    if (o.shared) { const { x: endX, y: endY } = points.at(-1)!; while (points.length < journey.path.length * 2) points.push({ x: endX, y: endY }); }
+    return { journey, kind: kindOf(journey), points, width: width * thin, end, win };
+  });
+}
+
+const n = (v: number) => String(Math.round(v * 100) / 100);
+/** The line as SVG path data: the recorded part, and apart from it the moves without a date. Drawn from today back, so the dashes of neighbours line up. */
+export const pathData = (points: Point[]) => points.map((p, i) => `${i < points.length - 1 && !points[i + 1].undated ? 'L' : 'M'}${n(p.x)} ${n(p.y)}`).reverse().join('');
+export const undatedData = (points: Point[]) => points.map((p, i) => (p.undated && i ? `M${n(points[i - 1].x)} ${n(points[i - 1].y)}L${n(p.x)} ${n(p.y)}` : '')).join('');
+/** The moves that went back to an earlier phase, each as [from, to]. */
+export const turnsBack = (points: Point[]) => points.flatMap((p, i) => (p.back ? [[points[i - 1], p] as const] : []));
+
+/** How far a spot is from a line. */
+export function distance(points: Point[], x: number, y: number): number {
+  let best = Infinity;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], dx = points[i].x - a.x, dy = points[i].y - a.y, len = dx * dx + dy * dy;
+    const t = len ? Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / len)) : 0;
+    best = Math.min(best, Math.hypot(x - a.x - t * dx, y - a.y - t * dy));
+  }
+  return best;
+}
+
+/** The longest flat stretch inside the drawing: where a name fits. */
+export function flattest(points: Point[], width: number): Point {
+  let best = { x: 0, y: 0 }, longest = -1;
+  for (let i = 1; i < points.length; i++) {
+    const a = Math.max(0, points[i - 1].x), b = Math.min(width, points[i].x);
+    if (points[i].y === points[i - 1].y && b - a > longest) { longest = b - a; best = { x: (a + b) / 2, y: points[i].y }; }
+  }
+  return best;
+}
+
+/** Row heights that give every waiting client a lane, `pitch` px apart or as close as `budget` allows. */
+export function bandHeights(counts: number[], budget: number, min: number, pitch = 6): { heights: number[]; pitch: number } {
+  const at = (p: number) => counts.map(c => Math.max(min, Math.ceil(8 + c * p)));
+  let p = pitch;
+  while (p > 0.05 && sum(at(p)) > budget) p *= 0.94;
+  return { heights: at(p), pitch: p };
+}
+
+/* ─── Words ────────────────────────────────────────────────────────────── */
+
+const spell = (d: number) => (d < 0.95 ? 'under a day' : `${formatNumber(Math.round(d))} ${Math.round(d) === 1 ? 'day' : 'days'}`);
+
+/** In a sentence the department says more than its first stage. */
+const spoken = (s: string) => ({ ACTIVE: 'Documentation', DOCUMENTATION_READY: 'Ready for Process', TRANSFERRED_TO_PROCESS: 'Process' }[s] ?? stationLabel(s));
+
+/** The journey in one sentence, from recorded dates only: "New for 2 days, Follow-Up for 44 days so far." */
+export function story(j: Journey): string {
+  const last = j.path.at(-1)!, parts: string[] = [];
+  j.path.forEach(([ago, station, undated], i) => {
+    const next = j.path[i + 1], label = spoken(station);
+    if (next) parts.push(next[2] ? `${label} from ${spell(ago)} ago` : `${label} for ${spell(ago - next[0])}`);
+    else if (undated) parts.push(`now ${label}, date not recorded`);
+    else if (station === 'WON') parts.push(j.created === undefined ? 'then won' : `won in ${spell(j.created - ago)}`);
+    else if (FINISH.has(station)) parts.push(`${label.toLowerCase().replace('process', 'Process')} ${spell(ago)} ago`);
+    else parts.push(`${label} for ${spell(ago)} so far`);
+  });
+  const shown = parts.length > 5 ? [`${parts.length - 4} earlier stages`, ...parts.slice(-4)] : parts;
+  const won = j.won !== undefined && j.created !== undefined && last[1] !== 'WON' ? ` Won in ${spell(j.created - j.won)}.` : '';
+  const text = shown.join(', ');
+  return `${text[0].toUpperCase()}${text.slice(1)}.${won}`;
+}
