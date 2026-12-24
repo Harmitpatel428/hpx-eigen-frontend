@@ -101,6 +101,16 @@ export function LeadsPage() {
   const dropParam = useCallback((...keys: string[]) => setSearchParams(prev => {
     const n = new URLSearchParams(prev); keys.forEach(k => n.delete(k)); return n;
   }, { replace: true }), [setSearchParams]);
+  // Deep-linked client (?leadId=): open its panel over the list, then drop the param.
+  const linkedLeadId = searchParams.get('leadId');
+  useEffect(() => {
+    if (!linkedLeadId) return;
+    let live = true;
+    leadService.findById(linkedLeadId)
+      .then(l => { if (live) setSelectedLead(l); }, () => { if (live) toast.error('This lead was deleted or is not yours to open.'); })
+      .finally(() => { if (live) dropParam('leadId'); });
+    return () => { live = false; };
+  }, [linkedLeadId, dropParam]);
   const setSelectedStage = useCallback((stage: LeadStage | '') => {
     saveStageFilter(stage);
     setSelectedStageState(stage);

@@ -1,12 +1,5 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { KpiCard, type KpiCardProps } from './KpiCard';
-
-/** Set on the first section a user sees: it carries the greeting and the attention list. */
-export interface OverviewSectionSlots {
-  greeting?: string;
-  attention?: React.ReactNode;
-}
 
 /** `wholePage`: nothing else on the page has data, so do not promise that the rest works. */
 export const LoadError: React.FC<{ what: string; wholePage?: boolean; onRetry: () => void }> = ({ what, wholePage, onRetry }) => (
@@ -16,34 +9,58 @@ export const LoadError: React.FC<{ what: string; wholePage?: boolean; onRetry: (
   </div>
 );
 
-interface Props extends OverviewSectionSlots {
+export interface Figure {
   title: string;
-  /** Follows the greeting once the figures are in. */
-  headline?: React.ReactNode;
-  query: { isPending: boolean; isError: boolean; refetch: () => unknown };
-  cards: KpiCardProps[];
-  /** One line that qualifies the cards, straight under them. */
-  note?: { text: string; to: string; color: string } | false;
-  children?: React.ReactNode;
+  /** null = unknown: shows `empty` instead of a figure. */
+  value: number | string | null;
+  empty?: string;
+  /** What the figure covers, when its title does not say it. */
+  detail?: string;
+  /** The list this figure counts. */
+  to: string;
+  tone?: 'money' | 'late';
 }
 
-/** One department's figures. Loads and fails on its own, so it can never blank the page. */
-export const OverviewSection: React.FC<Props> = ({ title, greeting, headline, query, cards, note, attention, children }) => (
-  <section aria-label={title} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
-    {greeting
-      ? <h1 className="overview-headline">{greeting}. {headline}</h1>
-      : <h2 className="type-subtitle">{title}</h2>}
-    {query.isError ? (
-      <LoadError what={`the ${title} figures`} onRetry={() => { void query.refetch(); }} />
-    ) : (
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy={query.isPending}>
-        {query.isPending
-          ? [0, 1, 2, 3].map(i => <div key={i} className="h-32 animate-pulse rounded-2xl bg-[var(--bg-muted)]" />)
-          : cards.map(card => <KpiCard key={card.title} {...card} />)}
+interface Props {
+  title: string;
+  query: { isPending: boolean; isError: boolean; refetch: () => unknown };
+  figures: Figure[];
+  /** One line that qualifies the figures. */
+  note?: { text: string; to: string; late?: boolean } | false;
+}
+
+/** One department's figures on one line. Loads and fails on its own, so it can never blank the page. */
+export const OverviewSection: React.FC<Props> = ({ title, query, figures, note }) => (
+  <section aria-label={title} aria-busy={query.isPending} className="strip">
+    <div className="strip-head">
+      <h2>{title}</h2>
+      {note && <Link to={note.to} className={note.late ? 'is-late' : undefined}>{note.text}</Link>}
+    </div>
+    {query.isError ? <LoadError what={`the ${title} figures`} onRetry={() => { void query.refetch(); }} /> : (
+      <div className="strip-figures">
+        {figures.map(f => (
+          <Link key={f.title} to={f.to} className="figure">
+            <span className={f.value === null ? 'figure-value is-unknown' : f.value === 0 ? 'figure-value is-zero' : f.tone ? `figure-value is-${f.tone}` : 'figure-value'}>
+              {f.value === null ? f.empty : typeof f.value === 'number' ? f.value.toLocaleString('en-IN') : f.value}
+            </span>
+            <span className="figure-title">{f.title}</span>
+            {f.detail && <span className="figure-detail">{f.detail}</span>}
+          </Link>
+        ))}
       </div>
     )}
-    {note && <p className="type-ui"><Link to={note.to} style={{ color: note.color }}>{note.text}</Link></p>}
-    {attention}
-    {children}
   </section>
 );
+
+/** Counts by stage as links; stages with nothing in them are left out. */
+export const StageStrip: React.FC<{ title: string; total?: string; rows: { label: string; value: number; to: string }[]; empty: string; format?: (n: number) => string; children?: React.ReactNode }> = ({ title, total, rows, empty, format = n => n.toLocaleString('en-IN'), children }) => {
+  const some = rows.filter(r => r.value > 0).sort((a, b) => b.value - a.value);
+  return (
+    <section aria-label={title} className="strip">
+      <div className="strip-head"><h2>{title}</h2>{total && <span>{total}</span>}</div>
+      {children ?? (some.length === 0 ? <p className="strip-empty">{empty}</p> : (
+        <ul className="strip-stages">{some.map(r => <li key={r.label}><Link to={r.to}>{r.label} <strong>{format(r.value)}</strong></Link></li>)}</ul>
+      ))}
+    </section>
+  );
+};
