@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   getPendingChecklistItems, buildPendingNames, sanitizeDocName,
-  formatReminderMessage, validateTemplate, DEFAULT_TEMPLATE, DEFAULT_ORG_NAME,
+  formatReminderMessage, validateTemplate, DEFAULT_TEMPLATE,
 } from './pendingReminder';
 import type { DocCaseDocument } from '../types';
 
@@ -40,10 +40,10 @@ describe('sanitizeDocName / buildPendingNames', () => {
 describe('formatReminderMessage', () => {
   const names = ['Bank Statement', 'Audited Balance Sheet', 'Project Report'];
   it('inserts a 1-based numbered list, org name, preserves emoji + bold + line breaks', () => {
-    const out = formatReminderMessage({ pendingNames: names, template: DEFAULT_TEMPLATE, organizationName: DEFAULT_ORG_NAME });
+    const out = formatReminderMessage({ pendingNames: names, template: DEFAULT_TEMPLATE, organizationName: 'V4UB Solutions' });
     expect(out).toContain('1. Bank Statement\n2. Audited Balance Sheet\n3. Project Report');
     expect(out).toContain('📄 *Pending Documents:*');
-    expect(out).toContain('*Team HPX Eigen*');
+    expect(out).toContain('*V4UB Solutions*');
     expect(out).not.toContain('{{');
   });
   it('substitutes customer_name and strips unknown placeholders', () => {

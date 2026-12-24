@@ -1,7 +1,5 @@
 import type { DocCaseDocument, DocDocumentStatus } from '../types';
 
-export const DEFAULT_ORG_NAME = 'Team HPX Eigen';
-
 // Appendix A text, verbatim. Keep {{pending_documents}} and {{organization_name}}.
 export const DEFAULT_TEMPLATE = `Dear Customer,
 

@@ -2,7 +2,7 @@ import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useDepartment } from '../../context/DepartmentContext';
 import { useAuth } from '../../auth/context/AuthContext';
-import { HpxMark } from '../brand/HpxLogo';
+import { FirmMark } from '../../brand/Seal';
 import {
   LayoutDashboard,
   GitBranch,
@@ -37,18 +37,26 @@ const bottomNavigation = [
   { name: 'Settings',       href: '/settings',    icon: Settings   },
 ];
 
-// Shared logo-link styling (reused by both the gated portal <a> and the /overview fallback NavLink)
-// so the mark + wordmark look identical regardless of destination.
+// Shared by both links (the client portal, or Overview without portal:preview), so the firm looks the same.
 const logoLinkStyle: React.CSSProperties = {
   height: 56, display: 'flex', alignItems: 'center', gap: 10,
   paddingInline: 24, flexShrink: 0,
   textDecoration: 'none', color: 'inherit', cursor: 'pointer',
 };
-const logoWordmarkStyle: React.CSSProperties = { fontSize: 15, fontWeight: 600, letterSpacing: '-0.02em' };
+// A long name takes two lines, then ends in "…". Its full form is in the title.
+const logoWordmarkStyle: React.CSSProperties = {
+  fontSize: 15, lineHeight: 1.25, fontWeight: 600, letterSpacing: '-0.02em', minWidth: 0, overflowWrap: 'anywhere',
+  display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+};
 
 export const Sidebar: React.FC<{ open?: boolean }> = ({ open = false }) => {
   const { activeDepartment } = useDepartment();
-  const { permissions } = useAuth();
+  const { permissions, user } = useAuth();
+  const firm = user?.firm;
+  const brand = firm && <>
+    <FirmMark name={firm.name} color={firm.color} logoUrl={firm.logoUrl} size={30} />
+    <span className="sidebar-logo" style={logoWordmarkStyle} title={firm.name}>{firm.name}</span>
+  </>;
   const location = useLocation();
   const departmentItems = allDepartmentItems.filter(d => !d.permission || permissions.can(d.permission));
   // Reports & Configuration were relocated to the Settings page; the sidebar no
@@ -79,7 +87,7 @@ export const Sidebar: React.FC<{ open?: boolean }> = ({ open = false }) => {
         width: 260, height: '100vh', flexShrink: 0,
       }}
     >
-      {/* Logo — official HPX EIGEN mark + product wordmark, doubling as a nav link.
+      {/* The firm's mark and name, doubling as a nav link.
           Gated like the Client Portal menu item: only portal:preview holders get the portal
           destination (opened in a new tab so the authenticated workspace stays put, with
           rel="noopener noreferrer" hardening). Everyone else lands on the Overview home. */}
@@ -92,13 +100,11 @@ export const Sidebar: React.FC<{ open?: boolean }> = ({ open = false }) => {
           className="sidebar-logo-link"
           style={logoLinkStyle}
         >
-          <HpxMark size={22} />
-          <span className="sidebar-logo" style={logoWordmarkStyle}>HPX EIGEN CRM</span>
+          {brand}
         </a>
       ) : (
         <NavLink to="/overview" aria-label="Go to Overview" className="sidebar-logo-link" style={logoLinkStyle}>
-          <HpxMark size={22} />
-          <span className="sidebar-logo" style={logoWordmarkStyle}>HPX EIGEN CRM</span>
+          {brand}
         </NavLink>
       )}
 
@@ -233,6 +239,7 @@ export const Sidebar: React.FC<{ open?: boolean }> = ({ open = false }) => {
             </NavLink>
           );
         })}
+        <p style={{ margin: '12px 12px 0', fontSize: 'var(--text-micro)', color: 'var(--text-secondary)' }}>Runs on HPX Eigen</p>
       </nav>
     </aside>
   );

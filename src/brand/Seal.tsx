@@ -1,4 +1,5 @@
 import { memo, useId, useMemo, useState } from 'react';
+import { logoSrc } from './logo';
 import { firmStyle } from './color';
 import { initials, markRing, sealRings, strandPath, type Ring } from './engraving';
 import './brand.css';
@@ -57,7 +58,7 @@ export const FirmMark = memo(function FirmMark({ name, color, logoUrl, size = 32
   const id = useId();
   const [failedUrl, setFailedUrl] = useState<string>();
   if (logoUrl && logoUrl !== failedUrl) {
-    return <img className={`firm-logo ${className}`} src={logoUrl} alt="" width={size} height={size} onError={() => setFailedUrl(logoUrl)} />;
+    return <img className={`firm-logo ${className}`} src={logoSrc(logoUrl)} alt="" style={{ height: size, minWidth: size, maxWidth: size * 3 }} onError={() => setFailedUrl(logoUrl)} />;
   }
   return (
     <svg className={`firm seal ${className}`} style={firmStyle(color)} width={size} height={size} viewBox="-100 -100 200 200" strokeWidth={200 / size} aria-hidden="true">

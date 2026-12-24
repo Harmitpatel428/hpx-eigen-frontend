@@ -33,8 +33,9 @@ describe('Seal', () => {
 
 describe('FirmMark', () => {
   it('puts an uploaded logo first', () => {
-    const { container } = render(<FirmMark name="V4UB Solutions" logoUrl="/logo.png" />);
-    expect(container.querySelector('img')!.getAttribute('src')).toBe('/logo.png');
+    const { container } = render(<FirmMark name="V4UB Solutions" logoUrl="/api/v1/portal/logo/a1" />);
+    // Where the API lives: the same address in production, another port during development.
+    expect(container.querySelector('img')!.getAttribute('src')).toBe(`${import.meta.env.VITE_API_URL}/api/v1/portal/logo/a1`);
     expect(container.querySelector('svg')).toBeNull();
   });
 

@@ -5,8 +5,8 @@ import { useAuth } from '../../auth/public';
 import { crmSettingsService, type LeadHeaderPreference } from '../../services/crm-settings.service';
 
 const OPTIONS: { value: LeadHeaderPreference; label: string; description: string }[] = [
-  { value: 'name',    label: 'Name',    description: "Display the lead's first and last name (e.g. Harmit Patel)." },
-  { value: 'company', label: 'Company', description: "Display the lead's company name (e.g. HPX Eigen)." },
+  { value: 'name',    label: 'Name',    description: "Display the lead's first and last name (e.g. Asha Mehta)." },
+  { value: 'company', label: 'Company', description: "Display the lead's company name (e.g. Mehta Textiles)." },
 ];
 
 export function LeadIdentitySettings() {

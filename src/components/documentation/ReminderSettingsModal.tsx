@@ -5,19 +5,21 @@ import { RotateCcw } from 'lucide-react';
 import { Modal } from '../Modal';
 import { crmSettingsService } from '../../services/crm-settings.service';
 import {
-  formatReminderMessage, validateTemplate, DEFAULT_TEMPLATE, DEFAULT_ORG_NAME,
+  formatReminderMessage, validateTemplate, DEFAULT_TEMPLATE,
 } from '../../utils/pendingReminder';
 
 interface SettingsModalProps {
   initialTemplate: string;
   initialOrgName: string;
+  /** What "Reset to default" signs with. */
+  firmName: string;
   pendingNames: string[];
   customerName?: string;
   onClose: () => void;
   onSaved: () => void;
 }
 
-export function ReminderSettingsModal({ initialTemplate, initialOrgName, pendingNames, customerName, onClose, onSaved }: SettingsModalProps) {
+export function ReminderSettingsModal({ initialTemplate, initialOrgName, firmName, pendingNames, customerName, onClose, onSaved }: SettingsModalProps) {
   const [draft, setDraft] = useState(initialTemplate);
   const [draftOrg, setDraftOrg] = useState(initialOrgName);
   const [error, setError] = useState<string | null>(null);
@@ -84,7 +86,7 @@ export function ReminderSettingsModal({ initialTemplate, initialOrgName, pending
           <button
             className="btn btn-ghost"
             style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-            onClick={() => { setDraft(DEFAULT_TEMPLATE); setDraftOrg(DEFAULT_ORG_NAME); setError(null); }}
+            onClick={() => { setDraft(DEFAULT_TEMPLATE); setDraftOrg(firmName); setError(null); }}
           >
             <RotateCcw size={13} /> Reset to default
           </button>

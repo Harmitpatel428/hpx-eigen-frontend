@@ -2,12 +2,22 @@ import React from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
+import { useAuth } from '../../auth/context/AuthContext';
+import { tabIcon } from '../../brand/tab';
 
 export const AppLayout: React.FC<{ isLoading?: boolean }> = ({ isLoading }) => {
   const location = useLocation();
   const [navOpen, setNavOpen] = React.useState(false);
   // Close the mobile drawer whenever the route changes.
   React.useEffect(() => { setNavOpen(false); }, [location.pathname]);
+
+  const firm = useAuth().user?.firm;
+  React.useEffect(() => {
+    if (!firm) return;
+    const page = location.pathname.split('/')[1].replace(/-/g, ' ');
+    document.title = `${page.charAt(0).toUpperCase()}${page.slice(1)} · ${firm.name}`;
+  }, [firm, location.pathname]);
+  React.useEffect(() => { if (firm) tabIcon(firm); }, [firm]);
 
   return (
     <div

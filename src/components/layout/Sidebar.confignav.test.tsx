@@ -10,7 +10,7 @@ vi.mock('../../context/DepartmentContext', () => ({
 }));
 let canImpl: (p: string) => boolean = () => true;
 vi.mock('../../auth/context/AuthContext', () => ({
-  useAuth: () => ({ permissions: { can: (p: string) => canImpl(p) } }),
+  useAuth: () => ({ user: { firm: { name: 'V4UB Solutions', color: null, logoUrl: null } }, permissions: { can: (p: string) => canImpl(p) } }),
 }));
 
 const renderSidebar = () => render(<MemoryRouter><Sidebar /></MemoryRouter>);
@@ -58,7 +58,14 @@ describe('Sidebar — relocated config nav', () => {
     expect(rel).toContain('noopener');
     expect(rel).toContain('noreferrer');
     expect(logo.querySelector('a, button')).toBeNull();
-    expect(logo.textContent).toContain('HPX EIGEN CRM');
+    expect(logo.textContent).toContain('V4UB Solutions');
+  });
+
+  it('is led by the firm; HPX Eigen is one small line at the foot', () => {
+    const { container } = renderSidebar();
+    expect(container.textContent).toMatch(/^VSV4UB Solutions/); // the mark's initials, then the name
+    expect(container.textContent!.match(/HPX/gi)).toHaveLength(1);
+    expect(container.textContent).toMatch(/Runs on HPX Eigen$/);
   });
 
   it('logo (without portal:preview) falls back to an in-place /overview home link', () => {

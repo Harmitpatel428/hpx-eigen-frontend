@@ -1,9 +1,12 @@
 import React from 'react';
-import { Document, Page, View, Text, StyleSheet, Font } from '@react-pdf/renderer';
+import { Document, Page, View, Text, StyleSheet, Font, Image, Svg, Path } from '@react-pdf/renderer';
 import { formatINRFull, formatDateDMY } from '../../utils/crm';
 import { toPaise } from '../../utils/invoiceTotals';
 import { INVOICE_STATUS, usableName } from '../../utils/invoiceLabels';
 import { Invoice } from '../../types';
+import { firmColors } from '../../brand/color';
+import { initials, markRing, strandPath } from '../../brand/engraving';
+import { Words } from './Words';
 // Inter, the app's font (SIL Open Font License 1.1). The built-in Helvetica has no
 // rupee glyph and printed "¹" instead, so ₹72,500 read as 172,500.
 import inter400 from './fonts/inter-400.woff';
@@ -13,9 +16,14 @@ Font.register({
   family: 'Inter',
   fonts: [{ src: inter400, fontWeight: 400 }, { src: inter600, fontWeight: 600 }],
 });
+// Names are not split ("Docu-mentation"), unless one word is too long for a line.
+Font.registerHyphenationCallback((word) => word.match(/.{1,28}/gu) ?? [word]);
 
 interface InvoicePdfProps {
   invoice: Invoice;
+  /** The firm as it is called today. */
+  firm: { name: string; color: string | null };
+  logo?: Blob | null;
 }
 
 const styles = StyleSheet.create({
@@ -39,19 +47,24 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   brandBlock: {
-    flexDirection: 'column',
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingRight: 24,
   },
-  brandName: {
-    fontSize: 20,
-    fontWeight: 600,
-    color: '#0f172a',
-    letterSpacing: 1,
-    marginBottom: 4,
+  mark: {
+    width: 40,
+    height: 40,
+    marginRight: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  brandTagline: {
-    fontSize: 9,
-    color: '#94a3b8',
-    letterSpacing: 0.3,
+  rings: { position: 'absolute', top: 0, left: 0, width: 40, height: 40 },
+  logo: {
+    height: 40,
+    maxWidth: 130,
+    objectFit: 'contain',
+    marginRight: 12,
   },
   invoiceTitleBlock: {
     alignItems: 'flex-end',
@@ -105,16 +118,6 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.8,
     marginBottom: 10,
-  },
-  billToName: {
-    fontSize: 13,
-    fontWeight: 600,
-    color: '#0f172a',
-    marginBottom: 4,
-  },
-  billToCompany: {
-    fontSize: 11,
-    color: '#475569',
   },
   table: {
     marginBottom: 28,
@@ -208,11 +211,23 @@ const styles = StyleSheet.create({
     fontSize: 9,
     color: '#94a3b8',
   },
-  footerRight: {
-    fontSize: 9,
-    color: '#94a3b8',
-  },
 });
+
+/** The firm's small mark, as FirmMark draws it on screen, in the shapes a PDF knows. */
+function Mark({ name, color }: { name: string; color: string | null }) {
+  const ring = markRing(name);
+  const { lineLight, textLight } = firmColors(color);
+  return (
+    <View style={styles.mark}>
+      <Svg viewBox="-100 -100 200 200" style={styles.rings}>
+        {Array.from({ length: ring.copies }, (_, i) => (
+          <Path key={i} d={strandPath(ring)} fill="none" stroke={lineLight} strokeWidth={4} transform={`rotate(${(360 / (ring.n * ring.copies)) * i})`} />
+        ))}
+      </Svg>
+      <Words look={{ fontSize: 13.6, fontWeight: 600, color: textLight }} width={26}>{initials(name)}</Words>
+    </View>
+  );
+}
 
 function getStatusBadgeColor(status: string): string {
   switch (status) {
@@ -230,7 +245,10 @@ function formatLocalDate(isoDate: string | null | undefined): string {
   return formatDateDMY(isoDate, { utc: true }) || '-';
 }
 
-export function InvoicePdfDocument({ invoice }: InvoicePdfProps) {
+export function InvoicePdfDocument({ invoice, firm, logo }: InvoicePdfProps) {
+  // Sent under an earlier name: it keeps that name, and that name's mark instead of today's logo.
+  const issuer = invoice.issuerName ?? firm.name;
+  const number = invoice.invoiceNumber || `INV-${invoice.id.slice(0, 8).toUpperCase()}`;
   const statusColor = getStatusBadgeColor(invoice.status);
 
   const who = invoice.opportunity?.lead ?? invoice.opportunity?.contact;
@@ -246,17 +264,15 @@ export function InvoicePdfDocument({ invoice }: InvoicePdfProps) {
   const due = !cancelled && invoice.dueDate ? formatLocalDate(invoice.dueDate) : '';
 
   return (
-    <Document>
+    <Document title={`Invoice ${number}`} author={issuer} creator={issuer} producer={issuer} language="en">
       <Page size="A4" style={styles.page}>
 
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.brandRow}>
             <View style={styles.brandBlock}>
-              <Text style={styles.brandName}>HPX EIGEN</Text>
-              <Text style={styles.brandTagline}>
-                Relationship Intelligence for the Modern Enterprise
-              </Text>
+              {logo && issuer === firm.name ? <Image src={logo} style={styles.logo} /> : <Mark name={issuer} color={firm.color} />}
+              <View style={{ flex: 1 }}><Words look={{ fontSize: 16, fontWeight: 600, color: '#0f172a' }} width={logo ? 210 : 290}>{issuer}</Words></View>
             </View>
             <View style={styles.invoiceTitleBlock}>
               <Text style={styles.invoiceTitle}>INVOICE</Text>
@@ -266,9 +282,7 @@ export function InvoicePdfDocument({ invoice }: InvoicePdfProps) {
           <View style={styles.metaGrid}>
             <View style={styles.metaCell}>
               <Text style={styles.metaLabel}>Invoice No.</Text>
-              <Text style={styles.metaValue}>
-                {invoice.invoiceNumber || `INV-${invoice.id.slice(0, 8).toUpperCase()}`}
-              </Text>
+              <Text style={styles.metaValue}>{number}</Text>
             </View>
             <View style={styles.metaCell}>
               <Text style={styles.metaLabel}>Status</Text>
@@ -294,8 +308,8 @@ export function InvoicePdfDocument({ invoice }: InvoicePdfProps) {
         {/* Bill To */}
         <View style={styles.billToSection}>
           <Text style={styles.sectionLabel}>Bill To</Text>
-          <Text style={styles.billToName}>{billTo}</Text>
-          {secondLine ? <Text style={styles.billToCompany}>{secondLine}</Text> : null}
+          <Words look={{ fontSize: 13, fontWeight: 600, color: '#0f172a' }} style={{ marginBottom: 4 }}>{billTo}</Words>
+          {secondLine ? <Words look={{ fontSize: 11, color: '#475569' }}>{secondLine}</Words> : null}
         </View>
 
         {/* Line Items Table */}
@@ -308,7 +322,7 @@ export function InvoicePdfDocument({ invoice }: InvoicePdfProps) {
           </View>
           <View style={styles.tableRowLast}>
             <View style={styles.col1}>
-              <Text style={styles.cellText}>{opportunityTitle}</Text>
+              <Words look={{ fontSize: 11, color: '#0f172a' }} width={190}>{opportunityTitle}</Words>
               {discount > 0 && (
                 <Text style={styles.cellSubText}>
                   Discount: {formatINRFull(discount)}
@@ -366,9 +380,7 @@ export function InvoicePdfDocument({ invoice }: InvoicePdfProps) {
           <Text style={styles.footerLeft}>
             Thank you for your business.{due ? ` Payment due by ${due}.` : ''}
           </Text>
-          <Text style={styles.footerRight}>
-            HPX Eigen CRM {String.fromCharCode(169)} {new Date().getFullYear()}
-          </Text>
+          <View style={{ flex: 1, alignItems: 'flex-end', paddingLeft: 24 }}><Words look={{ fontSize: 9, color: '#94a3b8' }} style={{ textAlign: 'right' }} width={220}>{issuer}</Words></View>
         </View>
 
       </Page>

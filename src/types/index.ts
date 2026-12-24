@@ -373,6 +373,7 @@ export interface Invoice {
   attachments: string[];
   status: InvoiceStatus; // worked out by the server from payments and due date
   billingName: string | null;
+  issuerName: string | null; // the firm's name when it was sent, null while a draft
   paidAmount: string;
   refundedAmount: string;
   balance: string;

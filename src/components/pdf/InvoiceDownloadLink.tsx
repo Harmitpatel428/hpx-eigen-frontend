@@ -4,17 +4,23 @@ import { Download } from 'lucide-react';
 import type { Invoice } from '../../types';
 import { toast } from '../notifications/notify';
 import { InvoicePdfDocument } from './InvoicePdfDocument';
+import { useAuth } from '../../auth/context/AuthContext';
+import { logoSrc } from '../../brand/logo';
 
 // Isolated so it can be React.lazy()'d: pulls the heavy @react-pdf/renderer bundle
 // into its own chunk, instead of being parsed as part of the InvoicesPage chunk.
 // The PDF is built on click, not once per row on load.
 export default function InvoiceDownloadLink({ invoice }: { invoice: Invoice }) {
   const [busy, setBusy] = useState(false);
+  const firm = useAuth().user?.firm;
 
   const download = async () => {
+    if (!firm) return;
     setBusy(true);
     try {
-      const url = URL.createObjectURL(await pdf(<InvoicePdfDocument invoice={invoice} />).toBlob());
+      // Without its logo the invoice shows the firm's drawn mark: better than no invoice.
+      const logo = firm.logoUrl && await fetch(logoSrc(firm.logoUrl)).then((r) => (r.ok ? r.blob() : null), () => null);
+      const url = URL.createObjectURL(await pdf(<InvoicePdfDocument invoice={invoice} firm={firm} logo={logo || null} />).toBlob());
       const link = document.createElement('a');
       link.href = url;
       link.download = `Invoice-${invoice.invoiceNumber || invoice.id.slice(0, 8)}.pdf`;

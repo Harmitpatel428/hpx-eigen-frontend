@@ -1,42 +1,39 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import {
+  caseIdSample,
   isValidCaseId,
-  isPartialCaseId,
   normaliseCaseIdInput,
   maskCaseId,
   phoneLast4,
   safeCompare,
 } from '../../src/domain/caseId';
 
-describe('isValidCaseId', () => {
-  it('accepts canonical format', () => {
-    expect(isValidCaseId('HPX-7K3M-92QD')).toBe(true);
+describe('a Case ID box in the CRM', () => {
+  it('takes IDs with any firm letters, old and new', () => {
+    expect(['V4UB-7K3M-92QD', 'HPX-7K3M-92QD', 'v4ub-7k3m-92qd', 'AB-7K3M-92QD'].map(isValidCaseId)).toEqual([true, true, true, true]);
+    // Not finished yet, or not an ID. "V4UB-7K3M" is half of one, although it has eight characters.
+    expect(['V4UB-7K3M', 'V4UB-7K3M-92Q', '7K3M-92QD', 'V4UB-7K3M-92QDX', 'TOOLONGX-7K3M-92QD', ''].map(isValidCaseId)).toEqual([false, false, false, false, false, false]);
   });
 
-  it('accepts lowercase', () => {
-    expect(isValidCaseId('hpx-7k3m-92qd')).toBe(true);
+  it('puts the dashes in while the firm’s letters or HPX are typed', () => {
+    const typed = (text: string, letters?: string) => [...text].reduce((value, key) => normaliseCaseIdInput(value + key, letters), '');
+    expect(typed('v4ub7k3m92qd', 'V4UB')).toBe('V4UB-7K3M-92QD');
+    expect(typed('v4ub-7k3m-92qd', 'V4UB')).toBe('V4UB-7K3M-92QD');
+    expect(typed('hpx7k3m92qd', 'V4UB')).toBe('HPX-7K3M-92QD');
+    expect(typed('hpxzzzz0009')).toBe('HPX-ZZZZ-0009');
   });
 
-  it.each([
-    'HPX-7K3M',
-    'ABC-7K3M-92QD',
-    'HPX7K3M92QD',
-    '',
-    'HPX-7K3M-92QDX',
-  ])('rejects %s', (input) => {
-    expect(isValidCaseId(input)).toBe(false);
+  it('leaves other letters as they were typed, because it cannot know where they end', () => {
+    expect(normaliseCaseIdInput(' abcd-7k3m-92qd ', 'V4UB')).toBe('ABCD-7K3M-92QD');
+    expect(normaliseCaseIdInput('V4UB-', 'V4UB')).toBe('V4UB-'); // so Backspace gets past the dash
+    expect(normaliseCaseIdInput('<script>', 'V4UB')).toBe('SCRIPT');
+    expect(['HPX', 'HPX7K3M', ''].map((text) => normaliseCaseIdInput(text))).toEqual(['HPX', 'HPX-7K3M', '']);
+    expect(normaliseCaseIdInput('X'.repeat(500)).length).toBeLessThanOrEqual(16);
   });
-});
 
-describe('normaliseCaseIdInput', () => {
-  it.each([
-    ['hpx7k3m92qd', 'HPX-7K3M-92QD'],
-    ['HPX', 'HPX'],
-    ['HPX7K3M', 'HPX-7K3M'],
-    ['', ''],
-  ])('%s → %s', (input, expected) => {
-    expect(normaliseCaseIdInput(input)).toBe(expected);
+  it('shows the firm’s own letters as the example', () => {
+    expect([caseIdSample('V4UB'), caseIdSample()]).toEqual(['V4UB-XXXX-XXXX', 'HPX-XXXX-XXXX']);
   });
 });
 
@@ -71,19 +68,5 @@ describe('safeCompare', () => {
 
   it('rejects length mismatch', () => {
     expect(safeCompare('3210', '321')).toBe(false);
-  });
-});
-
-describe('isPartialCaseId', () => {
-  it.each([
-    ['HPX', true],
-    ['HPX-7K', true],
-    ['HPX-7K3M', true],
-    ['HPX-7K3M-92', true],
-    ['HPX-7K3M-92QD', true],
-    ['ABC', false],
-    ['HPX-7K3M-92QD-X', false],
-  ])('%s → %s', (input, expected) => {
-    expect(isPartialCaseId(input)).toBe(expected);
   });
 });

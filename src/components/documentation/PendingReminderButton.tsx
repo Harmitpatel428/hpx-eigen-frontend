@@ -6,7 +6,7 @@ import { Modal } from '../Modal';
 import { crmSettingsService } from '../../services/crm-settings.service';
 import {
   buildPendingNames, formatReminderMessage,
-  DEFAULT_TEMPLATE, DEFAULT_ORG_NAME,
+  DEFAULT_TEMPLATE,
 } from '../../utils/pendingReminder';
 import type { DocCaseDocument } from '../../types';
 
@@ -43,7 +43,7 @@ export default function PendingReminderButton({ documents, customerName }: Props
   const pendingNames = useMemo(() => buildPendingNames(documents), [documents]);
   const pendingCount = pendingNames.length;
   const template = settings?.pendingReminderTemplate ?? DEFAULT_TEMPLATE;
-  const orgName = settings?.pendingReminderOrgName ?? DEFAULT_ORG_NAME;
+  const orgName = settings?.pendingReminderOrgName ?? '';
 
   const [fallbackText, setFallbackText] = useState<string | null>(null);
 

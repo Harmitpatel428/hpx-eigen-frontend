@@ -1,27 +1,19 @@
-// Case ID domain logic — HPX-[A-Z0-9]{4}-[A-Z0-9]{4}
-// All validation and formatting is centralised here so every caller agrees.
+/**
+ * A Case ID is the firm's letters, then 8 characters: V4UB-7K3M-92QD. Only the 8 characters name the
+ * file, so an ID with letters the firm used before still opens it.
+ */
+const CASE_ID = /^[A-Z0-9]{2,6}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
-const CASE_ID_REGEX = /^HPX-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
-const CASE_ID_PARTIAL_REGEX = /^HPX(-[A-Z0-9]{0,4}(-[A-Z0-9]{0,4})?)?$/i;
+export const isValidCaseId = (value: string): boolean => CASE_ID.test(value.toUpperCase());
 
-export function isValidCaseId(value: string): boolean {
-  return CASE_ID_REGEX.test(value.toUpperCase());
-}
-
-export function isPartialCaseId(value: string): boolean {
-  return CASE_ID_PARTIAL_REGEX.test(value);
-}
-
-/** Normalise user input to uppercase and insert dashes at correct positions. */
-export function normaliseCaseIdInput(raw: string): string {
-  const stripped = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (stripped.length <= 3) return stripped.length === 0 ? '' : 'HPX'.slice(0, stripped.length);
-  const prefix = 'HPX';
-  const seg1 = stripped.slice(3, 7);
-  const seg2 = stripped.slice(7, 11);
-  if (!seg1) return prefix;
-  if (!seg2) return `${prefix}-${seg1}`;
-  return `${prefix}-${seg1}-${seg2}`;
+/** What a box shows while someone types. The dashes come by themselves after letters it knows; others stay as typed. */
+export function normaliseCaseIdInput(raw: string, letters = 'HPX'): string {
+  const typed = raw.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
+  const all = typed.replace(/-/g, '');
+  const known = [letters, 'HPX'].find((l) => all.startsWith(l) && all.length > l.length);
+  if (!known) return typed;
+  const code = all.slice(known.length);
+  return [known, code.slice(0, 4), code.slice(4, 8)].filter(Boolean).join('-');
 }
 
 /** Format for display — adds monospace CSS hint via data attribute (applied by UI). */
@@ -52,5 +44,6 @@ export function safeCompare(a: string, b: string): boolean {
   return result === 0;
 }
 
-export const CASE_ID_PLACEHOLDER = 'HPX-XXXX-XXXX';
+export const caseIdSample = (letters = 'HPX') => `${letters}-XXXX-XXXX`;
+export const CASE_ID_PLACEHOLDER = caseIdSample();
 export const CASE_ID_FORMAT_HINT = 'Format: HPX-XXXX-XXXX (letters and numbers only)';

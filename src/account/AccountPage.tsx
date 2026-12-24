@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { FirmMark, Seal } from '../brand/Seal';
+import { tabIcon } from '../brand/tab';
 import { HpxMark } from '../components/brand/HpxLogo';
 import type { KnownFirm } from '../auth/session';
 import './account.css';
@@ -22,9 +23,10 @@ export function AccountPage({ title, lead, firm, asideLabel, children, aside = <
   useEffect(() => {
     const brand = firm?.name ?? 'HPX Eigen';
     document.title = title.includes(brand) ? title : `${title} · ${brand}`;
+    tabIcon(firm);
     if (shown.current !== title) heading.current?.focus(); // a new step: screen readers start at its heading
     shown.current = title;
-  }, [title, firm?.name]);
+  }, [title, firm?.name, firm?.color, firm?.logoUrl]);
   return (
     <div className="account">
       <div className="account-main">

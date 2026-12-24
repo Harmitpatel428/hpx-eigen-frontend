@@ -34,7 +34,7 @@ import { mergeLeadOwner, displayName, formatDateDMY } from '../utils/crm';
 import { loadColourfulFilters, loadStageFilter, saveStageFilter } from '../utils/salesDashboardPrefs';
 import type { AssignmentSummary, DealFilter } from '../services/lead.service';
 import { assigneeQuery, LEAD_FILTER_KEYS, readLeadFilters, type LeadFilters } from '../domain/leadFilters';
-import { normaliseCaseIdInput, isValidCaseId } from '../domain/caseId';
+import { caseIdSample, normaliseCaseIdInput, isValidCaseId } from '../domain/caseId';
 
 // ============================================================================
 // HELPERS
@@ -125,7 +125,7 @@ export function LeadsPage() {
   }, [dropParam]);
   const [colourfulFilters] = useState(loadColourfulFilters);
   const [assignmentFilter, setAssignmentFilter] = useState<'all' | 'assigned' | 'unassigned'>('all');
-  const { permissions } = useAuth();
+  const { permissions, user } = useAuth();
   const canAssign = permissions.can('lead:assign');
   // Source, priority and assignee: a link sets them, then the controls decide.
   const [filters, setFilters] = useState(() => readLeadFilters(searchParams, canAssign));
@@ -413,8 +413,7 @@ export function LeadsPage() {
 
   const gridCols = '32px minmax(240px,1.4fr) minmax(240px,1.4fr) minmax(100px,0.75fr) minmax(120px,0.85fr) minmax(90px,0.7fr)';
 
-  const normalisedCaseId = normaliseCaseIdInput(caseIdInput);
-  const isCaseIdValid = isValidCaseId(normalisedCaseId);
+  const isCaseIdValid = isValidCaseId(caseIdInput);
 
   const [view, setView] = useState<'leads' | 'activities'>('leads');
 
@@ -441,8 +440,8 @@ export function LeadsPage() {
                   className="input case-id-input"
                   aria-label="Search by Case ID"
                   value={caseIdInput}
-                  onChange={e => setCaseIdInput(e.target.value.toUpperCase())}
-                  placeholder="Case ID (HPX-XXXX-XXXX)"
+                  onChange={e => setCaseIdInput(normaliseCaseIdInput(e.target.value, user?.firm?.casePrefix))}
+                  placeholder={caseIdSample(user?.firm?.casePrefix)}
                   style={{ paddingLeft: 30, width: '100%', height: 28, fontSize: 13, backgroundColor: 'transparent', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)' }}
                 />
               </div>
@@ -454,8 +453,8 @@ export function LeadsPage() {
           </div>
           {selectedStage === 'QUALIFIED' && isCaseIdValid && (
             <>
-              <button onClick={() => { setCaseIdInput(''); navigate(`/documentation?caseId=${encodeURIComponent(normalisedCaseId)}`); }} style={{ fontSize: 12, padding: '4px 10px', height: 28, borderRadius: 7, border: '1px solid var(--border-medium)', background: 'var(--bg-subtle)', color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 500 }}>Open case</button>
-              <button onClick={() => { setCaseIdInput(''); navigate(`/portal-preview/${encodeURIComponent(normalisedCaseId)}`); }} style={{ fontSize: 12, padding: '4px 10px', height: 28, borderRadius: 7, border: 'none', background: '#475569', color: '#fff', cursor: 'pointer', fontWeight: 500 }}>Portal preview</button>
+              <button onClick={() => { setCaseIdInput(''); navigate(`/documentation?caseId=${encodeURIComponent(caseIdInput)}`); }} style={{ fontSize: 12, padding: '4px 10px', height: 28, borderRadius: 7, border: '1px solid var(--border-medium)', background: 'var(--bg-subtle)', color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 500 }}>Open case</button>
+              <button onClick={() => { setCaseIdInput(''); navigate(`/portal-preview/${encodeURIComponent(caseIdInput)}`); }} style={{ fontSize: 12, padding: '4px 10px', height: 28, borderRadius: 7, border: 'none', background: '#475569', color: '#fff', cursor: 'pointer', fontWeight: 500 }}>Portal preview</button>
             </>
           )}
           {/* ROLE / ASSIGNEE FILTER — custom popover dropdown */}

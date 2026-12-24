@@ -15,7 +15,7 @@ import { useAuth } from '../auth/public';
 import { useCaseEngineSettings } from '../hooks/useCaseFields';
 import { api } from '../services/api';
 import { crmSettingsService } from '../services/crm-settings.service';
-import { DEFAULT_TEMPLATE, DEFAULT_ORG_NAME } from '../utils/pendingReminder';
+import { DEFAULT_TEMPLATE } from '../utils/pendingReminder';
 import { loadColourfulFilters, saveColourfulFilters } from '../utils/salesDashboardPrefs';
 import { toast } from '../components/notifications/notify';
 
@@ -205,7 +205,7 @@ export function SettingsPage() {
 
         {activeTab === 'client-portal' && <ClientPortalSettings />}
 
-        {activeTab === 'documentation-setting' && <DocumentationSettingTab onDone={() => setActiveTab('general')} />}
+        {activeTab === 'documentation-setting' && <DocumentationSettingTab firmName={user?.firm?.name ?? ''} onDone={() => setActiveTab('general')} />}
 
         {activeTab === 'reports' && (
           <Suspense fallback={<Loader2 className="animate-spin" size={20} />}><ReportsPage /></Suspense>
@@ -230,13 +230,14 @@ export function SettingsPage() {
 // Reuses the existing ReminderSettingsModal as-is; closing or saving returns
 // to the General tab. Gated by role:manage via the sidebar item.
 
-function DocumentationSettingTab({ onDone }: { onDone: () => void }) {
+function DocumentationSettingTab({ firmName, onDone }: { firmName: string; onDone: () => void }) {
   const qc = useQueryClient();
   const { data: crm } = useQuery({ queryKey: ['crm-settings'], queryFn: () => crmSettingsService.get() });
   return (
     <ReminderSettingsModal
       initialTemplate={crm?.pendingReminderTemplate ?? DEFAULT_TEMPLATE}
-      initialOrgName={crm?.pendingReminderOrgName ?? DEFAULT_ORG_NAME}
+      initialOrgName={crm?.pendingReminderOrgName ?? firmName}
+      firmName={firmName}
       pendingNames={[]}
       onClose={onDone}
       onSaved={() => { qc.invalidateQueries({ queryKey: ['crm-settings'] }); onDone(); }}
