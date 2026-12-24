@@ -1,4 +1,5 @@
 import type { PermissionService } from './PermissionService';
+import type { Firm } from '../session';
 
 export type AuthState =
   | 'UNINITIALIZED'
@@ -22,6 +23,8 @@ export interface User {
   department?: { id: string; name: string } | null;
   team?: { id: string; name: string } | null;
   permissionsVersion?: number;
+  /** The firm this person works in, as its clients and colleagues see it. */
+  firm?: Firm;
   isImpersonated?: boolean;
   impersonatedByUserId?: string | null;
 }
@@ -35,9 +38,6 @@ export interface AuthContextValue {
 
   /** Evaluates authorization logic synchronously */
   permissions: PermissionService;
-
-  /** Initiates the login flow */
-  login: (email: string, password: string) => Promise<void>;
 
   /** Initiates the strict logout flow */
   logout: () => Promise<void>;

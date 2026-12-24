@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './AuthContext';
 import { tokenStorage } from '../storage/tokenStorage';
 import { authEventBus, AUTH_EVENTS } from '../events/authEvents';
 import { api } from '../services/api';
+import { knownFirm } from '../session';
 
 vi.mock('../services/api', () => ({
   api: {
@@ -14,12 +15,11 @@ vi.mock('../services/api', () => ({
 }));
 
 const TestComponent = () => {
-  const { status, user, login, logout, logoutAll } = useAuth();
+  const { status, user, logout, logoutAll } = useAuth();
   return (
     <div>
       <div data-testid="status">{status}</div>
       <div data-testid="user">{user ? user.id : 'none'}</div>
-      <button data-testid="login" onClick={() => login('test@test.com', 'pw')}>Login</button>
       <button data-testid="logout" onClick={() => logout()}>Logout</button>
       <button data-testid="logout-all" onClick={() => logoutAll().catch(() => {})}>LogoutAll</button>
     </div>
@@ -70,46 +70,22 @@ describe('AuthContext', () => {
     expect(screen.getByTestId('user').textContent).toBe('none');
   });
 
-  it('Login updates FSM and sets user', async () => {
-    // Mock must mirror the REAL backend envelope for POST /api/auth/login
-    // (see hpx-eigen-s1-foundation src/routes/auth.router.ts):
-    // { success, data: { accessToken, refreshToken, user, sessionId, ... } }.
-    // AuthContext.login() reads res.data?.data?.accessToken (double-unwrap:
-    // axios's own `.data` + the backend's `{success,data}` envelope) — this
-    // mock was previously single-wrapped, so accessToken always came back
-    // undefined and login() threw "No token received" every run. Not a
-    // timing/async issue: the mock shape just didn't match the API contract.
-    vi.mocked(api.post).mockResolvedValueOnce({
-      data: {
-        success: true,
-        data: {
-          accessToken: 'new-a',
-          refreshToken: 'new-r',
-          sessionId: 'new-s',
-          user: { id: 'user2' }
-        }
-      }
-    });
+  it('remembers the firm, so that its name leads the sign-in page', async () => {
+    tokenStorage.set({ accessToken: 'a', refreshToken: 'r', sessionId: 's', userId: 'u' });
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { data: { id: 'user1', firm: { id: 'f', name: 'V4UB Solutions', color: '#7F1D3A', logoUrl: null, portalUrl: '/p/v4ub' } } } });
+    render(<AuthProvider><TestComponent /></AuthProvider>);
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('AUTHENTICATED'));
+    expect(knownFirm()).toEqual({ name: 'V4UB Solutions', color: '#7F1D3A', logoUrl: null });
+  });
 
-    render(
-      <AuthProvider>
-        <TestComponent />
-      </AuthProvider>
-    );
-
-    await waitFor(() => {
-      expect(screen.getByTestId('status').textContent).toBe('UNAUTHENTICATED');
-    });
-
-    act(() => {
-      screen.getByTestId('login').click();
-    });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('status').textContent).toBe('AUTHENTICATED');
-    });
-    expect(screen.getByTestId('user').textContent).toBe('user2');
-    expect(tokenStorage.get()?.accessToken).toBe('new-a');
+  it.each(['/login', '/signup', '/welcome', '/verify-email', '/accept-invite', '/forgot-password', '/reset-password', '/client-portal', '/mandate/upload'])('never picks up an old session on %s, where a new one may be starting', async (path) => {
+    tokenStorage.set({ accessToken: 'a', refreshToken: 'r', sessionId: 's', userId: 'u' });
+    window.history.pushState({}, '', path);
+    try {
+      render(<AuthProvider><TestComponent /></AuthProvider>);
+      await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('UNAUTHENTICATED'));
+      expect(api.get).not.toHaveBeenCalled();
+    } finally { window.history.pushState({}, '', '/'); }
   });
 
   it('Logout updates FSM and clears user', async () => {

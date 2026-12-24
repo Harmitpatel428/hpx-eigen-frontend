@@ -19,12 +19,12 @@ const ProtectedDashboard = () => <div>Dashboard Visible</div>;
 const AdminPage = () => <div>Admin Settings Visible</div>;
 
 const Controls = () => {
-  const { login, logout, user } = useAuth();
+  const { refreshUser, logout, user } = useAuth();
   
   return (
     <div>
       <div data-testid="currentUser">{user?.id || 'none'}</div>
-      <button onClick={() => login('test@test.com', 'pw')} data-testid="loginBtn">Login</button>
+      <button onClick={() => refreshUser()} data-testid="refreshBtn">Refresh</button>
       <button onClick={() => logout()} data-testid="logoutBtn">Logout</button>
     </div>
   );
@@ -167,21 +167,11 @@ describe('Auth Integration (Phase 7)', () => {
     });
     expect(screen.queryByText('Admin Settings Visible')).not.toBeInTheDocument();
 
-    // Now user logs in again (or profile updates) giving them the admin role
-    // AuthContext.login reads the standardized envelope: { success, data: { accessToken, ... } }
-    vi.mocked(api.post).mockResolvedValueOnce({
-      data: {
-        data: {
-          accessToken: 'new-a',
-          refreshToken: 'new-r',
-          sessionId: 'new-s',
-          user: { id: 'u1', roles: ['admin'], permissions: {} }
-        }
-      }
-    });
+    // The role changes on the server, and the next /users/me brings it.
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { id: 'u1', roles: ['admin'], permissions: {} } });
 
     act(() => {
-      screen.getByTestId('loginBtn').click();
+      screen.getByTestId('refreshBtn').click();
     });
 
     // The component should re-render and NOW show Admin Settings Visible

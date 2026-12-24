@@ -17,3 +17,7 @@ export function serve(answers: Record<string, (body: any) => Answer | Promise<An
   };
   return sent;
 }
+
+export const firm = { id: 'f', name: 'V4UB Solutions', color: '#7F1D3A', logoUrl: null, casePrefix: 'V4UB', portalUrl: '/p/v4ub-solutions', held: false, pendingName: null };
+/** The reply that opens a session. */
+export const opened = (status = 200) => [status, { success: true, data: { accessToken: 'a', refreshToken: 'r', sessionId: 's', user: { id: 'u' }, firm } }] as [number, unknown];

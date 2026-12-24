@@ -2,12 +2,13 @@ import React, { createContext, useContext, useEffect, useState, useRef, useCallb
 import { AuthContextValue, AuthState, User } from '../contracts/AuthContext';
 import { AuthMachine } from '../machine/authMachine';
 import { authEventBus, AUTH_EVENTS } from '../events/authEvents';
-import { tokenStorage, isStorageDegraded } from '../storage/tokenStorage';
-import { toast } from '../../components/notifications/notify';
+import { tokenStorage } from '../storage/tokenStorage';
+import { rememberFirm } from '../session';
 import { api } from '../services/api';
 import { PermissionServiceImpl } from '../services/PermissionServiceImpl';
 import { clearStageFilter } from '../../utils/salesDashboardPrefs';
-import * as Sentry from '@sentry/react';
+
+const NO_SESSION = /^\/(login|signup|welcome|verify-email|accept-invite|forgot-password|reset-password|client-portal|mandate\/upload)(\/|$)/;
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -59,16 +60,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const restoreSession = async () => {
       if (fsm.current.state !== 'UNINITIALIZED') return;
 
-      // Skip restore on all public auth pages to prevent a 401 loop:
-      // AuthContext fires /users/me with no token → 401 → interceptor redirects
-      // to /login → appears as an unexpected page refresh on /signup.
-      const currentPath = window.location.pathname;
-      const isPublicAuthRoute =
-        currentPath.includes('/login') ||
-        currentPath.includes('/signup') ||
-        currentPath.includes('/register');
-
-      if (isPublicAuthRoute) {
+      // Pages without a session, or where a new one starts, never pick up an old one: a refresh of the
+      // old session that fails would clear the new one.
+      if (NO_SESSION.test(window.location.pathname)) {
         fsm.current.transition('UNAUTHENTICATED');
         return;
       }
@@ -89,6 +83,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const roles = userData?.roles || [];
 
           setUser(userData as User);
+          rememberFirm(userData?.firm);
           permissionService.current.setManifest(perms, roles);
 
           fsm.current.transition('AUTHENTICATED');
@@ -150,6 +145,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const perms = userData?.permissions || {};
       const roles = userData?.roles || [];
       setUser(userData as User);
+      rememberFirm(userData?.firm);
       permissionService.current.setManifest(perms, roles);
     } catch {
       // Silently fail — user will see stale data until next refresh
@@ -186,74 +182,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => window.removeEventListener('hpx:permissions-stale', onStale);
   }, [refreshUser]);
 
-  // Public API
-  const login = useCallback(async (email: string, password: string) => {
-    try {
-      Sentry.addBreadcrumb({ category: 'auth', message: 'Login attempt started', level: 'info' });
-      const res = await api.post('/api/v1/auth/login', { email, password });
-
-      Sentry.addBreadcrumb({ category: 'auth', message: 'Login API success', level: 'info', data: { status: res.status } });
-
-      // Extract from standardized response format: { success, data: { accessToken, refreshToken, user, sessionId, permissions } }
-      const accessToken = res.data?.data?.accessToken;
-      const refreshToken = res.data?.data?.refreshToken;
-      const user = res.data?.data?.user;
-      const sessionId = res.data?.data?.sessionId;
-      const permissions = res.data?.data?.permissions;
-
-      if (!accessToken) {
-        throw new Error('Login failed: No token received.');
-      }
-
-      Sentry.addBreadcrumb({ category: 'auth', message: 'Token saved to tokenStorage', level: 'info' });
-      tokenStorage.set({
-        accessToken,
-        refreshToken,
-        sessionId: res.data?.data?.sessionId,
-        userId: user?.id,
-      });
-      Sentry.addBreadcrumb({ category: 'auth', message: 'Token saved to tokenStorage', level: 'info' });
-      if (isStorageDegraded()) {
-        toast.warning("Session can’t be saved on this device — you’ll be signed out when this tab closes.");
-      }
-
-      // Identity changed — drop any department context left by the PREVIOUS
-      // account. If it leaks into X-Department-Id, every department-scoped
-      // request 403s against the new tenant ("Insufficient permissions.").
-      localStorage.removeItem('hpx:active-department');
-      localStorage.removeItem('activeDepartmentId');
-
-      if (user) {
-        setUser(user);
-        // Use permissions from response data or fallback to user object
-        const perms = permissions || (user as any).permissions || {};
-        const roles = user.roles || [];
-        permissionService.current.setManifest(perms, roles);
-      }
-
-      if (fsm.current.state !== 'AUTHENTICATED') {
-        fsm.current.transition('AUTHENTICATED');
-      }
-
-      Sentry.addBreadcrumb({ category: 'auth', message: 'State updated, preparing to redirect', level: 'info' });
-      // Hard reload to bootstrap DepartmentContext with auth state
-      window.location.href = '/overview';
-    } catch (error: any) {
-      Sentry.captureException(error);
-      // Extract real error message from backend response
-      let message = 'Login failed. Please try again.';
-      if (error?.response?.data?.error?.message) {
-        message = error.response.data.error.message;
-      } else if (error?.response?.data?.message) {
-        message = error.response.data.message;
-      } else if (error?.message) {
-        message = error.message;
-      }
-
-      throw new Error(message);
-    }
-  }, []);
-
   const clearLocalAuthState = useCallback(() => {
     tokenStorage.clear();
     localStorage.removeItem('hpx:active-department');
@@ -284,11 +212,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     status,
     user,
     permissions: permissionService.current,
-    login,
     logout,
     logoutAll,
     refreshUser,
-  }), [status, user, login, logout, logoutAll, refreshUser]);
+  }), [status, user, logout, logoutAll, refreshUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

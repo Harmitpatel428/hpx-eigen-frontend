@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { FirmMark } from '../brand/Seal';
+import { FirmMark, Seal } from '../brand/Seal';
 import { HpxMark } from '../components/brand/HpxLogo';
 import type { KnownFirm } from '../auth/session';
 import './account.css';
@@ -9,18 +9,19 @@ interface AccountPageProps {
   lead?: ReactNode;
   /** The firm this page belongs to. Until one is known, HPX Eigen opens the page. */
   firm?: KnownFirm | null;
-  /** The right half on wide screens. Decoration or an example: everything needed is on the left. */
-  aside: ReactNode;
+  /** The right half on wide screens, below on a phone. An example or a seal: everything needed is on the left. */
+  aside?: ReactNode;
   asideLabel?: string;
   children?: ReactNode;
 }
 
 /** The frame of every page before sign-in: what to do on the left, the firm taking shape on the right. */
-export function AccountPage({ title, lead, firm, aside, asideLabel, children }: AccountPageProps) {
+export function AccountPage({ title, lead, firm, asideLabel, children, aside = <Seal name={firm?.name ?? 'HPX Eigen'} color={firm?.color} size={440} /> }: AccountPageProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const shown = useRef(title);
   useEffect(() => {
-    document.title = `${title} · ${firm?.name ?? 'HPX Eigen'}`;
+    const brand = firm?.name ?? 'HPX Eigen';
+    document.title = title.includes(brand) ? title : `${title} · ${brand}`;
     if (shown.current !== title) heading.current?.focus(); // a new step: screen readers start at its heading
     shown.current = title;
   }, [title, firm?.name]);

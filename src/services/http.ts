@@ -112,8 +112,7 @@ function createApiClient(withAuth: boolean): AxiosInstance {
         if (status !== 401) {
           Sentry.captureException(error);
           Sentry.setTag('api.url', error.config?.url || 'unknown');
-          Sentry.setTag('api.status', status);
-          Sentry.setContext('api_payload', (error.config?.data as Record<string, unknown>) || {});
+          Sentry.setTag('api.status', status); // never the payload: it holds passwords and clients' details
         }
 
         if (status >= 500) {
