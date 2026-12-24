@@ -20,6 +20,8 @@ interface SealProps {
   size?: number;
   /** Finished stages, 0 to 5. The innermost ring is the first stage. */
   done?: number;
+  /** The next stage has started: its ring shows its first strand. */
+  started?: boolean;
   /** Which rings engrave themselves on arrival. */
   cut?: 'all' | 'newest';
   /** What the seal says. Without it the seal is decoration and screen readers skip it. */
@@ -27,7 +29,7 @@ interface SealProps {
   className?: string;
 }
 
-export const Seal = memo(function Seal({ name, color, size = 240, done = 5, cut, label, className = '' }: SealProps) {
+export const Seal = memo(function Seal({ name, color, size = 240, done = 5, started = false, cut, label, className = '' }: SealProps) {
   const id = useId();
   const rings = useMemo(() => sealRings(name, size), [name, size]);
   const letters = initials(name);
@@ -40,7 +42,9 @@ export const Seal = memo(function Seal({ name, color, size = 240, done = 5, cut,
         <g key={i} data-ring="engraved" className={cut === 'all' || (cut === 'newest' && i === done - 1) ? 'seal-cut' : undefined}>
           <Strands ring={ring} id={`${id}-${i}`} />
         </g>
-      ) : <circle key={i} data-ring="open" className="seal-open" r={ring.R} />)}
+      ) : started && i === done
+        ? <path key={i} data-ring="now" d={strandPath(ring)} />
+        : <circle key={i} data-ring="open" className="seal-open" r={ring.R} />)}
       <text className="seal-letters" fontSize={letters.length > 1 ? 20 : 24} dominantBaseline="central" textAnchor="middle">{letters}</text>
     </svg>
   );
