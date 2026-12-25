@@ -301,7 +301,7 @@ describe('PaymentsPage: recording a payment', () => {
 
   it('does not offer cached balances while the list is being fetched on opening', async () => {
     const qc = newClient();
-    qc.setQueryData(['invoices', 't1'], [invoice('i1', 1, 'SENT', '100000.00')]);
+    qc.setQueryData(['invoices', 'owing', 't1'], [invoice('i1', 1, 'SENT', '100000.00')]);
     let answer!: () => void;
     get.mockImplementation(((url: string) => url === '/api/v1/payments'
       ? Promise.resolve({ data: { data: payments } })
