@@ -430,6 +430,13 @@ describe('the timetable', () => {
     ]);
   });
 
+  it('says which clients the table holds when not all have a name', async () => {
+    journeys = { ...JOURNEYS, named: 1, journeys: [JOURNEYS.journeys[0], { path: [[30, 'NEW']] }, { path: [[20, 'NEW']] }] };
+    renderPage(ADMIN);
+    await drawn();
+    expect(within(screen.getByRole('table', { name: /^1 of 3 clients over the last 90 days/ })).getAllByRole('row')).toHaveLength(2);
+  });
+
   it('says on the drawing what happened, and which move has no date', async () => {
     const late = (id: string, path: JourneyData['journeys'][number]['path']) => ({ id, name: `Client ${id}`, caseId: `case-${id}`, created: path[0][0], won: path[1][0], path });
     journeys = { ...JOURNEYS, journeys: [...JOURNEYS.journeys,
@@ -518,6 +525,8 @@ describe('the timetable', () => {
     renderPage(ADMIN);
     await drawn();
     fireEvent.keyDown(journeyBox(), { key: 'End' });
+    const option = within(journeyBox()).getByRole('option');
+    expect([option.getAttribute('aria-posinset'), option.getAttribute('aria-setsize')]).toEqual(['5', '5']);
     expect(story()).toBe('Client d: New for 20 days, Documentation for 30 days, Waiting for Process for 5 days, Process for 25 days so far. Won in 20 days.');
     const at = (i: number) => document.querySelectorAll('.line-mark')[i].getAttribute('cx');
     expect(document.querySelector('.line-ring')!.getAttribute('cx')).toBe(at(3));

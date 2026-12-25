@@ -527,7 +527,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
                     onFocus={e => { if (!pickedKey && e.currentTarget.matches(':focus-visible')) pointAt(keyOf(pickable[0].journey)); }} onBlur={() => pointAt(null)}
                     onPointerMove={e => { if (e.pointerType === 'mouse') pointAt(nearest(e, 9)); }} onPointerLeave={() => pointAt(null)}
                     onClick={e => { const k = nearest(e, 20); pin(k === pinnedKey ? null : k); }}>
-                    {picked && <span id="tt-active" role="option" aria-selected className="sr-only">{picked.journey.name ?? 'Unnamed journey'}. {story(picked.journey)}</span>}
+                    {picked && <span id="tt-active" role="option" aria-selected aria-setsize={pickable.length} aria-posinset={pickable.indexOf(picked) + 1 || undefined} className="sr-only">{picked.journey.name ?? 'Unnamed journey'}. {story(picked.journey)}</span>}
                   </div>
                 )}
                 {!narrow && slider && mode !== 'velocity' && !nobody && (
@@ -583,7 +583,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
         </div>
       )}
       {/* A table takes no 1 px size, so the box around it is what hides it. */}
-      <div className="sr-only"><table><caption>Each client over the last 90 days</caption><thead><tr><th scope="col">Client</th><th scope="col">Now</th><th scope="col">Journey</th></tr></thead><tbody>{spokenRows}</tbody></table></div>
+      <div className="sr-only"><table><caption>{data?.named == null ? 'Each client over the last 90 days' : `${formatNumber(data.named)} of ${formatNumber(data.journeys.length)} clients over the last 90 days: those marked one by one on the line above`}</caption><thead><tr><th scope="col">Client</th><th scope="col">Now</th><th scope="col">Journey</th></tr></thead><tbody>{spokenRows}</tbody></table></div>
     </section>
   );
 };
