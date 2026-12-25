@@ -217,11 +217,14 @@ export function flattest(points: Point[], width: number): Point {
   return best;
 }
 
-/** Row heights that give every waiting client a lane, `pitch` px apart or as close as `budget` allows. */
-export function bandHeights(counts: number[], budget: number, min: number, pitch = 6): { heights: number[]; pitch: number } {
+/**
+ * Row heights that give every waiting client a lane, 6 px apart or as close as `budget` allows: 276 px keep the section within 560.
+ * Past 11 stations rows of 22 px do not fit in that: they are 18 px high, and get up to 300 px where lanes would come under 4 px.
+ */
+export function bandHeights(counts: number[], budget = 276, min = counts.length > 11 ? 18 : 22, most = min === 18 ? 300 : budget): { heights: number[]; pitch: number } {
   const at = (p: number) => counts.map(c => Math.max(min, Math.ceil(8 + c * p)));
-  let p = pitch;
-  while (p > 0.05 && sum(at(p)) > budget) p *= 0.94;
+  let p = 6;
+  while (sum(at(p)) > (p > 4 ? budget : most) && at(p).some(h => h > min)) p *= 0.94;
   return { heights: at(p), pitch: p };
 }
 

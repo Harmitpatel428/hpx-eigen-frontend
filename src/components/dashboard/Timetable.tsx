@@ -295,8 +295,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
   }, [departments, showRows, narrow]);
 
   const { rows, bands, height, pitch } = useMemo(() => {
-    // 276 px of bands keep the whole section within 560.
-    const size = bandHeights(departments.flatMap(d => d.stations.map(s => s.count ?? 0)), narrow ? 900 : 276, narrow ? 44 : 22);
+    const size = bandHeights(departments.flatMap(d => d.stations.map(s => s.count ?? 0)), ...(narrow ? [900, 44] : []));
     const at = new Map<string, Band>(), heads = new Map<string, Band>();
     let y = AXIS, i = 0;
     for (const [n, d] of departments.entries()) {

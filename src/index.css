@@ -844,7 +844,7 @@ button.fact:active { opacity: 0.7; }
 .tt-dept > span { color: var(--text-quiet); }
 .tt-dept .is-late { color: var(--color-danger); }
 .tt-stations li { position: relative; display: flex; } /* relative: a row lies over the note's room above and below it */
-.tt-stations li > * { flex: 1; display: flex; align-items: center; gap: var(--space-2); }
+.tt-stations li > * { flex: 1; display: flex; align-items: center; gap: var(--space-2); line-height: 18px; } /* the lowest row */
 .tt-count { min-width: var(--digits); text-align: right; font-size: var(--text-sm); font-weight: var(--font-semibold); color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .tt-count.is-zero { font-weight: var(--font-normal); color: var(--text-quiet); }
 .tt-worth { margin-left: auto; font-variant-numeric: tabular-nums; }
@@ -900,7 +900,7 @@ button.fact:active { opacity: 0.7; }
   .tt-dept a { padding-top: 24px; }
   .tt-dept > span > span { display: block; min-height: 40px; }
   .tt-dept > span > span > a { position: relative; padding: 0 0 24px; }
-  .tt-stations li > * { display: grid; grid-template-columns: var(--digits) minmax(0, 1fr); align-content: center; gap: 0 var(--space-2); line-height: 18px; }
+  .tt-stations li > * { display: grid; grid-template-columns: var(--digits) minmax(0, 1fr); align-content: center; gap: 0 var(--space-2); }
   .tt-worth { grid-column: 2; margin: 0; }
   .tt-more { height: 204px; line-height: 40px; }
   .tt-more a { padding: 12px 0; white-space: nowrap; }

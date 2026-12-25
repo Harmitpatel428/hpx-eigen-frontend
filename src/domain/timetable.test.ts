@@ -131,6 +131,15 @@ describe('rows', () => {
     expect(many.heights.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(400);
     expect(many.heights[1]).toBeGreaterThan(many.heights[2]);
   });
+
+  it.each([12, 13, 14])('keeps ten waiting clients ten lines, 4 px apart or more, when every sales stage is in use: %i stations', n => {
+    const { heights, pitch } = bandHeights([10, ...Array(n - 1).fill(1)]);
+    const ys = layOut(Array.from({ length: 10 }, (_, i) => j([[50 + i, 'NEW']])), { bands: new Map([['NEW', { top: 0, height: heights[0] }]]), width: 900, days: 90, pitch }).map(d => d.points[0].y);
+    expect(Math.min(...ys.slice(1).map((y, i) => y - ys[i]))).toBeGreaterThanOrEqual(4);
+    expect([Math.min(...heights), heights.reduce((a, b) => a + b, 0) <= 300]).toEqual([18, true]);
+  });
+
+  it('stops closing up once every row is at its least height', () => { expect(bandHeights(Array(19).fill(1))).toEqual({ heights: Array(19).fill(18), pitch: 6 }); });
 });
 
 describe('the journey in words', () => {
