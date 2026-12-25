@@ -9,9 +9,12 @@ vi.mock('../../auth/context/AuthContext', () => ({ useAuth: () => ({ user: { fir
 vi.mock('./Sidebar', () => ({ Sidebar: () => <Link to="/recycle-bin">Recycle Bin</Link> }));
 vi.mock('./TopBar', () => ({ TopBar: () => null }));
 
-it('the browser tab says which page of which firm is open', async () => {
+const tab = () => [document.title, ...[...document.head.querySelectorAll('link[rel="icon"]')].map((link) => link.getAttribute('href'))];
+
+it('the browser tab stays HPX Eigen’s on every CRM page, whichever firm is signed in', async () => {
+  document.head.innerHTML = '<title>HPX EIGEN CRM</title><link rel="icon" href="/favicon.svg">';
   render(<MemoryRouter initialEntries={['/leads?new=1']}><Routes><Route element={<AppLayout />}><Route path="*" element={null} /></Route></Routes></MemoryRouter>);
-  expect(document.title).toBe('Leads · V4UB Solutions');
+  expect(tab()).toEqual(['HPX EIGEN CRM', '/favicon.svg']);
   await userEvent.click(screen.getByText('Recycle Bin'));
-  expect(document.title).toBe('Recycle bin · V4UB Solutions');
+  expect(tab()).toEqual(['HPX EIGEN CRM', '/favicon.svg']);
 });

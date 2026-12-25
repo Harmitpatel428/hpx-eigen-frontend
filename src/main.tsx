@@ -3,8 +3,6 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import { App } from './App.tsx'
 import * as Sentry from '@sentry/react'
-import { knownFirm } from './auth/session'
-import { tabIcon } from './brand/tab'
 
 Sentry.init({
   dsn: import.meta.env.VITE_SENTRY_DSN,
@@ -25,10 +23,6 @@ Sentry.init({
     return event;
   }
 });
-
-// The tab is the firm's from the start, not only once the server has answered. The sign-in page is HPX Eigen's.
-const firm = knownFirm()
-if (firm && window.location.pathname !== '/login') { document.title = firm.name; tabIcon(firm) }
 
 createRoot(document.getElementById('root')!).render(
   <Sentry.ErrorBoundary fallback={<p>An error occurred.</p>}>
