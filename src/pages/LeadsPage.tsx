@@ -149,7 +149,7 @@ export function LeadsPage() {
 
   const assigneeParams = useMemo(() => assigneeQuery(assigneeFilter), [assigneeFilter]);
 
-  const { data: leadsResponse, isLoading, isFetching } = useQuery({
+  const { data: leadsResponse, isLoading, isFetching, isLoadingError: failed, refetch: loadList } = useQuery({
     queryKey: ['leads', { search: debouncedSearch, stage: effectiveStage, page, assignee: assigneeFilter, source: sourceFilter, priority: priorityFilter, deal: dealFilter }],
     queryFn: () => leadService.findAll({ search: debouncedSearch || undefined, stage: effectiveStage || undefined, source: sourceFilter || undefined, priority: priorityFilter || undefined, deal: dealFilter, pageSize: 100, page, ...assigneeParams }),
     staleTime: 30_000,
@@ -179,7 +179,7 @@ export function LeadsPage() {
     search: debouncedSearch || undefined,
     deal: dealFilter,
   }), [assigneeParams, sourceFilter, priorityFilter, debouncedSearch, dealFilter]);
-  const { data: stageCounts = {} } = useQuery<Record<string, number>>({
+  const { data: stageCounts = {}, isSuccess: counted, refetch: loadCounts } = useQuery<Record<string, number>>({
     queryKey: ['lead-stage-counts', stageCountFilters],
     queryFn: () => leadService.stageCounts(stageCountFilters),
     staleTime: 30_000,
@@ -252,6 +252,14 @@ export function LeadsPage() {
   const hasActiveFilters = !!(assigneeFilter || sourceFilter || priorityFilter || debouncedSearch || dealFilter);
   const datasetTotal = hasActiveFilters ? totalCount : (stageCountTotal || totalCount);
   const newStageCount = stageCounts['NEW'] ?? 0;
+  // A number is shown only when it arrived: a list or count that failed to load is never written as 0.
+  const headline = isLoading && allLeads.length === 0 ? 'Loading…'
+    : failed && (hasActiveFilters || !counted) ? (allLeads.length ? `${allLeads.length} loaded` : 'Not loaded')
+    : hasActiveFilters || !counted ? `${totalCount} result${totalCount !== 1 ? 's' : ''}`
+    : `${datasetTotal} total · ${newStageCount} new`;
+  const tryAgain = (
+    <button type="button" className="btn btn-secondary" onClick={() => { void loadList(); if (!counted) void loadCounts(); }}>Try again</button>
+  );
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => leadService.softDelete(id),
@@ -425,7 +433,7 @@ export function LeadsPage() {
           <h1 className="type-title">{view === 'activities' ? 'Activities' : 'Leads'}</h1>
           {view === 'leads' && (
           <p className="type-body">
-            {isLoading && allLeads.length === 0 ? 'Loading…' : hasActiveFilters ? `${totalCount} result${totalCount !== 1 ? 's' : ''}` : `${datasetTotal} total · ${newStageCount} new`}
+            {headline}
           </p>
           )}
         </div>
@@ -640,6 +648,12 @@ export function LeadsPage() {
             {/* Body — loading/empty states live inside the grid shell */}
             {isLoading && allLeads.length === 0 ? (
               <div className="type-ui" style={{ color: 'var(--text-tertiary)', padding: 'var(--space-4)' }}>Loading leads…</div>
+            ) : failed && allLeads.length === 0 ? (
+              <div role="alert" style={{ padding: '3rem 1rem', textAlign: 'center' }}>
+                <p style={{ marginBottom: '0.5rem', fontWeight: 500, color: 'var(--text-primary)' }}>Could not load your leads</p>
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: '1rem' }}>The list did not reach this page. This does not mean you have no leads.</p>
+                {tryAgain}
+              </div>
             ) : leads.length === 0 ? (
               <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
                 <p style={{ marginBottom: '0.5rem', fontWeight: 500 }}>No leads found</p>
@@ -763,6 +777,13 @@ export function LeadsPage() {
               <style>{`.dense-row:hover { background-color: var(--bg-hover, rgba(0,0,0,0.02)) !important; }`}</style>
             </div>
             </>
+            )}
+
+            {failed && allLeads.length > 0 && (
+              <div role="alert" style={{ padding: '16px 12px', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'center', fontSize: 13, color: 'var(--text-primary)' }}>
+                Could not load more leads
+                {tryAgain}
+              </div>
             )}
 
             {/* LOAD MORE */}
