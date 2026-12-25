@@ -1,7 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
 import { useAuth } from '../auth/public';
+import { showSaved, usePieces } from '../hooks/usePieces';
 import { DataTable, Column } from '../components/DataTable';
 import { Modal } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
@@ -45,7 +46,9 @@ const CHANGES: Record<Change, { title: string; keep: string; confirm: string; do
 };
 
 const invoiceNo = (p: Payment) => p.invoice?.invoiceNumber || p.invoiceId.slice(0, 8);
-const isOpen = (inv: Invoice) =>
+/** What the server sends of an invoice with money owing. */
+type Owing = Pick<Invoice, 'id' | 'invoiceNumber' | 'billingName' | 'status' | 'totalAmount' | 'paidAmount' | 'balance'>;
+const isOpen = (inv: Owing) =>
   (inv.status === 'SENT' || inv.status === 'PARTIALLY_PAID' || inv.status === 'OVERDUE') && toPaise(inv.balance) > 0;
 const rupees = (value: string) => formatINRFull(Number(value));
 // en-CA writes a date as YYYY-MM-DD.
@@ -93,10 +96,10 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const unanswered = useRef(false);
 
-  // Same key and shape as the Invoices page; balances must be current here.
+  // Every invoice with money owing; balances must be current here.
   const invoices = useQuery({
-    queryKey: ['invoices', tenantId],
-    queryFn: () => api.get('/api/v1/invoices').then(r => r.data.data as Invoice[]),
+    queryKey: ['invoices', 'owing', tenantId],
+    queryFn: () => api.get('/api/v1/invoices', { params: { owing: true } }).then(r => r.data.data as Owing[]),
     enabled: canViewInvoices,
     refetchOnMount: 'always',
   });
@@ -120,12 +123,23 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
 
   const invoiceId = useWatch({ control, name: 'invoiceId' });
   const all = invoices.data ?? [];
-  const selected = all.find(inv => inv.id === invoiceId);
-  // The chosen invoice stays listed if it is paid meanwhile, so a retry can still be sent.
-  const options = all.filter(inv => isOpen(inv) || inv.id === invoiceId);
+  const [picked, setPicked] = useState<Owing>();
+  const listed = all.find(inv => inv.id === invoiceId);
+  // Paid meanwhile, the chosen invoice is no longer among them. It stays chosen, with its new balance, so a retry can still be sent.
+  const paid = useQuery({
+    queryKey: ['invoices', 'one', invoiceId],
+    queryFn: () => api.get(`/api/v1/invoices/${invoiceId}`).then(r => r.data as Owing),
+    enabled: !!invoiceId && !loading && !listed,
+  });
+  const selected = invoiceId ? listed ?? paid.data ?? picked : undefined;
+  const options = all.filter(isOpen);
+  if (selected && !options.includes(selected)) options.push(selected);
 
-  const pickInvoice = (id: string) =>
-    setValue('amount', all.find(inv => inv.id === id)?.balance ?? '', { shouldValidate: isSubmitted });
+  const pickInvoice = (id: string) => {
+    const invoice = all.find(inv => inv.id === id);
+    setPicked(invoice);
+    setValue('amount', invoice?.balance ?? '', { shouldValidate: isSubmitted });
+  };
 
   const save = useMutation({
     mutationFn: (payment: PaymentForm) => api.post('/api/v1/payments', { ...payment, idempotencyKey }),
@@ -315,6 +329,24 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
   );
 }
 
+const COLUMNS: Column<Payment>[] = [
+  { key: 'referenceNumber', label: 'Ref No.', render: (val) => <span className="font-medium text-[var(--text-primary)]">{val || '–'}</span> },
+  { key: 'invoiceId', label: 'Invoice', render: (_val, p) => (
+    <>
+      <span className="font-medium text-[var(--text-primary)]">{invoiceNo(p)}</span>
+      {p.invoice?.billingName && <span className="block text-xs text-[var(--text-tertiary)]">{p.invoice.billingName}</span>}
+    </>
+  ) },
+  { key: 'amount', label: 'Amount', align: 'right', render: (val) => <span className="font-semibold text-[var(--text-primary)]">{formatINRFull(Number(val))}</span> },
+  { key: 'method', label: 'Method', render: (_val, p) => METHODS[p.method] },
+  { key: 'status', label: 'Status', render: (_val, p) => (
+    <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${PAYMENT_STATUS[p.status].pill}`}>
+      {PAYMENT_STATUS[p.status].label}
+    </span>
+  ) },
+  { key: 'paidAt', label: 'Date', render: (val) => val ? formatDate(String(val), { utc: true }) : '-' },
+];
+
 export function PaymentsPage() {
   const { user, permissions } = useAuth();
   const tenantId = (user as any)?.tenantId || localStorage.getItem('tenantId') || '';
@@ -325,16 +357,13 @@ export function PaymentsPage() {
   const [confirm, setConfirm] = useState<{ payment: Payment; status: Change } | null>(null);
 
   const queryClient = useQueryClient();
-  const { data: payments, isLoading, isError, refetch } = useQuery({
-    queryKey: ['payments', tenantId],
-    queryFn: () => api.get('/api/v1/payments').then(r => r.data.data as Payment[]),
-    enabled: canView,
-  });
+  const { rows: payments, end, isLoading, isError, refetch } = usePieces<Payment>('payments', tenantId, canView);
 
   const changeStatus = useMutation({
     mutationFn: ({ payment, status }: { payment: Payment; status: Change }) =>
       api.patch(`/api/v1/payments/${payment.id}`, { status }),
-    onSuccess: (_res, { status }) => {
+    onSuccess: (res, { payment, status }) => {
+      showSaved<Payment>(queryClient, 'payments', { ...res.data, id: payment.id });
       toast.success(CHANGES[status].done);
       setConfirm(null);
     },
@@ -345,27 +374,22 @@ export function PaymentsPage() {
   });
   const closeConfirm = () => { if (!changeStatus.isPending) setConfirm(null); };
 
-  const columns: Column<Payment>[] = [
-    { key: 'referenceNumber', label: 'Ref No.', render: (val) => <span className="font-medium text-[var(--text-primary)]">{val || '–'}</span> },
-    { key: 'invoiceId', label: 'Invoice', render: (_val, p) => (
-      <>
-        <span className="font-medium text-[var(--text-primary)]">{invoiceNo(p)}</span>
-        {p.invoice?.billingName && <span className="block text-xs text-[var(--text-tertiary)]">{p.invoice.billingName}</span>}
-      </>
-    ) },
-    { key: 'amount', label: 'Amount', align: 'right', render: (val) => <span className="font-semibold text-[var(--text-primary)]">{formatINRFull(Number(val))}</span> },
-    { key: 'method', label: 'Method', render: (_val, p) => METHODS[p.method] },
-    { key: 'status', label: 'Status', render: (_val, p) => (
-      <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${PAYMENT_STATUS[p.status].pill}`}>
-        {PAYMENT_STATUS[p.status].label}
-      </span>
-    ) },
-    { key: 'paidAt', label: 'Date', render: (val) => val ? formatDate(String(val), { utc: true }) : '-' },
-  ];
-
-  const action = (label: string, icon: React.ReactNode, payment: Payment, status: Change) => (
-    <button type="button" className="btn btn-icon" title={label} aria-label={label} disabled={changeStatus.isPending} onClick={() => setConfirm({ payment, status })}>{icon}</button>
-  );
+  const rowActions = useCallback((payment: Payment) => {
+    const action = (label: string, icon: React.ReactNode, status: Change) => (
+      <button type="button" className="btn btn-icon" title={label} aria-label={label} onClick={() => setConfirm({ payment, status })}>{icon}</button>
+    );
+    return (
+      <div className="flex items-center gap-1">
+        {payment.status === 'PENDING' && (
+          <>
+            {action('Mark as received', <CheckCircle2 size={15} />, 'RECEIVED')}
+            {action('Mark as failed', <XCircle size={15} />, 'FAILED')}
+          </>
+        )}
+        {payment.status === 'RECEIVED' && action('Refund', <Undo2 size={15} />, 'REFUNDED')}
+      </div>
+    );
+  }, []);
 
   if (!canView) {
     return (
@@ -405,21 +429,12 @@ export function PaymentsPage() {
         <div className={`bg-[var(--surface-overlay)] rounded-xl border border-[var(--border-light)] shadow-sm overflow-hidden [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap ${canEdit ? 'md:[&_th:last-child]:sticky md:[&_th:last-child]:right-0 md:[&_td:last-child]:sticky md:[&_td:last-child]:right-0 md:[&_td:last-child]:bg-[var(--bg-app)] md:[&_tr:hover_td:last-child]:bg-[var(--bg-subtle)]' : ''}`}>
           <DataTable
             data={payments ?? []}
-            columns={columns}
+            columns={COLUMNS}
             isLoading={isLoading}
             rowKey="id"
-            rowActions={canEdit ? (p) => (
-              <div className="flex items-center gap-1">
-                {p.status === 'PENDING' && (
-                  <>
-                    {action('Mark as received', <CheckCircle2 size={15} />, p, 'RECEIVED')}
-                    {action('Mark as failed', <XCircle size={15} />, p, 'FAILED')}
-                  </>
-                )}
-                {p.status === 'RECEIVED' && action('Refund', <Undo2 size={15} />, p, 'REFUNDED')}
-              </div>
-            ) : undefined}
+            rowActions={canEdit ? rowActions : undefined}
           />
+          {end}
         </div>
       )}
 

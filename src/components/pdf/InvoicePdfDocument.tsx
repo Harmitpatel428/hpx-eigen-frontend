@@ -1,5 +1,5 @@
 import React from 'react';
-import { Document, Page, View, Text, StyleSheet, Font, Image, Svg, Path } from '@react-pdf/renderer';
+import { Document, Page, View, Text, StyleSheet, Font, Image, Svg, Path, pdf } from '@react-pdf/renderer';
 import { formatINRFull, formatDateDMY } from '../../utils/crm';
 import { toPaise } from '../../utils/invoiceTotals';
 import { INVOICE_STATUS, usableName } from '../../utils/invoiceLabels';
@@ -244,6 +244,8 @@ function formatLocalDate(isoDate: string | null | undefined): string {
   if (!isoDate) return '-';
   return formatDateDMY(isoDate, { utc: true }) || '-';
 }
+
+export const invoicePdf = (props: InvoicePdfProps) => pdf(<InvoicePdfDocument {...props} />).toBlob();
 
 export function InvoicePdfDocument({ invoice, firm, logo }: InvoicePdfProps) {
   // Sent under an earlier name: it keeps that name, and that name's mark instead of today's logo.

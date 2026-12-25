@@ -169,7 +169,7 @@ describe('InvoicesPage', () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Edit draft' }));
     const { opportunity: _omitted, ...saved } = invoice({ taxPercentage: '18', totalAmount: '1179.99', updatedAt: '2026-12-02T10:00:00.000Z' });
-    patch.mockResolvedValue({ data: { data: saved } } as any);
+    patch.mockResolvedValue({ data: saved } as any); // as PATCH /invoices/:id answers
     get.mockImplementation(() => new Promise(() => {}) as any); // the reload never answers
     save();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

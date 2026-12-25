@@ -26,6 +26,30 @@ interface DataTableProps<T> {
   rowActionsAlign?: 'left' | 'right';
 }
 
+type RowProps<T> = { row: T; columns: Column<T>[]; onRowClick?: (row: T) => void; rowActions?: (row: T) => ReactNode; rowActionsAlign: 'left' | 'right' };
+
+/** Drawn again only when its own data changes, so a list of a thousand rows stays quick. */
+const Row = React.memo(<T,>({ row, columns, onRowClick, rowActions, rowActionsAlign }: RowProps<T>) => (
+  <tr
+    className={`transition-colors hover:bg-[var(--bg-subtle)] ${onRowClick ? 'cursor-pointer' : ''}`}
+    onClick={() => onRowClick?.(row)}
+  >
+    {columns.map((col) => {
+      const alignClass = col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left';
+      return (
+        <td key={String(col.key)} className={`px-4 py-3 text-sm text-[var(--text-primary)] ${alignClass}`}>
+          {col.render ? col.render((row as any)[col.key], row) : String((row as any)[col.key] ?? '')}
+        </td>
+      );
+    })}
+    {rowActions && (
+      <td className={`px-4 py-3 ${rowActionsAlign === 'right' ? 'text-right' : 'text-left'}`} onClick={(e) => e.stopPropagation()}>
+        {rowActions(row)}
+      </td>
+    )}
+  </tr>
+)) as <T>(props: RowProps<T>) => React.ReactElement;
+
 export const DataTable = React.memo(<T,>({
   columns,
   data,
@@ -87,25 +111,7 @@ export const DataTable = React.memo(<T,>({
         </thead>
         <tbody className="divide-y divide-[var(--border-light)] bg-[var(--bg-app)]">
           {data.map((row) => (
-            <tr
-              key={getRowKey(row)}
-              className={`transition-colors hover:bg-[var(--bg-subtle)] ${onRowClick ? 'cursor-pointer' : ''}`}
-              onClick={() => onRowClick?.(row)}
-            >
-              {columns.map((col) => {
-                const alignClass = col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left';
-                return (
-                  <td key={String(col.key)} className={`px-4 py-3 text-sm text-[var(--text-primary)] ${alignClass}`}>
-                    {col.render ? col.render((row as any)[col.key], row) : String((row as any)[col.key] ?? '')}
-                  </td>
-                );
-              })}
-              {rowActions && (
-                <td className={`px-4 py-3 ${rowActionsAlign === 'right' ? 'text-right' : 'text-left'}`} onClick={(e) => e.stopPropagation()}>
-                  {rowActions(row)}
-                </td>
-              )}
-            </tr>
+            <Row key={getRowKey(row)} row={row} columns={columns} onRowClick={onRowClick} rowActions={rowActions} rowActionsAlign={rowActionsAlign} />
           ))}
         </tbody>
       </table>

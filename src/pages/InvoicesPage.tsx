@@ -1,11 +1,13 @@
-import React, { useRef, useState, Suspense } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
 import { useAuth } from '../auth/public';
+import { showSaved, usePieces } from '../hooks/usePieces';
 import { DataTable, Column } from '../components/DataTable';
 import { Modal } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
 import { LoadError } from '../components/dashboard/OverviewSection';
+import InvoiceDownloadLink from '../components/pdf/InvoiceDownloadLink';
 import { Invoice, Lead } from '../types';
 import { formatINRFull, formatDate, debounce } from '../utils/crm';
 import { INVOICE_STATUS, usableName } from '../utils/invoiceLabels';
@@ -15,10 +17,6 @@ import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from '../components/notifications/notify';
 import { Plus, X, ChevronDown, FileText, User, IndianRupee, Pencil, Send, Ban } from 'lucide-react';
-
-// @react-pdf/renderer is ~470 KB gzipped; load it as its own chunk only when an
-// invoice row's download control renders, not as part of the InvoicesPage chunk.
-const InvoiceDownloadLink = React.lazy(() => import('../components/pdf/InvoiceDownloadLink'));
 
 const personName = (p?: { firstName?: string; lastName?: string }) =>
   [p?.firstName, p?.lastName].filter(Boolean).join(' ');
@@ -151,7 +149,7 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
   const refresh = () => { void queryClient.invalidateQueries({ queryKey: ['invoices'] }); };
 
   const save = useMutation({
-    mutationFn: ({ leadId, dueDate, invoiceNumber, invoiceDate, ...fields }: InvoiceForm): Promise<{ data: { data?: Partial<Invoice> } }> => {
+    mutationFn: ({ leadId, dueDate, invoiceNumber, invoiceDate, ...fields }: InvoiceForm): Promise<{ data: Partial<Invoice> }> => {
       const body = {
         ...fields,
         dueDate: dueDate || null,
@@ -165,10 +163,7 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
     onSuccess: (res) => {
       toast.success(invoice ? 'Invoice saved' : 'Invoice created');
       // Show the saved row at once: "Mark as sent" may be pressed before the list has reloaded.
-      if (invoice) {
-        queryClient.setQueriesData<Invoice[]>({ queryKey: ['invoices'] }, list =>
-          list?.map(row => row.id === invoice.id ? { ...row, ...res.data?.data } : row));
-      }
+      if (invoice) showSaved<Invoice>(queryClient, 'invoices', { ...res.data, id: invoice.id });
       onClose();
     },
     // Without an answer the save may have happened. A new invoice can be sent again (same key);
@@ -348,6 +343,30 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
   );
 }
 
+const COLUMNS: Column<Invoice>[] = [
+  { key: 'invoiceNumber', label: 'Invoice No.', render: (_val, inv) => (
+    <>
+      <span className="font-medium text-[var(--text-primary)]">{invoiceNo(inv)}</span>
+      {inv.billingName && <span className="block text-xs text-[var(--text-tertiary)]">{inv.billingName}</span>}
+    </>
+  ) },
+  { key: 'invoiceDate', label: 'Date', render: (val) => val ? formatDate(String(val), { utc: true }) : '-' },
+  { key: 'amount', label: 'Subtotal', align: 'right', render: (val) => <span className="text-[var(--text-tertiary)]">{formatINRFull(Number(val))}</span> },
+  { key: 'totalAmount', label: 'Total Amount', align: 'right', render: (val) => <span className="font-semibold text-[var(--text-primary)]">{formatINRFull(Number(val))}</span> },
+  { key: 'paidAmount', label: 'Paid', align: 'right', render: (val) => formatINRFull(Number(val)) },
+  { key: 'balance', label: 'Balance', align: 'right', render: (val, inv) => inv.status === 'CANCELLED' ? '–' : formatINRFull(Number(val)) },
+  { key: 'status', label: 'Status', render: (_val, inv) => (
+    <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${INVOICE_STATUS[inv.status].pill}`}>
+      {INVOICE_STATUS[inv.status].label}
+    </span>
+  ) },
+  { key: 'dueDate', label: 'Due Date', render: (val) => val ? formatDate(String(val), { utc: true }) : '-' },
+];
+
+const action = (label: string, icon: React.ReactNode, onClick: () => void) => (
+  <button type="button" className="btn btn-icon" title={label} aria-label={label} onClick={onClick}>{icon}</button>
+);
+
 export function InvoicesPage() {
   const { user, permissions } = useAuth();
   const tenantId = (user as any)?.tenantId || localStorage.getItem('tenantId') || '';
@@ -359,17 +378,14 @@ export function InvoicesPage() {
   const [confirm, setConfirm] = useState<{ invoice: Invoice; status: 'SENT' | 'CANCELLED' } | null>(null);
 
   const queryClient = useQueryClient();
-  const { data: invoices, isLoading, isError, refetch } = useQuery({
-    queryKey: ['invoices', tenantId],
-    queryFn: () => api.get('/api/v1/invoices').then(r => r.data.data as Invoice[]),
-    enabled: canView,
-  });
+  const { rows: invoices, end, isLoading, isError, refetch } = usePieces<Invoice>('invoices', tenantId, canView);
 
   const changeStatus = useMutation({
     mutationFn: ({ invoice, status }: { invoice: Invoice; status: 'SENT' | 'CANCELLED' }) =>
       // Sending fixes the amounts, so it must be the version shown in the dialog.
       api.patch(`/api/v1/invoices/${invoice.id}`, status === 'SENT' ? { status, updatedAt: invoice.updatedAt } : { status }),
-    onSuccess: (_res, { status }) => {
+    onSuccess: (res, { invoice, status }) => {
+      showSaved<Invoice>(queryClient, 'invoices', { ...res.data, id: invoice.id });
       toast.success(status === 'SENT' ? 'Invoice marked as sent' : 'Invoice cancelled');
       setConfirm(null);
     },
@@ -378,29 +394,20 @@ export function InvoicesPage() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['invoices'] }),
   });
 
-  const columns: Column<Invoice>[] = [
-    { key: 'invoiceNumber', label: 'Invoice No.', render: (_val, inv) => (
-      <>
-        <span className="font-medium text-[var(--text-primary)]">{invoiceNo(inv)}</span>
-        {inv.billingName && <span className="block text-xs text-[var(--text-tertiary)]">{inv.billingName}</span>}
-      </>
-    ) },
-    { key: 'invoiceDate', label: 'Date', render: (val) => val ? formatDate(String(val), { utc: true }) : '-' },
-    { key: 'amount', label: 'Subtotal', align: 'right', render: (val) => <span className="text-[var(--text-tertiary)]">{formatINRFull(Number(val))}</span> },
-    { key: 'totalAmount', label: 'Total Amount', align: 'right', render: (val) => <span className="font-semibold text-[var(--text-primary)]">{formatINRFull(Number(val))}</span> },
-    { key: 'paidAmount', label: 'Paid', align: 'right', render: (val) => formatINRFull(Number(val)) },
-    { key: 'balance', label: 'Balance', align: 'right', render: (val, inv) => inv.status === 'CANCELLED' ? '–' : formatINRFull(Number(val)) },
-    { key: 'status', label: 'Status', render: (_val, inv) => (
-      <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${INVOICE_STATUS[inv.status].pill}`}>
-        {INVOICE_STATUS[inv.status].label}
-      </span>
-    ) },
-    { key: 'dueDate', label: 'Due Date', render: (val) => val ? formatDate(String(val), { utc: true }) : '-' },
-  ];
-
-  const action = (label: string, icon: React.ReactNode, onClick: () => void) => (
-    <button type="button" className="btn btn-icon" title={label} aria-label={label} onClick={onClick}>{icon}</button>
-  );
+  const rowActions = useCallback((invoice: Invoice) => (
+    <div className="flex items-center gap-1">
+      {canEdit && invoice.status === 'DRAFT' && (
+        <>
+          {action('Edit draft', <Pencil size={15} />, () => setForm({ invoice }))}
+          {action('Mark as sent', <Send size={15} />, () => setConfirm({ invoice, status: 'SENT' }))}
+        </>
+      )}
+      {canEdit && (invoice.status === 'DRAFT'
+        || (invoice.status !== 'CANCELLED' && Number(invoice.paidAmount) === 0))
+        && action('Cancel invoice', <Ban size={15} />, () => setConfirm({ invoice, status: 'CANCELLED' }))}
+      <InvoiceDownloadLink invoice={invoice} />
+    </div>
+  ), [canEdit]);
 
   if (!canView) {
     return (
@@ -440,30 +447,12 @@ export function InvoicesPage() {
         <div className="bg-[var(--surface-overlay)] rounded-xl border border-[var(--border-light)] shadow-sm overflow-hidden [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap md:[&_th:last-child]:sticky md:[&_th:last-child]:right-0 md:[&_td:last-child]:sticky md:[&_td:last-child]:right-0 md:[&_td:last-child]:bg-[var(--bg-app)] md:[&_tr:hover_td:last-child]:bg-[var(--bg-subtle)]">
           <DataTable
             data={invoices ?? []}
-            columns={columns}
+            columns={COLUMNS}
             isLoading={isLoading}
             rowKey="id"
-            rowActions={(invoice) => (
-              <div className="flex items-center gap-1">
-                {canEdit && invoice.status === 'DRAFT' && (
-                  <>
-                    {action('Edit draft', <Pencil size={15} />, () => setForm({ invoice }))}
-                    {action('Mark as sent', <Send size={15} />, () => setConfirm({ invoice, status: 'SENT' }))}
-                  </>
-                )}
-                {canEdit && (invoice.status === 'DRAFT'
-                  || (invoice.status !== 'CANCELLED' && Number(invoice.paidAmount) === 0))
-                  && action('Cancel invoice', <Ban size={15} />, () => setConfirm({ invoice, status: 'CANCELLED' }))}
-                <Suspense fallback={
-                  <span className="inline-flex items-center justify-center w-9 h-9">
-                    <span className="w-4 h-4 border-2 border-[var(--border-medium)] border-t-[var(--text-primary)] rounded-full animate-spin" />
-                  </span>
-                }>
-                  <InvoiceDownloadLink invoice={invoice} />
-                </Suspense>
-              </div>
-            )}
+            rowActions={rowActions}
           />
+          {end}
         </div>
       )}
 
