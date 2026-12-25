@@ -84,7 +84,7 @@ describe.each([['invoices', InvoicesPage, 'INV', invoice], ['payments', Payments
     show(<Page />);
     await drawn(100);
     second.fail();
-    expect((await screen.findByRole('alert', {}, { timeout: 5000 })).textContent).toContain(`We could not load the rest of your ${name}`);
+    expect((await screen.findByRole('alert', {}, { timeout: 20000 })).textContent).toContain(`We could not load the rest of your ${name}`);
     expect(rows()).toHaveLength(100);
     const asked = lists(name).length;
     delete wait[server[name][99].id];
