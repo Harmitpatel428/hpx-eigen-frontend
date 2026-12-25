@@ -2,32 +2,14 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { App } from './App.tsx'
-import * as Sentry from '@sentry/react'
+import { Crash, watch } from './services/reports'
 
-Sentry.init({
-  dsn: import.meta.env.VITE_SENTRY_DSN,
-  integrations: [
-    // traceFetch/traceXHR default to true and are NOT gated on tracesSampleRate:
-    // browserTracingIntegration calls instrumentOutgoingRequests() unconditionally
-    // (@sentry/browser tracing/request.js), which wraps window.fetch + XHR on every
-    // request. Lowering the sample rate only drops span recording, not the wrapper.
-    Sentry.browserTracingIntegration({ traceFetch: false, traceXHR: false }),
-    // httpClientIntegration was a second, independent fetch/XHR wrapper. Failed-request
-    // reporting is already covered by the axios interceptors in services/api.ts.
-    Sentry.captureConsoleIntegration({ levels: ['error'] })
-  ],
-  tracesSampleRate: 1.0, // Set to 100% for now to catch everything
-  environment: import.meta.env.MODE,
-  // Ensure unhandled promise rejections are caught
-  beforeSend(event) {
-    return event;
-  }
-});
+watch()
 
 createRoot(document.getElementById('root')!).render(
-  <Sentry.ErrorBoundary fallback={<p>An error occurred.</p>}>
+  <Crash fallback={<p>An error occurred.</p>}>
     <App />
-  </Sentry.ErrorBoundary>,
+  </Crash>,
 )
 
 // Self-heal: unregister any previously-installed service worker + clear its caches. The offline SW was

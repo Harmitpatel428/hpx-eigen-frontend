@@ -1,5 +1,5 @@
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
-import * as Sentry from '@sentry/react';
+import { report } from './reports';
 import { tokenStorage } from '../auth/storage/tokenStorage';
 import { authEventBus, AUTH_EVENTS } from '../auth/events/authEvents';
 import { AuthenticationError, RateLimitError, ServerError, NetworkError } from '../auth/errors';
@@ -110,9 +110,7 @@ function createApiClient(withAuth: boolean): AxiosInstance {
         // Sentry: 401s that are about to be refreshed are handled noise — skip
         // them. Capture everything else (403/404/5xx/etc).
         if (status !== 401) {
-          Sentry.captureException(error);
-          Sentry.setTag('api.url', error.config?.url || 'unknown');
-          Sentry.setTag('api.status', status); // never the payload: it holds passwords and clients' details
+          report(error, { 'api.url': error.config?.url || 'unknown', 'api.status': status }); // never the payload: it holds passwords and clients' details
         }
 
         if (status >= 500) {
@@ -174,7 +172,7 @@ function createApiClient(withAuth: boolean): AxiosInstance {
             // No answer, or not now: the session is fine. The person stays signed in, and the next request tries again.
             const refused = (err as AxiosError)?.response?.status;
             if (!refused || refused === 429 || refused >= 500) {
-              Sentry.captureException(err);
+              report(err);
               return Promise.reject(refused === 429 ? new RateLimitError('Too many refresh attempts', '429')
                 : refused ? new ServerError(`Server Error: ${refused}`, String(refused)) : new NetworkError((err as Error).message));
             }

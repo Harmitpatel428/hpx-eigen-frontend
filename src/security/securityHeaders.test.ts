@@ -60,7 +60,7 @@ describe('frontend security headers (vercel.json)', () => {
     expect(d['frame-src']).toContain('https://challenges.cloudflare.com');              // the CAPTCHA draws itself in a frame
     expect(d['img-src']).toEqual(expect.arrayContaining(["'self'", 'data:', 'blob:', R2]));
     expect(d['worker-src']).toEqual(expect.arrayContaining(['blob:']));                 // a bundled lib starts a blob: worker
-    expect(d['style-src']).toEqual(expect.arrayContaining(['https://fonts.googleapis.com']));
+    expect(d['style-src']).toEqual(["'self'", "'unsafe-inline'"]);
     expect(d['font-src']).toEqual(expect.arrayContaining(['https://fonts.gstatic.com']));
     expect(d['frame-ancestors']).toEqual(["'none'"]);
     expect(d['object-src']).toEqual(["'none'"]);

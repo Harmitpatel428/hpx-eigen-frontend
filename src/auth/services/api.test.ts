@@ -3,9 +3,9 @@ import MockAdapter from 'axios-mock-adapter';
 import { api } from './api';
 import { tokenStorage } from '../storage/tokenStorage';
 import { authEventBus, AUTH_EVENTS } from '../events/authEvents';
-import * as Sentry from '@sentry/react';
+import { report } from '../../services/reports';
 
-vi.mock('@sentry/react', () => ({ captureException: vi.fn(), setTag: vi.fn() }));
+vi.mock('../../services/reports', () => ({ report: vi.fn() }));
 
 describe('Auth API Service', () => {
   let mock: MockAdapter;
@@ -92,13 +92,13 @@ describe('Auth API Service', () => {
     const renew = vi.spyOn(axios.default, 'post');
     const left = vi.fn();
     const stop = authEventBus.subscribe(AUTH_EVENTS.LOGOUT, left);
-    vi.mocked(Sentry.captureException).mockClear();
+    vi.mocked(report).mockClear();
     await expect(api.get('/resource')).rejects.toThrow('Session expired');
     stop();
     expect(renew).not.toHaveBeenCalled();
     expect(left).toHaveBeenCalledTimes(1);
     expect(tokenStorage.get()).toBeNull();
-    expect(Sentry.captureException).not.toHaveBeenCalled();
+    expect(report).not.toHaveBeenCalled();
   });
 
   it.each([['the server restarts', { response: { status: 503 } }], ['the office has used up its tries', { response: { status: 429 } }], ['the line is down', new Error('Network Error')]])('keeps the person signed in when a renewal fails because %s, and tries again with the next request', async (_, problem) => {

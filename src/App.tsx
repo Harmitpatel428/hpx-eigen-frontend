@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import * as Sentry from '@sentry/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from './utils/queryClient';
 import { AuthProvider } from './auth/context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { Crash } from './services/reports';
 import { AppToaster } from './components/notifications/AppToaster';
 import { LoginPage } from './pages/LoginPage';
 import { SignupPage } from './pages/SignupPage';
@@ -153,7 +153,7 @@ export const App: React.FC = () => {
         <BrowserRouter>
           <AuthProvider>
             <AppToaster />
-            <Sentry.ErrorBoundary fallback={<p>An unexpected error occurred. Please refresh.</p>} showDialog>
+            <Crash fallback={<p>An unexpected error occurred. Please refresh.</p>}>
               <Routes>
               {/* Public routes — no auth required */}
               <Route path="/login" element={<LoginPage />} />
@@ -182,7 +182,7 @@ export const App: React.FC = () => {
                 </React.Suspense>
               } />
               </Routes>
-            </Sentry.ErrorBoundary>
+            </Crash>
           </AuthProvider>
         </BrowserRouter>
       </QueryClientProvider>
