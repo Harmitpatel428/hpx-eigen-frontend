@@ -389,8 +389,8 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
   const letGo = (e: React.PointerEvent<HTMLDivElement>) => { dragging.current = false; e.currentTarget.classList.remove('is-held'); place(spot(back)); };
 
   const date = data && formatDateDMY(dayBefore(data.now, back), { utc: true });
-  /** The figure today comes from the page's own counts; an earlier day moves it by who came and went since. */
-  const at = (s: Station) => (back && byDay && s.count !== undefined ? Math.max(0, s.count + (byDay[back][s.key] ?? 0) - (byDay[0][s.key] ?? 0)) : s.count);
+  /** The figure today comes from the page's own counts; an earlier day moves it by who came and went since. Wins older than the 90 days are not sent, so an earlier day has no number of them. */
+  const at = (s: Station) => (back && s.key === 'WON' ? undefined : back && byDay && s.count !== undefined ? Math.max(0, s.count + (byDay[back][s.key] ?? 0) - (byDay[0][s.key] ?? 0)) : s.count);
   const past = back ? departments.flatMap(d => d.stations).reduce((n, s) => n + (s.open ? at(s) ?? 0 : 0), 0) : undefined;
   const slider = data && {
     role: 'slider', tabIndex: 0, 'aria-label': 'Day shown', 'aria-valuemin': -furthest, 'aria-valuemax': 0, 'aria-valuenow': -back,

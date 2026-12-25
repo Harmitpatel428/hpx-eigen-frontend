@@ -503,6 +503,17 @@ describe('the timetable', () => {
     expect(counts()).toEqual(now);
   });
 
+  it('a Sales role sees its wins of 90 days, and no made-up number of them on an earlier day', async () => {
+    journeys = { ...JOURNEYS, journeys: [JOURNEYS.journeys[0], { id: 'c', name: 'Client c', created: 40, won: 20, path: [[40, 'NEW'], [20, 'WON']] }] };
+    renderPage(['opportunity:view', 'lead:view']);
+    await drawn();
+    expect(counts()).toMatchObject({ New: '4', 'Won in 90 days': '3' });
+    const slider = screen.getByRole('slider', { name: 'Day shown' });
+    fireEvent.keyDown(slider, { key: 'PageDown' });
+    expect(counts()).toMatchObject({ New: '3', 'Won in 90 days': '' });
+    expect(slider.getAttribute('aria-valuetext')).not.toContain('Won');
+  });
+
   it('a client picked on either drawing lights up on both', async () => {
     renderPage(ADMIN);
     await drawn();
