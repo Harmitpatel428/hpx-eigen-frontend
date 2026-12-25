@@ -2,7 +2,6 @@
 export const REGISTERED_ROUTES: { path: string; permission?: string; anyPermission?: string[] }[] = [
   { path: '/overview' },
   { path: '/leads' },
-  { path: '/contacts' },
   { path: '/pipeline' },
   { path: '/activities' },
   { path: '/invoices' },

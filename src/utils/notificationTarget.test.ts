@@ -15,6 +15,9 @@ describe('resolveNotificationTarget', () => {
   it('null for /documentation/cases/123 (unregistered)', () => {
     expect(resolveNotificationTarget('/documentation/cases/123', all)).toBeNull();
   });
+  it('null for /contacts (the page was removed)', () => {
+    expect(resolveNotificationTarget('/contacts', all)).toBeNull();
+  });
   it('resolves /documentation?caseId=…', () => {
     const url = '/documentation?caseId=abc';
     expect(resolveNotificationTarget(url, none)).toBe(url);

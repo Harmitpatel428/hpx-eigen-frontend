@@ -10,7 +10,6 @@ import { ProtectedRoute } from './auth/guards/ProtectedRoute';
 /** The code of each page, by the first word of its address. */
 const PAGES = {
   leads: () => import('./pages/LeadsPage').then(m => ({ default: m.LeadsPage })),
-  contacts: () => import('./pages/ContactsPage').then(m => ({ default: m.ContactsPage })),
   pipeline: () => import('./pages/PipelineAnalyticsPage').then(m => ({ default: m.PipelineAnalyticsPage })),
   activities: () => import('./pages/ActivitiesPage').then(m => ({ default: m.ActivitiesPage })),
   invoices: () => import('./pages/InvoicesPage').then(m => ({ default: m.InvoicesPage })),
@@ -24,7 +23,6 @@ const PAGES = {
   process: () => import('./pages/ProcessQueuePage').then(m => ({ default: m.ProcessQueuePage })),
 };
 const LeadsPage = React.lazy(PAGES.leads);
-const ContactsPage = React.lazy(PAGES.contacts);
 const PipelinePage = React.lazy(PAGES.pipeline);
 const ActivitiesPage = React.lazy(PAGES.activities);
 const InvoicesPage = React.lazy(PAGES.invoices);
@@ -57,7 +55,6 @@ export default function ProtectedApp() {
           }>
             <Route path="/overview" element={<OverviewPage />} />
             <Route path="/leads" element={<React.Suspense fallback={<PageFallback />}><LeadsPage /></React.Suspense>} />
-            <Route path="/contacts" element={<React.Suspense fallback={<PageFallback />}><ContactsPage /></React.Suspense>} />
             <Route path="/pipeline" element={<React.Suspense fallback={<PageFallback />}><PipelinePage /></React.Suspense>} />
             <Route path="/activities" element={<React.Suspense fallback={<PageFallback />}><ActivitiesPage /></React.Suspense>} />
             <Route path="/invoices" element={<React.Suspense fallback={<PageFallback />}><InvoicesPage /></React.Suspense>} />
