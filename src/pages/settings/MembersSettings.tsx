@@ -69,7 +69,7 @@ function InviteModal({ roles, onClose }: { roles: Role[]; onClose: () => void })
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(4px)' }} />
-      <div style={{ position: 'relative', background: 'var(--bg-app, #fff)', borderRadius: 16, padding: 28, width: 420, boxShadow: '0 20px 60px rgba(0,0,0,0.15)', border: '1px solid var(--border-medium)' }}>
+      <div style={{ position: 'relative', background: 'var(--bg-app, #fff)', borderRadius: 16, padding: 28, width: 'min(420px, calc(100vw - 32px))', maxHeight: 'calc(100dvh - 32px)', overflowY: 'auto', boxShadow: '0 20px 60px rgba(0,0,0,0.15)', border: '1px solid var(--border-medium)' }}>
         <h2 style={{ fontSize: 17, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 20 }}>Invite Member</h2>
 
         {result ? (
@@ -87,7 +87,7 @@ function InviteModal({ roles, onClose }: { roles: Role[]; onClose: () => void })
               />
             )}
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button onClick={onClose} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#0f172a', color: '#fff', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>Done</button>
+              <button onClick={onClose} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--color-accent)', color: 'var(--text-inverse)', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>Done</button>
             </div>
           </>
         ) : (
@@ -127,7 +127,7 @@ function InviteModal({ roles, onClose }: { roles: Role[]; onClose: () => void })
               <button
                 onClick={handleSend}
                 disabled={!email.trim() || !roleId || invite.isPending}
-                style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#0f172a', color: '#fff', fontSize: 13, fontWeight: 500, cursor: invite.isPending ? 'not-allowed' : 'pointer', opacity: (!email.trim() || !roleId) ? 0.5 : 1, display: 'flex', alignItems: 'center', gap: 6 }}
+                style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--color-accent)', color: 'var(--text-inverse)', fontSize: 13, fontWeight: 500, cursor: invite.isPending ? 'not-allowed' : 'pointer', opacity: (!email.trim() || !roleId) ? 0.5 : 1, display: 'flex', alignItems: 'center', gap: 6 }}
               >
                 {invite.isPending ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <UserPlus size={14} />}
                 Send Invite
@@ -157,7 +157,7 @@ function RoleAssignModal({ user, roles, onClose }: { user: TenantUser; roles: Ro
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(4px)' }} />
-      <div style={{ position: 'relative', background: 'var(--bg-app, #fff)', borderRadius: 16, padding: 28, width: 420, boxShadow: '0 20px 60px rgba(0,0,0,0.15)', border: '1px solid var(--border-medium)' }}>
+      <div style={{ position: 'relative', background: 'var(--bg-app, #fff)', borderRadius: 16, padding: 28, width: 'min(420px, calc(100vw - 32px))', maxHeight: 'calc(100dvh - 32px)', overflowY: 'auto', boxShadow: '0 20px 60px rgba(0,0,0,0.15)', border: '1px solid var(--border-medium)' }}>
         <h2 style={{ fontSize: 17, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>Assign Role</h2>
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20 }}>{user.email}</p>
 
@@ -192,7 +192,7 @@ function RoleAssignModal({ user, roles, onClose }: { user: TenantUser; roles: Ro
           <button
             onClick={() => assign.mutate()}
             disabled={!roleId || assign.isPending}
-            style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#0f172a', color: '#fff', fontSize: 13, fontWeight: 500, cursor: assign.isPending ? 'not-allowed' : 'pointer', opacity: !roleId ? 0.5 : 1, display: 'flex', alignItems: 'center', gap: 6 }}
+            style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--color-accent)', color: 'var(--text-inverse)', fontSize: 13, fontWeight: 500, cursor: assign.isPending ? 'not-allowed' : 'pointer', opacity: !roleId ? 0.5 : 1, display: 'flex', alignItems: 'center', gap: 6 }}
           >
             {assign.isPending ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Check size={14} />}
             Assign
@@ -233,7 +233,7 @@ function ChangePasswordModal({ user, onClose }: { user: TenantUser; onClose: () 
       {/* Backdrop does not dismiss while the reset is in flight — closing mid-request would
           discard the success/failure feedback for a write that still completes. */}
       <div onClick={() => { if (!mutation.isPending) onClose(); }} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(4px)' }} />
-      <div style={{ position: 'relative', background: 'var(--bg-app, #fff)', borderRadius: 16, padding: 28, width: 420, boxShadow: '0 20px 60px rgba(0,0,0,0.15)', border: '1px solid var(--border-medium)' }}>
+      <div style={{ position: 'relative', background: 'var(--bg-app, #fff)', borderRadius: 16, padding: 28, width: 'min(420px, calc(100vw - 32px))', maxHeight: 'calc(100dvh - 32px)', overflowY: 'auto', boxShadow: '0 20px 60px rgba(0,0,0,0.15)', border: '1px solid var(--border-medium)' }}>
         <h2 style={{ fontSize: 17, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>Change Password</h2>
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20 }}>{user.email}</p>
 
@@ -243,7 +243,7 @@ function ChangePasswordModal({ user, onClose }: { user: TenantUser; onClose: () 
               Password updated. This member’s active sessions were signed out — they must log in again with the new password.
             </p>
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button onClick={onClose} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#0f172a', color: '#fff', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>Done</button>
+              <button onClick={onClose} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--color-accent)', color: 'var(--text-inverse)', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>Done</button>
             </div>
           </>
         ) : (
@@ -279,7 +279,7 @@ function ChangePasswordModal({ user, onClose }: { user: TenantUser; onClose: () 
               <button
                 onClick={handleSave}
                 disabled={!password || !confirm || mutation.isPending}
-                style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#0f172a', color: '#fff', fontSize: 13, fontWeight: 500, cursor: mutation.isPending ? 'not-allowed' : 'pointer', opacity: (!password || !confirm) ? 0.5 : 1, display: 'flex', alignItems: 'center', gap: 6 }}
+                style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--color-accent)', color: 'var(--text-inverse)', fontSize: 13, fontWeight: 500, cursor: mutation.isPending ? 'not-allowed' : 'pointer', opacity: (!password || !confirm) ? 0.5 : 1, display: 'flex', alignItems: 'center', gap: 6 }}
               >
                 {mutation.isPending ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <KeyRound size={14} />}
                 Update Password
@@ -329,7 +329,7 @@ export function MembersSettings() {
   }, [users, search, roleFilter]);
 
   return (
-    <div>
+    <div className="roles-page">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
         <div>
           <h2 className="type-h1" style={{ marginBottom: 4 }}>Members</h2>
@@ -340,7 +340,7 @@ export function MembersSettings() {
         {canManageUsers && (
           <button
             onClick={() => setShowInvite(true)}
-            style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 8, border: 'none', background: '#0f172a', color: '#fff', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}
+            style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--color-accent)', color: 'var(--text-inverse)', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}
           >
             <UserPlus size={14} /> Invite
           </button>
@@ -348,7 +348,7 @@ export function MembersSettings() {
       </div>
 
       {/* Filters */}
-      <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
+      <div className="members-filters" style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
         <div style={{ position: 'relative', flex: 1, maxWidth: 300 }}>
           <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
           <input
@@ -379,9 +379,9 @@ export function MembersSettings() {
           <p style={{ fontSize: 13 }}>{search || roleFilter ? 'Try adjusting your filters.' : 'Invite your first team member.'}</p>
         </div>
       ) : (
-        <div style={{ border: '1px solid var(--border-light)', borderRadius: 12, overflow: 'hidden' }}>
+        <div className="members" style={{ border: '1px solid var(--border-light)', borderRadius: 12, overflow: 'hidden' }}>
           {/* Header */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 100px minmax(140px,1fr) 160px', gap: 12, padding: '10px 16px', background: 'var(--bg-muted, #f8fafc)', borderBottom: '1px solid var(--border-light)', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
+          <div className="members-head" style={{ display: 'grid', gap: 12, padding: '10px 16px', background: 'var(--bg-muted, #f8fafc)', borderBottom: '1px solid var(--border-light)', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
             <div>Member</div>
             <div>Status</div>
             <div>Roles</div>
@@ -390,7 +390,7 @@ export function MembersSettings() {
 
           {/* Rows */}
           {filtered.map(user => (
-            <div key={user.id} style={{ display: 'grid', gridTemplateColumns: '1fr 100px minmax(140px,1fr) 160px', gap: 12, padding: '12px 16px', borderBottom: '1px solid var(--border-light)', alignItems: 'center', fontSize: 13 }}>
+            <div key={user.id} className="members-row" style={{ display: 'grid', gap: 12, padding: '12px 16px', borderBottom: '1px solid var(--border-light)', alignItems: 'center', fontSize: 13 }}>
               <div style={{ overflow: 'hidden' }}>
                 <div style={{ fontWeight: 500, color: 'var(--text-primary)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{user.email}</div>
                 <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>Joined {formatDateDMY(user.createdAt)}</div>
