@@ -38,6 +38,7 @@
 .portal-lead .file-rows { margin-top: var(--space-6); }
 /* A finger needs 44 px. The words keep their place and size. */
 .portal-lead :is(a, .plain-link) { position: relative; }
+.portal-lead a:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 .portal-lead :is(a, .plain-link)::after { content: ''; position: absolute; inset: calc(-1 * var(--space-3)) 0; }
 
 .portal-seal { padding: 0 20px var(--space-12); text-align: center; }

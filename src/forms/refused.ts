@@ -7,7 +7,7 @@ export class Refused extends Error {
     super(message);
     this.code = code;
     this.fields = fields;
-    this.until = until;
+    this.until = Number.isNaN(Date.parse(until ?? '')) ? undefined : until;
   }
 }
 

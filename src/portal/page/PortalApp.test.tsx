@@ -131,6 +131,12 @@ describe('details that open nothing', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Too many tries. Try again at 4:35 pm, or call +91\u00A098250\u00A010001.');
   });
 
+  it('too often, and the time to wait makes no sense: it is left out', async () => {
+    server.open = () => [429, { code: 'TOO_MANY_ATTEMPTS', details: { until: 'soon' } }];
+    await send();
+    expect((await screen.findByRole('alert')).textContent).toBe('Too many tries. Wait a few minutes, then try again, or call +91\u00A098250\u00A010001.');
+  });
+
   it.each<[string, Answer, string]>([
     ['no connection', 'offline', 'No connection. Check your internet, then try again.'],
     ['a server in trouble', [500, { code: 'INTERNAL' }], 'Something went wrong on our side. Try again in a moment.'],
@@ -474,6 +480,18 @@ describe('answers that come too late', () => {
     expect(document.body.textContent).not.toMatch(/are being checked|V4UB-7K3M-92QD/);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(sessionStorage.getItem('portal')).toBeNull();
+  });
+
+  it('"Open another file" starts clean: what was wrong before is not said again', async () => {
+    sessionStorage.setItem('portal', JSON.stringify({ at: 'v4ub', caseId: 'V4UB-7K3M-92QD' }));
+    const someone = user();
+    render(<PortalApp />);
+    await title('Your file is hidden again');
+    await someone.type(await phoneField(), '9825000000{Enter}');
+    await screen.findByRole('alert');
+    await someone.click(screen.getByRole('button', { name: 'Open another file' }));
+    await title('Where is your file?');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

@@ -190,6 +190,7 @@ function Portal() {
     const token = visit.current?.token;
     remember();
     form.setValues({ caseId: '', phone: '' });
+    form.clear();
     setPage(({ firm }) => ({ screen: 'form', firm: at ? firm : null, news }));
     if (token) ask('sign-out', { body: {}, token }).catch(() => {}); // unheard, the session ends by itself after 15 minutes
   };

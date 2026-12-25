@@ -22,6 +22,8 @@ export function useForm<K extends string>(start: Record<K, string>) {
     values, busy, form, set, setValues,
     /** The last refusal, and its words when they belong to the whole form instead of one field. */
     refused, problem: refused && !Object.keys(refused.fields).some((name) => name in values) ? refused.message : '',
+    /** Forgets what was wrong. The values stay. */
+    clear: () => { setErrors({}); setRefused(undefined); },
     setError: (name: K, error: string) => setErrors((all) => ({ ...all, [name]: error })),
     bind: (name: K) => ({
       name, value: values[name], error: errors[name],
