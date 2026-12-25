@@ -355,10 +355,11 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
   useEffect(() => {
     const el = plot.current;
     if (reveal !== 'wait' || !drawing || !el) return;
-    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { rememberShown(); setReveal('run'); } }, { threshold: 0.2 });
+    // A fifth of the drawing, or on a very short screen what a third of it can show.
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { rememberShown(); setReveal('run'); } }, { threshold: Math.min(0.2, window.innerHeight / 3 / height) });
     io.observe(el);
     return () => io.disconnect();
-  }, [reveal, drawing]);
+  }, [reveal, drawing, height]);
 
   /* Going back in time: the Today line is dragged, or on a narrow screen the drawing is swiped under it. */
   const place = useCallback((x: number) => {
