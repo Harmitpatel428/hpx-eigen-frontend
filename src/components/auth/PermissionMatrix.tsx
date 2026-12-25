@@ -37,11 +37,10 @@ const S = {
   }),
 };
 
-const MODULES_ORDER = ['Leads', 'Contacts', 'Opportunities', 'Activities', 'Invoices', 'Payments', 'Documentation', 'Admin'];
+const MODULES_ORDER = ['Leads', 'Opportunities', 'Activities', 'Invoices', 'Payments', 'Documentation', 'Admin'];
 
 const FALLBACK_ACTION_MAP: Record<string, string[]> = {
   Leads:         ['lead:view', 'lead:create', 'lead:edit', 'lead:delete', 'lead:assign'],
-  Contacts:      ['contact:view', 'contact:create', 'contact:edit', 'contact:delete'],
   Opportunities: ['opportunity:view', 'opportunity:create', 'opportunity:edit', 'opportunity:delete'],
   Activities:    ['activity:view', 'activity:create', 'activity:edit', 'activity:delete'],
   Invoices:      ['invoice:view', 'invoice:create', 'invoice:edit', 'invoice:delete'],
@@ -53,7 +52,7 @@ const FALLBACK_ACTION_MAP: Record<string, string[]> = {
 // Resource-aware labels: "view"/"manage" alone repeat across every module,
 // so chips read as "<Action> <Resource>" — e.g. role:view → "View Roles".
 const RESOURCE_LABELS: Record<string, string> = {
-  lead: 'Leads', contact: 'Contacts', opportunity: 'Opportunities',
+  lead: 'Leads', opportunity: 'Opportunities',
   activity: 'Activities', invoice: 'Invoices', payment: 'Payments',
   role: 'Roles', user: 'Users', department: 'Departments', team: 'Teams',
   audit: 'Audit Logs', doc: 'Documentation',
