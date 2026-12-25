@@ -8,18 +8,18 @@ import { ONLY_YOURS, roleRefusal } from '../../utils/roleRefusal';
 
 const S = {
   card: {
-    background: '#ffffff',
-    border: '1px solid #e2e8f0',
+    background: 'var(--bg-app)',
+    border: '1px solid var(--border-medium)',
     borderRadius: 12,
     overflow: 'hidden',
   } as React.CSSProperties,
   cardHeader: {
     padding: '16px 20px',
-    borderBottom: '1px solid #f1f5f9',
+    borderBottom: '1px solid var(--border-light)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    background: '#fafafa',
+    background: 'var(--bg-subtle)',
   } as React.CSSProperties,
   btn: (variant: 'primary' | 'ghost' | 'danger'): React.CSSProperties => ({
     display: 'flex',
@@ -30,24 +30,24 @@ const S = {
     fontSize: 13,
     fontWeight: 500,
     cursor: 'pointer',
-    border: variant === 'ghost' ? '1px solid #e2e8f0' : 'none',
+    border: variant === 'ghost' ? '1px solid var(--border-strong)' : 'none',
     transition: 'all 120ms ease',
     background:
-      variant === 'primary' ? '#0f172a' :
-      variant === 'danger'  ? '#fef2f2' : '#ffffff',
+      variant === 'primary' ? 'var(--color-accent)' :
+      variant === 'danger'  ? 'var(--color-danger-tint)' : 'var(--bg-app)',
     color:
-      variant === 'primary' ? '#ffffff' :
-      variant === 'danger'  ? '#dc2626' : '#374151',
+      variant === 'primary' ? 'var(--text-inverse)' :
+      variant === 'danger'  ? 'var(--color-danger)' : 'var(--text-primary)',
   }),
   input: {
     width: '100%',
     padding: '9px 12px',
     borderRadius: 8,
-    border: '1px solid #e2e8f0',
+    border: '1px solid var(--border-strong)',
     fontSize: 14,
-    color: '#0f172a',
+    color: 'var(--text-primary)',
     outline: 'none',
-    background: '#ffffff',
+    background: 'var(--bg-app)',
     transition: 'border-color 120ms ease',
   } as React.CSSProperties,
 };
@@ -122,14 +122,14 @@ export function RoleBuilder({ selectedRoleId, onSelectRole }: RoleBuilderProps) 
   return (
     <div style={S.card}>
       <div style={S.cardHeader}>
-        <span style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>Roles</span>
+        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Roles</span>
         <button style={S.btn('ghost')} onClick={() => setShowNewRole(true)}>
           <Plus size={14} /> New
         </button>
       </div>
       <div style={{ padding: 8 }}>
         {showNewRole && (
-          <div style={{ display: 'flex', gap: 6, padding: '8px 4px', borderBottom: '1px solid #f1f5f9', marginBottom: 4 }}>
+          <div style={{ display: 'flex', gap: 6, padding: '8px 4px', borderBottom: '1px solid var(--border-light)', marginBottom: 4 }}>
             <input
               style={{ ...S.input, padding: '7px 10px', fontSize: 13 }}
               placeholder="Role name…"
@@ -164,20 +164,20 @@ export function RoleBuilder({ selectedRoleId, onSelectRole }: RoleBuilderProps) 
               padding: '10px 12px',
               borderRadius: 8,
               cursor: 'pointer',
-              background: selectedRoleId === role.id ? '#f8fafc' : 'transparent',
+              background: selectedRoleId === role.id ? 'var(--bg-muted)' : 'transparent',
               transition: 'background 120ms',
             }}
             onClick={() => onSelectRole(role.id)}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden' }}>
-              <span style={{ fontSize: 14, fontWeight: selectedRoleId === role.id ? 500 : 400, color: '#0f172a', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{role.name}</span>
+              <span style={{ fontSize: 14, fontWeight: selectedRoleId === role.id ? 500 : 400, color: 'var(--text-primary)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{role.name}</span>
               {role._count?.users != null && (
-                <span style={{ fontSize: 11, color: '#94a3b8', flexShrink: 0 }}>{role._count.users}</span>
+                <span style={{ fontSize: 11, color: 'var(--text-secondary)', flexShrink: 0 }}>{role._count.users}</span>
               )}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
               {role.isSystem && (
-                <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 20, background: '#fef3c7', color: '#92400e', fontWeight: 600 }}>
+                <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 20, background: 'var(--color-warning-tint)', color: 'color-mix(in srgb, var(--color-warning) 55%, var(--text-primary))', fontWeight: 600 }}>
                   SYSTEM
                 </span>
               )}
@@ -185,7 +185,7 @@ export function RoleBuilder({ selectedRoleId, onSelectRole }: RoleBuilderProps) 
                 title="Duplicate role"
                 onClick={e => { e.stopPropagation(); handleClone(role); }}
                 disabled={cloning === role.id}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: '#94a3b8', borderRadius: 4, display: 'flex', alignItems: 'center' }}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: 'var(--text-tertiary)', borderRadius: 4, display: 'flex', alignItems: 'center' }}
               >
                 {cloning === role.id ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <Copy size={13} />}
               </button>
@@ -193,12 +193,12 @@ export function RoleBuilder({ selectedRoleId, onSelectRole }: RoleBuilderProps) 
                 <button
                   title="Delete role"
                   onClick={e => { e.stopPropagation(); setDeleting({ id: role.id, name: role.name, userCount: role._count?.users ?? 0 }); }}
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: '#f87171', borderRadius: 4, display: 'flex', alignItems: 'center' }}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: 'var(--color-danger)', borderRadius: 4, display: 'flex', alignItems: 'center' }}
                 >
                   <Trash2 size={13} />
                 </button>
               )}
-              <ChevronRight size={14} style={{ color: '#94a3b8' }} />
+              <ChevronRight size={14} style={{ color: 'var(--text-tertiary)' }} />
             </div>
           </div>
         ))}
@@ -209,12 +209,12 @@ export function RoleBuilder({ selectedRoleId, onSelectRole }: RoleBuilderProps) 
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           onClick={() => !deleteRoleMutation.isPending && setDeleting(null)}
         >
-          <div style={{ background: '#fff', borderRadius: 12, padding: 24, maxWidth: 400, width: '90%', boxShadow: '0 20px 60px rgba(0,0,0,0.2)' }}
+          <div style={{ background: 'var(--surface-overlay)', borderRadius: 12, padding: 24, maxWidth: 400, width: '90%', boxShadow: '0 20px 60px rgba(0,0,0,0.2)' }}
             onClick={e => e.stopPropagation()}>
-            <h3 style={{ fontSize: 16, fontWeight: 600, color: '#0f172a', margin: '0 0 8px' }}>
+            <h3 style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)', margin: '0 0 8px' }}>
               Delete "{deleting.name}"?
             </h3>
-            <p style={{ fontSize: 14, color: '#64748b', margin: '0 0 20px', lineHeight: 1.6 }}>
+            <p style={{ fontSize: 14, color: 'var(--text-secondary)', margin: '0 0 20px', lineHeight: 1.6 }}>
               {deleting.userCount > 0
                 ? `This role is currently assigned to ${deleting.userCount} user${deleting.userCount !== 1 ? 's' : ''}. Deleting it will remove their assignment — the users themselves will not be deleted.`
                 : 'This role has no assigned users. Its permission assignments will be permanently removed.'}

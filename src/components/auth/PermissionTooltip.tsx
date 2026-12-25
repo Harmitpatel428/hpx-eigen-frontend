@@ -105,7 +105,7 @@ export function PermissionTooltip({ label, whenOn, whenOff, example, children }:
         aria-label={`About ${label}`}
         aria-expanded={open}
         onClick={() => (open ? close() : (clear(), setOpen(true)))}
-        style={{ border: 'none', background: 'transparent', padding: 2, cursor: 'pointer', color: '#94a3b8', display: 'inline-flex' }}
+        style={{ border: 'none', background: 'transparent', padding: 2, cursor: 'pointer', color: 'var(--text-tertiary)', display: 'inline-flex' }}
       >
         <Info size={12} />
       </button>
@@ -119,7 +119,7 @@ export function PermissionTooltip({ label, whenOn, whenOff, example, children }:
             visibility: pos ? 'visible' : 'hidden',
             width: `min(${MAX_W}px, calc(100vw - ${2 * MARGIN}px))`, boxSizing: 'border-box',
             zIndex: 1000, padding: '10px 12px', borderRadius: 8,
-            background: '#0f172a', color: '#f8fafc', fontSize: 12, lineHeight: 1.45,
+            background: 'var(--text-primary)', color: 'var(--bg-app)', fontSize: 12, lineHeight: 1.45,
             boxShadow: '0 4px 14px rgba(15,23,42,0.25)', overflowWrap: 'anywhere',
             pointerEvents: 'none',
           }}
@@ -127,7 +127,7 @@ export function PermissionTooltip({ label, whenOn, whenOff, example, children }:
           {hasCopy ? (
             SECTIONS.map(([title, k]) => copy[k]?.trim() && (
               <p key={k} style={{ margin: '0 0 6px' }}>
-                <strong style={{ display: 'block', fontSize: 10, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#94a3b8' }}>{title}</strong>
+                <strong style={{ display: 'block', fontSize: 10, letterSpacing: '0.05em', textTransform: 'uppercase', opacity: 0.7 }}>{title}</strong>
                 {copy[k]}
               </p>
             ))

@@ -9,7 +9,7 @@
  * Design: Strict Apple-style light theme.
  * bg-white, text-slate-900, border-slate-200, focus:ring-slate-900
  */
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Shield,
@@ -36,8 +36,8 @@ import type { Role, Department, Team, ScopeType, UserRoleAssignment } from '../.
 const S = {
   page: {
     minHeight: '100vh',
-    background: '#ffffff',
-    color: '#0f172a',
+    background: 'var(--bg-app)',
+    color: 'var(--text-primary)',
     fontFamily: "'Inter', system-ui, sans-serif",
     padding: '32px',
     maxWidth: 1200,
@@ -45,16 +45,16 @@ const S = {
   } as React.CSSProperties,
   header: {
     marginBottom: 32,
-    borderBottom: '1px solid #e2e8f0',
+    borderBottom: '1px solid var(--border-medium)',
     paddingBottom: 24,
   } as React.CSSProperties,
   tabs: {
     display: 'flex',
     gap: 4,
-    background: '#f8fafc',
+    background: 'var(--bg-subtle)',
     padding: 4,
     borderRadius: 12,
-    border: '1px solid #e2e8f0',
+    border: '1px solid var(--border-medium)',
     marginBottom: 32,
     width: 'fit-content',
   } as React.CSSProperties,
@@ -69,23 +69,23 @@ const S = {
     cursor: 'pointer',
     border: 'none',
     transition: 'all 150ms ease',
-    background: active ? '#ffffff' : 'transparent',
-    color: active ? '#0f172a' : '#64748b',
-    boxShadow: active ? '0 1px 3px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04)' : 'none',
+    background: active ? 'var(--surface-overlay)' : 'transparent',
+    color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+    boxShadow: active ? '0 1px 3px rgba(0,0,0,0.08), 0 0 0 1px var(--border-light)' : 'none',
   }),
   card: {
-    background: '#ffffff',
-    border: '1px solid #e2e8f0',
+    background: 'var(--bg-app)',
+    border: '1px solid var(--border-medium)',
     borderRadius: 12,
     overflow: 'hidden',
   } as React.CSSProperties,
   cardHeader: {
     padding: '16px 20px',
-    borderBottom: '1px solid #f1f5f9',
+    borderBottom: '1px solid var(--border-light)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    background: '#fafafa',
+    background: 'var(--bg-subtle)',
   } as React.CSSProperties,
   btn: (variant: 'primary' | 'ghost' | 'danger'): React.CSSProperties => ({
     display: 'flex',
@@ -96,47 +96,34 @@ const S = {
     fontSize: 13,
     fontWeight: 500,
     cursor: 'pointer',
-    border: variant === 'ghost' ? '1px solid #e2e8f0' : 'none',
+    border: variant === 'ghost' ? '1px solid var(--border-strong)' : 'none',
     transition: 'all 120ms ease',
     background:
-      variant === 'primary' ? '#0f172a' :
-      variant === 'danger'  ? '#fef2f2' : '#ffffff',
+      variant === 'primary' ? 'var(--color-accent)' :
+      variant === 'danger'  ? 'var(--color-danger-tint)' : 'var(--bg-app)',
     color:
-      variant === 'primary' ? '#ffffff' :
-      variant === 'danger'  ? '#dc2626' : '#374151',
-  }),
-  checkbox: (checked: boolean): React.CSSProperties => ({
-    width: 18,
-    height: 18,
-    borderRadius: 5,
-    border: checked ? 'none' : '1.5px solid #cbd5e1',
-    background: checked ? '#0f172a' : '#ffffff',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    cursor: 'pointer',
-    transition: 'all 120ms ease',
-    flexShrink: 0,
+      variant === 'primary' ? 'var(--text-inverse)' :
+      variant === 'danger'  ? 'var(--color-danger)' : 'var(--text-primary)',
   }),
   input: {
     width: '100%',
     padding: '9px 12px',
     borderRadius: 8,
-    border: '1px solid #e2e8f0',
+    border: '1px solid var(--border-strong)',
     fontSize: 14,
-    color: '#0f172a',
+    color: 'var(--text-primary)',
     outline: 'none',
-    background: '#ffffff',
+    background: 'var(--bg-app)',
     transition: 'border-color 120ms ease',
   } as React.CSSProperties,
   select: {
     padding: '9px 12px',
     borderRadius: 8,
-    border: '1px solid #e2e8f0',
+    border: '1px solid var(--border-strong)',
     fontSize: 14,
-    color: '#0f172a',
+    color: 'var(--text-primary)',
     outline: 'none',
-    background: '#ffffff',
+    background: 'var(--bg-app)',
     cursor: 'pointer',
   } as React.CSSProperties,
   scopeBadge: (scope: string): React.CSSProperties => ({
@@ -146,18 +133,14 @@ const S = {
     fontWeight: 600,
     letterSpacing: '0.02em',
     background:
-      scope === 'ORGANIZATION' ? '#f0fdf4' :
-      scope === 'DEPARTMENT'   ? '#fef9c3' :
-      scope === 'TEAM'         ? '#eff6ff' : '#f8fafc',
+      scope === 'ORGANIZATION' ? 'var(--color-success-tint)' :
+      scope === 'DEPARTMENT'   ? 'var(--color-warning-tint)' :
+      scope === 'TEAM'         ? 'var(--color-info-tint)' : 'var(--bg-subtle)',
     color:
-      scope === 'ORGANIZATION' ? '#16a34a' :
-      scope === 'DEPARTMENT'   ? '#a16207' :
-      scope === 'TEAM'         ? '#2563eb' : '#64748b',
-    border: `1px solid ${
-      scope === 'ORGANIZATION' ? '#bbf7d0' :
-      scope === 'DEPARTMENT'   ? '#fde68a' :
-      scope === 'TEAM'         ? '#bfdbfe' : '#e2e8f0'
-    }`,
+      scope === 'ORGANIZATION' ? 'color-mix(in srgb, var(--color-success) 55%, var(--text-primary))' :
+      scope === 'DEPARTMENT'   ? 'color-mix(in srgb, var(--color-warning) 55%, var(--text-primary))' :
+      scope === 'TEAM'         ? 'color-mix(in srgb, var(--color-info) 55%, var(--text-primary))' : 'var(--text-secondary)',
+    border: '1px solid var(--border-medium)',
   }),
 };
 
@@ -169,11 +152,18 @@ const SCOPE_OPTIONS: ScopeType[] = ['OWN', 'TEAM', 'DEPARTMENT', 'ORGANIZATION']
 // ─── Tab 1: Role Builder ──────────────────────────────────────────────────────
 function RoleBuilderTab() {
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+
+  // On a narrow screen the permissions sit under the list: bring them into view when a role is chosen.
+  useEffect(() => {
+    const el = panel.current, list = el?.previousElementSibling as HTMLElement | null | undefined;
+    if (selectedRoleId && el && list && el.offsetTop > list.offsetTop) el.scrollIntoView({ block: 'start' });
+  }, [selectedRoleId]);
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: 20 }}>
-      <RoleBuilder selectedRoleId={selectedRoleId} onSelectRole={setSelectedRoleId} />
-      <PermissionMatrix selectedRoleId={selectedRoleId} />
+    <div className="roles-split">
+      <div><RoleBuilder selectedRoleId={selectedRoleId} onSelectRole={setSelectedRoleId} /></div>
+      <div ref={panel} style={{ minHeight: selectedRoleId ? '100vh' : undefined }}><PermissionMatrix selectedRoleId={selectedRoleId} /></div>
     </div>
   );
 }
@@ -259,7 +249,7 @@ function UserAssignmentTab() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Role selector + action bar */}
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
         <select
           style={{ ...S.select, minWidth: 200 }}
           value={selectedRoleId}
@@ -285,15 +275,16 @@ function UserAssignmentTab() {
           alignItems: 'center', justifyContent: 'center', zIndex: 1000,
         }}>
           <div style={{
-            background: '#ffffff', borderRadius: 16, padding: 28, width: 480,
-            boxShadow: '0 20px 60px rgba(0,0,0,0.15)', border: '1px solid #e2e8f0',
+            background: 'var(--surface-overlay)', borderRadius: 16, padding: 28, width: 'min(480px, calc(100vw - 32px))',
+            maxHeight: 'calc(100dvh - 32px)', overflowY: 'auto',
+            boxShadow: '0 20px 60px rgba(0,0,0,0.15)', border: '1px solid var(--border-medium)',
           }}>
-            <h2 style={{ fontSize: 17, fontWeight: 600, color: '#0f172a', marginBottom: 20 }}>
+            <h2 style={{ fontSize: 17, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 20 }}>
               Assign Role: {roles.find((r: Role) => r.id === selectedRoleId)?.name}
             </h2>
 
             {/* Department filter */}
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 500, color: '#374151', marginBottom: 6 }}>
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 6 }}>
               Filter by Department
             </label>
             <select
@@ -309,7 +300,7 @@ function UserAssignmentTab() {
             </select>
 
             {/* User search */}
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 500, color: '#374151', marginBottom: 6 }}>
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 6 }}>
               Select User
             </label>
             <input
@@ -340,14 +331,14 @@ function UserAssignmentTab() {
               })}
             </select>
             {selectedUser && (
-              <p style={{ fontSize: 12, color: '#475569', marginBottom: 12, fontWeight: 500 }}>
+              <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 12, fontWeight: 500 }}>
                 Selected: {[selectedUser.firstName, selectedUser.lastName].filter(Boolean).join(' ') || selectedUser.email}
               </p>
             )}
             {!selectedUser && <div style={{ marginBottom: 12 }} />}
 
             {/* Access scope */}
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 500, color: '#374151', marginBottom: 6 }}>
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 6 }}>
               Access Scope
             </label>
             <select
@@ -360,7 +351,7 @@ function UserAssignmentTab() {
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
-            <p style={{ fontSize: 12, color: '#64748b', marginBottom: 20 }}>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 20 }}>
               {assignScope === 'OWN'          && 'User sees only records they own.'}
               {assignScope === 'TEAM'         && 'User sees records owned by teammates.'}
               {assignScope === 'DEPARTMENT'   && 'User sees records owned by department members.'}
@@ -388,7 +379,7 @@ function UserAssignmentTab() {
       {selectedRoleId && (
         <div style={S.card}>
           <div style={S.cardHeader}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
               Assigned Users ({roleUsers.length})
             </span>
           </div>
@@ -397,15 +388,15 @@ function UserAssignmentTab() {
               <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} />
             </div>
           ) : roleUsers.length === 0 ? (
-            <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8', fontSize: 14 }}>
+            <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-secondary)', fontSize: 14 }}>
               No users assigned to this role yet.
             </div>
           ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <table className="roles-people" style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
-                <tr style={{ background: '#f8fafc' }}>
+                <tr style={{ background: 'var(--bg-subtle)' }}>
                   {['Email', 'Status', 'Team', 'Dept', 'Scope', ''].map((h) => (
-                    <th key={h} style={{ padding: '10px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: '#64748b', borderBottom: '1px solid #e2e8f0' }}>
+                    <th key={h} style={{ padding: '10px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border-medium)' }}>
                       {h}
                     </th>
                   ))}
@@ -413,21 +404,21 @@ function UserAssignmentTab() {
               </thead>
               <tbody>
                 {roleUsers.map((u: UserRoleAssignment) => (
-                  <tr key={u.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                    <td style={{ padding: '12px 16px', fontSize: 14, color: '#0f172a' }}>{u.email}</td>
+                  <tr key={u.id} style={{ borderBottom: '1px solid var(--border-light)' }}>
+                    <td style={{ padding: '12px 16px', fontSize: 14, color: 'var(--text-primary)' }}>{u.email}</td>
                     <td style={{ padding: '12px 16px' }}>
                       <span style={{
                         padding: '2px 8px', borderRadius: 20, fontSize: 11, fontWeight: 600,
-                        background: u.status === 'ACTIVE' ? '#f0fdf4' : '#fef2f2',
-                        color: u.status === 'ACTIVE' ? '#16a34a' : '#dc2626',
+                        background: u.status === 'ACTIVE' ? 'var(--color-success-tint)' : 'var(--color-danger-tint)',
+                        color: u.status === 'ACTIVE' ? 'color-mix(in srgb, var(--color-success) 55%, var(--text-primary))' : 'color-mix(in srgb, var(--color-danger) 55%, var(--text-primary))',
                       }}>
                         {u.status}
                       </span>
                     </td>
-                    <td style={{ padding: '12px 16px', fontSize: 13, color: '#64748b' }}>
+                    <td data-label="Team" style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text-secondary)' }}>
                       {u.teamId ? (u as any).teamName || u.teamId.slice(0, 8) + '…' : '—'}
                     </td>
-                    <td style={{ padding: '12px 16px', fontSize: 13, color: '#64748b' }}>
+                    <td data-label="Dept" style={{ padding: '12px 16px', fontSize: 13, color: 'var(--text-secondary)' }}>
                       {u.departmentId
                         ? departments.find((d: Department) => d.id === u.departmentId)?.name || u.departmentId.slice(0, 8) + '…'
                         : '—'}
@@ -453,7 +444,7 @@ function UserAssignmentTab() {
       )}
 
       {!selectedRoleId && (
-        <div style={{ ...S.card, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 12, minHeight: 250, color: '#94a3b8' }}>
+        <div style={{ ...S.card, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 12, minHeight: 250, color: 'var(--text-secondary)' }}>
           <Users size={32} style={{ opacity: 0.4 }} />
           <p style={{ fontSize: 14 }}>Select a role to manage user assignments</p>
         </div>
@@ -506,13 +497,13 @@ function OrgChartTab() {
   const unassignedTeams = teams.filter((t: Team) => !t.departmentId);
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 360px', gap: 20 }}>
+    <div className="roles-split is-chart">
       {/* Hierarchy tree */}
       <div>
         {/* Departments */}
         <div style={{ marginBottom: 24 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <h3 style={{ fontSize: 14, fontWeight: 600, color: '#374151', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h3 style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <Building2 size={16} /> Departments
             </h3>
           </div>
@@ -536,9 +527,9 @@ function OrgChartTab() {
                     onClick={() => setExpandedDept(expandedDept === dept.id ? null : dept.id)}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <Building2 size={15} style={{ color: '#64748b' }} />
-                      <span style={{ fontSize: 14, fontWeight: 500, color: '#0f172a' }}>{dept.name}</span>
-                      <span style={{ fontSize: 12, color: '#94a3b8' }}>
+                      <Building2 size={15} style={{ color: 'var(--text-secondary)' }} />
+                      <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-primary)' }}>{dept.name}</span>
+                      <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                         {getTeamsForDept(dept.id).length} teams · {dept._count?.users ?? 0} members
                       </span>
                     </div>
@@ -546,7 +537,7 @@ function OrgChartTab() {
                       <ChevronRight
                         size={15}
                         style={{
-                          color: '#94a3b8',
+                          color: 'var(--text-secondary)',
                           transform: expandedDept === dept.id ? 'rotate(90deg)' : 'none',
                           transition: 'transform 150ms',
                         }}
@@ -562,17 +553,17 @@ function OrgChartTab() {
                   </div>
 
                   {expandedDept === dept.id && (
-                    <div style={{ borderTop: '1px solid #f1f5f9', padding: '8px 16px 12px 36px' }}>
+                    <div style={{ borderTop: '1px solid var(--border-light)', padding: '8px 16px 12px 36px' }}>
                       {getTeamsForDept(dept.id).map((team: Team) => (
                         <div key={team.id} style={{
                           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                          padding: '8px 12px', borderRadius: 8, background: '#f8fafc',
-                          marginBottom: 6, border: '1px solid #e2e8f0',
+                          padding: '8px 12px', borderRadius: 8, background: 'var(--bg-subtle)',
+                          marginBottom: 6, border: '1px solid var(--border-medium)',
                         }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <UsersRound size={14} style={{ color: '#64748b' }} />
-                            <span style={{ fontSize: 13, color: '#374151' }}>{team.name}</span>
-                            <span style={{ fontSize: 11, color: '#94a3b8' }}>{team._count?.users ?? 0} members</span>
+                            <UsersRound size={14} style={{ color: 'var(--text-secondary)' }} />
+                            <span style={{ fontSize: 13, color: 'var(--text-primary)' }}>{team.name}</span>
+                            <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{team._count?.users ?? 0} members</span>
                           </div>
                           <button
                             style={{ ...S.btn('danger'), padding: '3px 7px' }}
@@ -584,7 +575,7 @@ function OrgChartTab() {
                         </div>
                       ))}
                       {getTeamsForDept(dept.id).length === 0 && (
-                        <p style={{ fontSize: 12, color: '#94a3b8', padding: '4px 0' }}>No teams in this department yet.</p>
+                        <p style={{ fontSize: 12, color: 'var(--text-secondary)', padding: '4px 0' }}>No teams in this department yet.</p>
                       )}
                     </div>
                   )}
@@ -592,7 +583,7 @@ function OrgChartTab() {
               ))}
 
               {departments.length === 0 && (
-                <div style={{ ...S.card, padding: 32, textAlign: 'center', color: '#94a3b8' }}>
+                <div style={{ ...S.card, padding: 32, textAlign: 'center', color: 'var(--text-secondary)' }}>
                   <Building2 size={28} style={{ opacity: 0.4, marginBottom: 8 }} />
                   <p style={{ fontSize: 14 }}>No departments yet.</p>
                 </div>
@@ -603,15 +594,15 @@ function OrgChartTab() {
           {/* Unassigned teams */}
           {unassignedTeams.length > 0 && (
             <div style={{ marginTop: 20 }}>
-              <h3 style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <h3 style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <UsersRound size={14} /> Teams without department
               </h3>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {unassignedTeams.map((team: Team) => (
-                  <div key={team.id} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#fafafa' }}>
-                    <span style={{ fontSize: 13, color: '#374151' }}>{team.name}</span>
+                  <div key={team.id} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, border: '1px solid var(--border-medium)', background: 'var(--bg-subtle)' }}>
+                    <span style={{ fontSize: 13, color: 'var(--text-primary)' }}>{team.name}</span>
                     <button
-                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', padding: 0 }}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)', padding: 0 }}
                       onClick={() => deleteTeamMutation.mutate(team.id)}
                       aria-label={`Delete ${team.name}`}
                     >
@@ -630,7 +621,7 @@ function OrgChartTab() {
         {/* Create Department */}
         <div style={S.card}>
           <div style={S.cardHeader}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
               <Plus size={14} /> New Department
             </span>
           </div>
@@ -661,7 +652,7 @@ function OrgChartTab() {
         {/* Create Team */}
         <div style={S.card}>
           <div style={S.cardHeader}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
               <Plus size={14} /> New Team
             </span>
           </div>
@@ -700,11 +691,11 @@ function OrgChartTab() {
 
         {/* Legend */}
         <div style={{ ...S.card, padding: 16 }}>
-          <p style={{ fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 10 }}>Scope Legend</p>
+          <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 10 }}>Scope Legend</p>
           {SCOPE_OPTIONS.map((s) => (
             <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
               <span style={S.scopeBadge(s)}>{s}</span>
-              <span style={{ fontSize: 12, color: '#64748b' }}>
+              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                 {s === 'OWN'          && 'Own records only'}
                 {s === 'TEAM'         && 'All team member records'}
                 {s === 'DEPARTMENT'   && 'All department member records'}
@@ -729,18 +720,18 @@ export function OrgManagement() {
   ];
 
   return (
-    <div style={S.page}>
+    <div className="roles-page" style={S.page}>
       <header style={S.header}>
-        <h1 style={{ fontSize: 24, fontWeight: 700, color: '#0f172a', margin: 0 }}>
+        <h1 style={{ fontSize: 24, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
           Authorization Console
         </h1>
-        <p style={{ fontSize: 14, color: '#64748b', marginTop: 4 }}>
+        <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4 }}>
           Manage roles, permissions, user assignments, and organizational hierarchy.
         </p>
       </header>
 
       {/* Tab navigation */}
-      <nav style={S.tabs} role="tablist" aria-label="Authorization console tabs">
+      <nav className="roles-tabs" style={S.tabs} role="tablist" aria-label="Authorization console tabs">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}

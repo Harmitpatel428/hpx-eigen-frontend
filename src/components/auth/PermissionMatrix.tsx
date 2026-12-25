@@ -9,25 +9,25 @@ import { KEEP_ADMIN, ONLY_YOURS, roleRefusal } from '../../utils/roleRefusal';
 
 const S = {
   card: {
-    background: '#ffffff',
-    border: '1px solid #e2e8f0',
+    background: 'var(--bg-app)',
+    border: '1px solid var(--border-medium)',
     borderRadius: 12,
     overflow: 'hidden',
   } as React.CSSProperties,
   cardHeader: {
     padding: '16px 20px',
-    borderBottom: '1px solid #f1f5f9',
+    borderBottom: '1px solid var(--border-light)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    background: '#fafafa',
+    background: 'var(--bg-subtle)',
   } as React.CSSProperties,
   checkbox: (checked: boolean): React.CSSProperties => ({
     width: 18,
     height: 18,
     borderRadius: 5,
-    border: checked ? 'none' : '1.5px solid #cbd5e1',
-    background: checked ? '#0f172a' : '#ffffff',
+    border: checked ? 'none' : '1.5px solid var(--text-tertiary)',
+    background: checked ? 'var(--color-accent)' : 'var(--bg-app)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -148,7 +148,7 @@ export function PermissionMatrix({ selectedRoleId }: PermissionMatrixProps) {
 
   if (!selectedRoleId) {
     return (
-      <div style={{ ...S.card, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 12, minHeight: 300, color: '#94a3b8' }}>
+      <div style={{ ...S.card, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 12, minHeight: 300, color: 'var(--text-secondary)' }}>
         <Shield size={32} style={{ opacity: 0.4 }} />
         <p style={{ fontSize: 14 }}>Select a role to edit permissions</p>
       </div>
@@ -157,7 +157,7 @@ export function PermissionMatrix({ selectedRoleId }: PermissionMatrixProps) {
 
   if (permsError) {
     return (
-      <div style={{ ...S.card, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 12, minHeight: 300, color: '#dc2626' }}>
+      <div style={{ ...S.card, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 12, minHeight: 300, color: 'var(--color-danger)' }}>
         <AlertCircle size={32} style={{ opacity: 0.6 }} />
         <p style={{ fontSize: 14 }}>Failed to load permissions. Refresh to retry.</p>
       </div>
@@ -172,10 +172,10 @@ export function PermissionMatrix({ selectedRoleId }: PermissionMatrixProps) {
     <div style={S.card}>
       <div style={S.cardHeader}>
         <div>
-          <span style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
             {roleName} — {assignedCount}/{totalCount} permissions
           </span>
-          <p style={{ fontSize: 12, color: '#94a3b8', marginTop: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
             {isSystemRole
               ? (<><ShieldCheck size={12} /> System role — protected. Clone it to customize.</>)
               : 'Toggle permissions for this role. Changes apply immediately.'}
@@ -183,17 +183,17 @@ export function PermissionMatrix({ selectedRoleId }: PermissionMatrixProps) {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {(addPermMutation.isPending || removePermMutation.isPending) && (
-            <Loader2 size={16} style={{ animation: 'spin 1s linear infinite', color: '#64748b' }} />
+            <Loader2 size={16} style={{ animation: 'spin 1s linear infinite', color: 'var(--text-secondary)' }} />
           )}
         </div>
       </div>
 
       {/* Search */}
-      <div style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9' }}>
+      <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-light)' }}>
         <div style={{ position: 'relative', maxWidth: 260 }}>
-          <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+          <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
           <input
-            style={{ width: '100%', padding: '7px 10px 7px 30px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 13, color: '#0f172a', outline: 'none', background: '#fff' }}
+            style={{ width: '100%', padding: '7px 10px 7px 30px', borderRadius: 8, border: '1px solid var(--border-strong)', fontSize: 13, color: 'var(--text-primary)', outline: 'none', background: 'var(--bg-app)' }}
             placeholder="Search permissions…"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
@@ -212,10 +212,10 @@ export function PermissionMatrix({ selectedRoleId }: PermissionMatrixProps) {
               const slugs = actionMap[module] ?? [];
               return (
                 <div key={module} style={{ marginBottom: 16 }}>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 8, paddingLeft: 4 }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 8, paddingLeft: 4 }}>
                     {module}
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <div className="roles-chips" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {slugs.map(slug => {
                       const checked = assignedSlugs.has(slug);
                       const p = permBySlug[slug] as Permission | undefined;
@@ -231,17 +231,17 @@ export function PermissionMatrix({ selectedRoleId }: PermissionMatrixProps) {
                           onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); togglePermission(slug); } }}
                           style={{
                             display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px',
-                            borderRadius: 8, border: `1px solid ${checked ? '#0f172a' : '#e2e8f0'}`,
-                            background: checked ? 'rgba(15,23,42,0.04)' : '#fff',
+                            borderRadius: 8, border: `1px solid ${checked ? 'var(--text-primary)' : 'var(--border-strong)'}`,
+                            background: checked ? 'var(--color-neutral-tint)' : 'var(--bg-app)',
                             cursor: isSystemRole ? 'not-allowed' : 'pointer',
                             opacity: isSystemRole ? 0.55 : 1,
                             transition: 'all 120ms',
                           }}
                         >
                           <div style={S.checkbox(checked)}>
-                            {checked && <Check size={11} color="#ffffff" strokeWidth={2.5} />}
+                            {checked && <Check size={11} color="var(--text-inverse)" strokeWidth={2.5} />}
                           </div>
-                          <span style={{ fontSize: 13, fontWeight: checked ? 500 : 400, color: checked ? '#0f172a' : '#64748b' }}>
+                          <span style={{ fontSize: 13, fontWeight: checked ? 500 : 400, color: checked ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
                             {slugLabel(slug)}
                           </span>
                         </div>
@@ -253,7 +253,7 @@ export function PermissionMatrix({ selectedRoleId }: PermissionMatrixProps) {
               );
             })}
             {filteredModules.length === 0 && (
-              <div style={{ padding: 20, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>
+              <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-secondary)', fontSize: 13 }}>
                 No permissions match "{searchQuery}"
               </div>
             )}

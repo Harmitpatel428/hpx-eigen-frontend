@@ -104,9 +104,21 @@ export function SettingsPage() {
     : (activeTab === 'org-management' ? 1280 : 1000);
 
   return (
-    <div style={{ display: 'flex', gap: 'var(--space-16)', maxWidth: maxW }}>
+    <div className="settings-page" style={{ display: 'flex', gap: 'var(--space-16)', maxWidth: maxW }}>
+      {/* Narrow screens: the section menu is one field above the page, not a column beside it. */}
+      <div className="settings-pick">
+        <h1 className="type-h1">Settings</h1>
+        <select className="input" aria-label="Settings section" value={activeTab} onChange={e => setActiveTab(e.target.value)}>
+          {([['Personal', ['profile', 'notifications', 'security']], ['Workspace', workspaceTabs], ['Documentation', documentTabs]] as const).map(([group, tabs]) => tabs.length > 0 && (
+            <optgroup key={group} label={group}>
+              {tabs.map(tab => <option key={tab} value={tab}>{TAB_LABELS[tab] ?? tab}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+
       {/* Sidebar — collapsible 64px icon rail; nav scrolls, fixed-size toggle in the top header row */}
-      <div className="nav-collapsible" style={{ width: navCollapsed ? 64 : 240, flexShrink: 0, position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <div className="nav-collapsible settings-nav" style={{ width: navCollapsed ? 64 : 240, flexShrink: 0, position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: navCollapsed ? 'center' : 'space-between', flexShrink: 0, marginBottom: 'var(--space-6)', minHeight: 40 }}>
           {!navCollapsed && <h1 className="type-h1" style={{ margin: 0 }}>Settings</h1>}
           <button
@@ -179,7 +191,7 @@ export function SettingsPage() {
       </div>
 
       {/* Content */}
-      <div style={{ flex: 1, minWidth: 0, paddingBottom: 'var(--space-24)', marginTop: 72 }}>
+      <div className="settings-body" style={{ flex: 1, minWidth: 0, paddingBottom: 'var(--space-24)', marginTop: 72 }}>
         {activeTab === 'profile' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-16)' }}>
             <ProfileTab user={user} onSaved={refreshUser} />
