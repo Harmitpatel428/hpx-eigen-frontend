@@ -249,9 +249,8 @@ const gap = (mark: { x: number; y: number }, s: Box) => Math.hypot(Math.max(s.fr
  */
 export function placeWords(words: Word[], o: { width: number; dotted: Point[][]; taken: Box[]; marks?: Point[] }): PlacedWord[] {
   const taken = [...o.taken], spoke: Word[] = [], sorted = [...words].sort((a, b) => b.x - a.x || b.y - a.y);
-  const kinds = new Map<WordKind, { first: Word; n: number }>();
-  for (const w of sorted) { const k = kinds.get(w.kind); if (k) k.n++; else kinds.set(w.kind, { first: w, n: 1 }); }
-  const speaks = (w: Word) => { const k = kinds.get(w.kind)!; return k.n <= 12 || w === k.first; };
+  const kinds: Partial<Record<WordKind, Word[]>> = {};
+  for (const w of sorted) (kinds[w.kind] ??= []).push(w);
   const bare = (w: Word, text: string) => text === w.kind || w.kind === 'undated';
   /** Would the word here cover someone else's mark, or say again what was just said at this spot? */
   const covers = (w: Word, s: PlacedWord) => {
@@ -261,7 +260,7 @@ export function placeWords(words: Word[], o: { width: number; dotted: Point[][];
       || !!o.marks?.some(m => !w.marks?.includes(m) && !(same(m) && words.some(v => v.kind === w.kind && same(v) && v.marks?.includes(m))) && near(m))
       || spoke.some(v => v.kind === w.kind && same(v) && Math.abs(v.y - w.y) < 14);
   };
-  return sorted.filter(speaks).flatMap(w => {
+  return sorted.filter(w => w === kinds[w.kind]![0] || kinds[w.kind]!.length <= 12).flatMap(w => {
     const free = w.texts.flatMap(text => (w.downs ?? DOWNS[w.kind] ?? [0]).flatMap(down => (LEFT[w.kind] ?? [false, true]).map((left): PlacedWord => {
       const long = text.length * 6.4 + 6, x = left ? w.x - 12 : w.x + 9, from = left ? x - long : x;
       return { kind: w.kind, text, x, y: w.y + down, left, from, to: from + long };

@@ -434,7 +434,7 @@ describe('the timetable', () => {
     journeys = { ...JOURNEYS, named: 1, journeys: [JOURNEYS.journeys[0], { path: [[30, 'NEW']] }, { path: [[20, 'NEW']] }] };
     renderPage(ADMIN);
     await drawn();
-    expect(within(screen.getByRole('table', { name: /^1 of 3 clients over the last 90 days/ })).getAllByRole('row')).toHaveLength(2);
+    expect(within(screen.getByRole('table', { name: /^1 of 3 clients, those marked .* over the last 90 days$/ })).getAllByRole('row')).toHaveLength(2);
   });
 
   it('says on the drawing what happened, and which move has no date', async () => {

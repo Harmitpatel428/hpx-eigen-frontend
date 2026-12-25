@@ -37,6 +37,7 @@ const SHEET = 416, KEPT = 48;
 interface Station { key: string; label: string; count?: number; value?: number; to?: string; /** Its clients are open deals. */ open?: boolean }
 interface Department { name: LineDept; note?: React.ReactNode; /** Height of the header on a phone, when the note needs more than the usual lines. */ tall?: number; stations: Station[]; more?: React.ReactNode }
 
+const station = (key: string, count?: number, to?: string, label = stationLabel(key)): Station => ({ key, label, count, to });
 const isSales = (s: string) => STATIONS.indexOf(s) < STATIONS.indexOf('WON');
 /** The handover: Documentation's "With Process" and Process's "Incoming" are the same cases, and so are the two "Returned". */
 const CROSSING = ['RETURNED_TO_DOCUMENTATION', 'PENDING_PROCESS_REVIEW'];
@@ -91,8 +92,8 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
         tall: links.length ? 48 + wider.reduce((h, s) => h + (s.label.length > 15 ? 60 : 40), 0) : undefined,
         stations: [
           ...open.filter(s => s.key === 'NEW' || used(s)),
-          ...[{ key: 'DISQUALIFIED', label: stationLabel('DISQUALIFIED'), count: by && (by.DISQUALIFIED ?? 0), to: '/leads?stage=DISQUALIFIED' }].filter(used),
-          ...(can.docs ? [] : [{ key: 'WON', label: 'Won in 90 days', count: m?.wonCount, to: '/leads?deal=won' }].filter(used)),
+          ...[station('DISQUALIFIED', by && (by.DISQUALIFIED ?? 0), '/leads?stage=DISQUALIFIED')].filter(used),
+          ...(can.docs ? [] : [station('WON', m?.wonCount, '/leads?deal=won', 'Won in 90 days')].filter(used)),
         ],
       });
     }
@@ -102,10 +103,8 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
       const inDocs = can.docs ? (waiting ? k?.pendingProcessReview : k?.returnedToDocumentation) : undefined, inProcess = wholeQueue ? (waiting ? c?.incoming : c?.returned) : undefined;
       // Whoever acts next gets the link; when a role sees more of these cases in one department, that list.
       const process = (inProcess ?? -1) > (inDocs ?? -1) || (waiting && inProcess !== undefined && inProcess === inDocs);
-      return {
-        key, label: stationLabel(key), count: process ? inProcess : inDocs ?? (can.docs || wholeQueue ? undefined : onLine('Process', key)),
-        to: process ? `/process?status=${waiting ? 'incoming' : 'returned'}` : can.docs ? `/documentation?status=${key}` : undefined,
-      };
+      return station(key, process ? inProcess : inDocs ?? (can.docs || wholeQueue ? undefined : onLine('Process', key)),
+        process ? `/process?status=${waiting ? 'incoming' : 'returned'}` : can.docs ? `/documentation?status=${key}` : undefined);
     });
     if (can.docs) {
       const late = k?.overdueStages ?? 0, risk = k?.atRiskStages ?? 0;
@@ -113,24 +112,25 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
         name: 'Documentation',
         note: late + risk > 0 && <Link to="/reports" className={late ? 'is-late' : undefined}>{narrow ? `Case stages: ${formatNumber(late)} past the deadline, ${formatNumber(risk)} close to it` : `${plural(late, 'stage')} late, ${formatNumber(risk)} at risk`}</Link>,
         stations: [
-          ...[{ key: 'INCOMING', label: stationLabel('INCOMING'), count: onLine('Documentation', 'INCOMING'), to: '/documentation?status=INCOMING' }].filter(used),
-          { key: 'ACTIVE', label: 'Active', count: k?.activeCases, to: '/documentation?status=ACTIVE' },
-          { key: 'DOCUMENTATION_READY', label: 'Ready', count: k?.readyCases, to: '/documentation?status=DOCUMENTATION_READY' },
+          ...[station('INCOMING', onLine('Documentation', 'INCOMING'), '/documentation?status=INCOMING')].filter(used),
+          station('ACTIVE', k?.activeCases, '/documentation?status=ACTIVE'),
+          station('DOCUMENTATION_READY', k?.readyCases, '/documentation?status=DOCUMENTATION_READY'),
           ...crossing,
-          ...(can.process ? [] : [{ key: 'WITH_PROCESS', label: stationLabel('WITH_PROCESS'), count: k?.transferredCases, to: '/documentation?status=TRANSFERRED_TO_PROCESS' }].filter(used)),
+          ...(can.process ? [] : [station('WITH_PROCESS', k?.transferredCases, '/documentation?status=TRANSFERRED_TO_PROCESS')].filter(used)),
         ],
       });
     }
     if (can.process) {
-      const running = { key: 'TRANSFERRED_TO_PROCESS', label: 'In progress', count: wholeQueue ? c?.processing : onLine('Process', 'TRANSFERRED_TO_PROCESS'), to: wholeQueue ? '/process?status=processing' : undefined };
-      const finished = { key: 'COMPLETED', label: 'Completed', count: c?.completed, to: '/process?status=completed' };
-      const rows = mine.data, components = (s: string) => rows?.filter(r => r.processStatus === s).length ?? 0;
+      const running = station('TRANSFERRED_TO_PROCESS', wholeQueue ? c?.processing : onLine('Process', 'TRANSFERRED_TO_PROCESS'), wholeQueue ? '/process?status=processing' : undefined);
+      const finished = station('COMPLETED', c?.completed, '/process?status=completed');
+      const rows = mine.data;
       out.push({
         name: 'Process',
         note: c && <Link to="/process?status=overdue" className={c.overdue ? 'is-late' : undefined}>{formatNumber(c.overdue)} past the case deadline</Link>,
         stations: wholeQueue ? [...(can.docs ? [] : crossing), running, ...[finished].filter(used)] : [...(can.docs ? [] : crossing), running].filter(used),
-        more: rows && <>Your components: {([['not started', components('NOT_STARTED'), 'NOT_STARTED'], ['in progress', components('IN_PROGRESS'), 'IN_PROGRESS'], ['blocked', rows.filter(r => r.requirementStatuses.includes('BLOCKED')).length, 'BLOCKED'], ['completed', components('COMPLETED'), 'COMPLETED']] as const)
-          .map(([label, n, s], i) => <React.Fragment key={s}>{i > 0 && ', '}<Link to={`/process?status=${s}`}><strong>{formatNumber(n)}</strong> {label}</Link></React.Fragment>)}</>,
+        more: rows && <>Your components: {['NOT_STARTED', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED'].map((s, i) => (
+          <React.Fragment key={s}>{i > 0 && ', '}<Link to={`/process?status=${s}`}><strong>{formatNumber(rows.filter(r => (s === 'BLOCKED' ? r.requirementStatuses.includes(s) : r.processStatus === s)).length)}</strong> {s.toLowerCase().replace('_', ' ')}</Link></React.Fragment>
+        ))}</>,
       });
     }
     return out;
@@ -478,6 +478,8 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
   const m = metrics.data;
   const label = picked?.journey.name && !narrow ? flattest(picked.points, width) : undefined;
   const nobody = data?.journeys.length === 0;
+  /** How many have a name, when not all do. */
+  const some = data && data.named !== null && `${formatNumber(data.named)} of ${formatNumber(data.journeys.length)}`;
   /** Where words sit in place of the lines: in the part of the drawing that shows. */
   const instead = slides ? { left: width - room + 16, width: room - 32 } : undefined;
   const digits = Math.max(2, ...departments.flatMap(d => d.stations.map(s => formatNumber(s.count ?? 0).length)));
@@ -577,7 +579,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
                 : mode === 'value' ? 'The thicker the line, the more the deal is worth. A dashed deal has no value yet.'
                 : mode === 'closed' ? `The deals that closed in the last 90 days: ${formatNumber(m!.wonCount)} won, ${formatNumber(m!.lostCount)} lost.`
                 : mode === 'velocity' ? 'Every won deal starts on the same day and stops when it was won. The straight line is the average.'
-                : `Each line is a client: flat is waiting, a slope is moving on, faint is past. ${narrow ? 'Swipe the drawing' : 'Drag Today'} to see an earlier day.${data?.named ? ` ${formatNumber(data.named)} of ${formatNumber(data.journeys.length)} can be picked.` : ''}`}
+                : `Each line is a client: flat is waiting, a slope is moving on, faint is past. ${narrow ? 'Swipe the drawing' : 'Drag Today'} to see an earlier day.${data?.named ? ` ${some} can be picked.` : ''}`}
           </p>
           {picked?.journey.id && pickedKey === pinnedKey && <Link to={openPath(picked.journey)} className="btn btn-secondary">Open client</Link>}
           {mode !== 'all' && <button type="button" className="btn btn-secondary" onClick={() => show('all')}>Show everyone</button>}
@@ -585,7 +587,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
         </div>
       )}
       {/* A table takes no 1 px size, so the box around it is what hides it. */}
-      <div className="sr-only"><table><caption>{data?.named == null ? 'Each client over the last 90 days' : `${formatNumber(data.named)} of ${formatNumber(data.journeys.length)} clients over the last 90 days: those marked one by one on the line above`}</caption><thead><tr><th scope="col">Client</th><th scope="col">Now</th><th scope="col">Journey</th></tr></thead><tbody>{spokenRows}</tbody></table></div>
+      <div className="sr-only"><table><caption>{some ? `${some} clients, those marked on the line above,` : 'Each client'} over the last 90 days</caption><thead><tr><th scope="col">Client</th><th scope="col">Now</th><th scope="col">Journey</th></tr></thead><tbody>{spokenRows}</tbody></table></div>
     </section>
   );
 };
