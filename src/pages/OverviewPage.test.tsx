@@ -510,6 +510,23 @@ describe('the timetable', () => {
     expect(counts()).toEqual(now);
   });
 
+  it('on a narrow screen a swipe goes back in time, the scroll of a window that just got wider does not', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    const width = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(232);
+    renderPage(ADMIN);
+    await settled();
+    await waitFor(() => expect(document.querySelectorAll('.tt-lines path').length).toBeGreaterThan(0));
+    const plot = document.querySelector('.tt-plot')!, past = () => screen.queryByRole('button', { name: 'Back to today' });
+    plot.scrollLeft = 0;
+    // The browser pushes the drawing to its start before the page hears that the width changed.
+    width.mockReturnValue(900);
+    fireEvent.scroll(plot);
+    expect(past()).toBeNull();
+    width.mockReturnValue(232);
+    fireEvent.scroll(plot);
+    expect(past()).toBeTruthy();
+  });
+
   it('a Sales role sees its wins of 90 days, and no made-up number of them on an earlier day', async () => {
     journeys = { ...JOURNEYS, journeys: [JOURNEYS.journeys[0], { id: 'c', name: 'Client c', created: 40, won: 20, path: [[40, 'NEW'], [20, 'WON']] }] };
     renderPage(['opportunity:view', 'lead:view']);

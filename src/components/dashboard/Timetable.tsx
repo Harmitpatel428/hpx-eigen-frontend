@@ -362,7 +362,8 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
     return () => io.disconnect();
   }, [reveal, drawing, height]);
 
-  /* Going back in time: the Today line is dragged, or on a narrow screen the drawing is swiped under it. */
+  /* Going back in time: the Today line is dragged, or on a narrow screen the drawing is swiped under it.
+     A window that changes width scrolls the drawing too, before `room` knows: that is no swipe. */
   const place = useCallback((x: number) => {
     if (now.current) { now.current.style.transform = `translateX(${x}px)`; now.current.classList.toggle('is-left', x < 110); }
     if (after.current) after.current.style.transform = `scaleX(${1 - x / width})`;
@@ -497,7 +498,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
       {showRows && (
         <div className="tt-body">
           {hasLine && (
-            <div ref={plot} className="tt-plot" style={{ height }} onScroll={() => { if (slides && plot.current) setBack(Math.max(0, Math.round((width + blank - room - plot.current.scrollLeft) / perDay))); }}>
+            <div ref={plot} className="tt-plot" style={{ height }} onScroll={() => { if (slides && plot.current?.clientWidth === room) setBack(Math.max(0, Math.round((width + blank - room - plot.current.scrollLeft) / perDay))); }}>
               <div className="tt-sheet" style={{ width, height, marginLeft: blank }}>
                 <div className={`tt-canvas${reveal === 'done' ? '' : ` is-${reveal}`}${picked ? ' has-pick' : ''}`} onAnimationEnd={() => setReveal('done')}>
                   <svg width={width} height={height} aria-hidden="true" focusable="false">
