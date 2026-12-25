@@ -3,18 +3,23 @@ import { Link, useLocation } from 'react-router-dom';
 import { HpxPage } from '../account/HpxPage';
 import { send } from '../account/send';
 import { useDetails } from '../account/useDetails';
-import { enter, keepSession, knownDevices, knownFirm, placeFor, rememberFirm, type KnownFirm, type Opened } from '../auth/session';
+import { enter, keepSession, knownDevices, knownFirm, placeFor, rememberDevice, rememberFirm, type KnownFirm, type Opened } from '../auth/session';
 import { useCaptcha } from '../forms/captcha';
 import { Field, PasswordField, Problem } from '../forms/Field';
 import { Refused } from '../forms/refused';
 import { tokenStorage } from '../auth/storage/tokenStorage';
+import { formatDateDMY } from '../utils/crm';
 
 type Detail = 'name' | 'phone' | 'age';
 interface Lacking { missing: Detail[]; token: string; firm: KnownFirm }
 /** This person is new on this device: a code is on its way to their email. */
 interface CodeSent { codeSent: true; token: string }
+/** The email and password fit an account in each of these firms. `id` is the account, `token` opens it. */
+interface Choice { firms: { id: string; name: string; lastSignedIn: string | null; token: string; device?: string }[] }
+type Answer = Opened | Lacking | Choice;
 interface Waiting { token: string; email: string; keep: boolean }
 
+const COUNT = ['no', 'one', 'two', 'three', 'four', 'five']; // the server reads no more
 const EMPTY = { email: '', password: '', code: '', name: '', phone: '', age: '' };
 /** After these answers the code is worth nothing. */
 const OVER = ['CODE_GONE', 'INVALID_CREDENTIALS', 'FIRM_CLOSED', 'ACCOUNT_DISABLED'];
@@ -40,6 +45,8 @@ export function LoginPage() {
   const [waiting, setWaiting] = useState(kept);
   const [keep, setKeep] = useState(waiting?.keep ?? false);
   const [lacking, setLacking] = useState<Lacking>();
+  const [choice, setChoice] = useState<Choice>();
+  const [chosen, setChosen] = useState('');
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [letter, setLetter] = useState<'sending' | 'sent'>();
   const captcha = useCaptcha();
@@ -70,9 +77,13 @@ export function LoginPage() {
     }
   });
 
-  const go = async (data: Opened | Lacking) => {
+  const go = async (data: Answer) => {
     wait();
-    if ('missing' in data) return setLacking(data);
+    if ('firms' in data) {
+      for (const { id, device } of data.firms) rememberDevice(id, device);
+      return setChoice(data);
+    }
+    if ('missing' in data) { setChoice(undefined); return setLacking(data); }
     keepSession(data);
     await enter(placeFor(data.user.id, state));
   };
@@ -81,7 +92,7 @@ export function LoginPage() {
   const ask = async () => {
     const details = form.tidy(['email'], { password: password ? null : 'Enter your password.' });
     try {
-      const { data } = await captcha.guard((token) => send<{ data: Opened | Lacking | CodeSent }>('login', { ...details, password, asks: true, keep, devices: knownDevices(), captcha: token }));
+      const { data } = await captcha.guard((token) => send<{ data: Answer | CodeSent }>('login', { ...details, password, asks: true, keep, devices: knownDevices(), captcha: token }));
       if (!('codeSent' in data)) return await go(data);
       form.set('code', '');
       wait({ token: data.token, email: details.email, keep });
@@ -104,20 +115,27 @@ export function LoginPage() {
   const checkCode = attempt(async () => {
     const digits = code.replace(/\s/g, '');
     if (!/^\d{6}$/.test(digits)) throw new Refused('', { fields: { code: 'Enter the 6 digits from the email.' } });
-    try { await go((await send<{ data: Opened | Lacking }>('login/code', { token: waiting!.token, code: digits, keep: waiting!.keep })).data); } catch (error) {
+    try { await go((await send<{ data: Answer }>('login/code', { token: waiting!.token, code: digits, keep: waiting!.keep })).data); } catch (error) {
       if (error instanceof Refused && error.code === 'WRONG_CODE') form.set('code', '');
       throw error;
     }
   });
 
+  const tookTooLong = (error: unknown) => {
+    if (!(error instanceof Refused) || error.code !== 'AUTHENTICATION_FAILED') throw error;
+    setLacking(undefined); setChoice(undefined);
+    throw new Refused('That took longer than ten minutes. Sign in again.');
+  };
+
+  const open = (token: string) => attempt(async () => {
+    setChosen(token);
+    try { await go((await send<{ data: Opened | Lacking }>('login/firm', { token })).data); } catch (error) { tookTooLong(error); }
+  });
+
   const complete = attempt(async () => {
     const { missing, token } = lacking!;
     const details = form.tidy(missing);
-    try { await go((await send<{ data: Opened }>('complete-details', { token, ...details })).data); } catch (error) {
-      if (!(error instanceof Refused) || error.code !== 'AUTHENTICATION_FAILED') throw error;
-      setLacking(undefined);
-      throw new Refused('That took longer than ten minutes. Sign in again.');
-    }
+    try { await go((await send<{ data: Opened }>('complete-details', { token, ...details })).data); } catch (error) { tookTooLong(error); }
   });
 
   const sendLink = form.run(async () => {
@@ -125,7 +143,7 @@ export function LoginPage() {
     await captcha.guard((token) => send('resend-verification', { ...details, captcha: token }));
     setLetter('sent');
   });
-  const startAgain = (values = form.values) => form.run(async () => { wait(); setUnconfirmed(false); setLetter(undefined); form.setValues(values); });
+  const startAgain = (values = form.values) => form.run(async () => { wait(); setChoice(undefined); setUnconfirmed(false); setLetter(undefined); form.setValues(values); });
 
   if (lacking) {
     const { missing } = lacking;
@@ -138,6 +156,25 @@ export function LoginPage() {
           {missing.includes('age') && <Field label="Age" className="field-short" inputMode="numeric" autoComplete="off" maxLength={3} hint="You must be 18 or over to use this account." {...form.bind('age')} />}
           <button className="action" aria-busy={form.busy}>{form.busy ? 'Saving…' : 'Continue'}</button>
         </form>
+      </HpxPage>
+    );
+  }
+
+  if (choice) {
+    return (
+      <HpxPage title="Which firm?" lead={<><strong>{email.trim().toLowerCase()}</strong> has an account in {COUNT[choice.firms.length]} firms.</>}>
+        <ul className="firm-list">
+          {form.problem && <li><Problem>{form.problem}</Problem></li>}
+          {choice.firms.map(({ id, name, lastSignedIn, token }) => (
+            <li key={id}>
+              <button type="button" className="firm-choice" aria-busy={form.busy && chosen === token} onClick={open(token)}>
+                <span><b>{name}</b><small>{form.busy && chosen === token ? 'Opening…' : lastSignedIn ? `Last signed in ${formatDateDMY(lastSignedIn)}` : 'Not signed in yet'}</small></span>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="account-links account-fine"><button type="button" className="plain-link" onClick={startAgain(EMPTY)}>Use another email</button></p>
       </HpxPage>
     );
   }

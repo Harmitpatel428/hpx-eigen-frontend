@@ -358,6 +358,71 @@ describe('a new device', () => {
   });
 });
 
+describe('a password that fits several firms', () => {
+  const choice = (...names: string[]) => [200, { success: true, data: { firms: names.map((name, i) => ({ id: `u${i}`, name, token: `for ${name}`, device: `proof ${i}`, lastSignedIn: i ? null : new Date(2026, 11, 24, 15).toISOString() })) } }] as [number, unknown];
+  const two = () => choice('HPX Tech', 'Second Firm');
+
+  it('asks which one, says when each was used last, and one press opens it', async () => {
+    const sent = serve({ login: two, 'login/firm': () => opened() });
+    show();
+    await signIn(' Meera@V4UB.test ');
+    const heading = await screen.findByRole('heading', { name: 'Which firm?' });
+    expect(document.activeElement).toBe(heading);
+    expect(document.querySelector('#lead')!.textContent).toBe('meera@v4ub.test has an account in two firms.');
+    expect(screen.getAllByRole('listitem').map((item) => item.querySelector('button')!.textContent)).toEqual(['HPX TechLast signed in 24/12/2026', 'Second FirmNot signed in yet']);
+    expect(went).not.toHaveBeenCalled();
+    await press(/Second Firm/);
+    expect(sent.at(-1)).toEqual({ path: 'login/firm', body: { token: 'for Second Firm' } });
+    expect(went).toHaveBeenCalledWith('/overview');
+  });
+
+  it('asks after the code, and never needs a code for either firm on this device again', async () => {
+    serve({ login: () => codeSent(), 'login/code': () => choice('A', 'B', 'C', 'D', 'E'), 'login/firm': () => opened() });
+    show();
+    await signIn();
+    await userEvent.type(await screen.findByLabelText('Code'), '482913');
+    await press('Sign in');
+    expect(await screen.findByText(/has an account in five firms/)).toBeTruthy();
+    expect(knownDevices()).toEqual(['proof 0', 'proof 1', 'proof 2', 'proof 3', 'proof 4']);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('asks for a missing detail after the choice', async () => {
+    const sent = serve({ login: two, 'login/firm': () => lacks('age'), 'complete-details': () => opened() });
+    show();
+    await signIn();
+    await press(/HPX Tech/);
+    await userEvent.type(await screen.findByLabelText('Age'), '34');
+    await press('Continue');
+    expect(sent.at(-1)).toEqual({ path: 'complete-details', body: { token: 'half', age: 34 } });
+    expect(went).toHaveBeenCalledWith('/overview');
+  });
+
+  it('keeps the list when one firm is closed or the line is down, so that the other one can be chosen', async () => {
+    let tries = 0;
+    serve({ login: two, 'login/firm': () => [refused(403, 'FIRM_CLOSED'), 'offline' as const, opened()][tries++] });
+    show();
+    await signIn();
+    await press(/Second Firm/);
+    expect((await screen.findByRole('alert')).textContent).toBe('server says FIRM_CLOSED');
+    await press(/HPX Tech/);
+    await press(/HPX Tech/);
+    expect(went).toHaveBeenCalledWith('/overview');
+  });
+
+  it('starts again when the choice took too long, and for another email', async () => {
+    serve({ login: two, 'login/firm': () => refused(401, 'AUTHENTICATION_FAILED') });
+    show();
+    await signIn();
+    await press(/HPX Tech/);
+    expect((await screen.findByRole('alert')).textContent).toBe('That took longer than ten minutes. Sign in again.');
+    expect(field('Email').value).toBe('meera@v4ub.test');
+    await signIn('', '');
+    await press('Use another email');
+    expect([field('Email').value, field('Password').value]).toEqual(['', '']);
+  });
+});
+
 describe('an address that was never confirmed', () => {
   it('explains it and sends a new link on request', async () => {
     const sent = serve({ login: () => refused(403, 'EMAIL_NOT_VERIFIED'), 'resend-verification': () => [200, { message: 'same for all' }] });
