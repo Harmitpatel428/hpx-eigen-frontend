@@ -74,7 +74,7 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
       const total = by && Object.values(by).reduce((a, b) => a + b, 0);
       const wider = by ? open.filter(s => by[s.key] > (s.count ?? 0)) : [];
       const all = plural(total || 0, 'lead');
-      const links = wider.map(s => ({ key: s.key, name: `${formatNumber(by![s.key])} ${s.label}`, open: s.open ? `(${formatNumber(s.count ?? 0)} open)` : '' }));
+      const links = wider.map(s => ({ key: s.key, name: `${formatNumber(by![s.key])} ${s.label}`, open: s.open && s.count !== undefined ? `(${formatNumber(s.count)} open)` : '' }));
       // Beside the name 36 characters always fit on one line. Longer notes leave out what the rows say anyway.
       const brief = !narrow && [`All ${all}`, ...links.map(l => `${l.name} ${l.open}`)].join(', ').length > 36;
       out.push({
@@ -137,7 +137,8 @@ function useStations(line: ClientLineData | undefined, visited: ReadonlySet<stri
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `can` and `wholeQueue` come from the session's permissions, which cannot change under a mounted page
   }, [line, visited, narrow, m, stages.data, k, c, mine.data]);
 
-  return { metrics, departments, can, settled: parts.every(p => !p.q.isLoading), failed: parts.filter(p => p.q.isError) };
+  // All counts appear together the first time; asking a failed one again takes nothing away.
+  return { metrics, departments, can, settled: parts.every(p => p.q.isFetched || !p.q.isLoading), failed: parts.filter(p => p.q.isError) };
 }
 
 /* ─── The drawing ──────────────────────────────────────────────────────── */

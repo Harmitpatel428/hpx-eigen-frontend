@@ -551,6 +551,24 @@ describe('failures stay in their section', () => {
     await waitFor(() => expect(figure('Active deals').text).toContain('4'));
   });
 
+  it('while a failed section is asked again, the rows, links and lines of the others stay', async () => {
+    vi.mocked(documentationService.getDashboardKPIs).mockRejectedValueOnce(new Error('boom')).mockReturnValueOnce(new Promise(() => {}));
+    renderPage(ADMIN);
+    await drawn();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(station('New').text).toContain('4');
+    expect(station('In progress').text).toContain('7');
+    expect(journeyBox()).toBeTruthy();
+  });
+
+  it('claims no open deals in the Sales note while nobody knows how many there are', async () => {
+    metrics = new Error('boom'); line = new Error('boom');
+    vi.mocked(leadService.stageCounts).mockResolvedValue({ FOLLOW_UP: 10 } as any);
+    renderPage(ADMIN);
+    expect((await screen.findByRole('link', { name: 'All 10 leads' })).parentElement!.textContent).toBe('All 10 leads, 10 Follow-Up');
+  });
+
   it('a failed history keeps the counts, and Retry draws the lines', async () => {
     journeys = new Error('boom');
     renderPage(ADMIN);
