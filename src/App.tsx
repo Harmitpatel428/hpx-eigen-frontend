@@ -13,7 +13,6 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { AcceptInvitePage } from './pages/AcceptInvitePage';
-import { ClientPortalPage } from './pages/ClientPortalPage';
 import { MandateUploadPage } from './pages/MandateUploadPage';
 import { DocumentPreviewPage } from './pages/DocumentPreviewPage';
 
@@ -163,7 +162,6 @@ export const App: React.FC = () => {
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/accept-invite" element={<AcceptInvitePage />} />
-              <Route path="/client-portal" element={<ClientPortalPage />} />
               <Route path="/mandate/upload" element={<MandateUploadPage />} />
               {/* Document viewer: NOT behind ProtectedRoute, so the content request starts at once
                   instead of after the app boots and /users/me returns. Not public either: the page

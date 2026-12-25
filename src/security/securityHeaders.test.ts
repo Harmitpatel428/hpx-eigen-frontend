@@ -13,20 +13,24 @@ const vercel = JSON.parse(readFileSync(resolve(__dirname, '../../vercel.json'), 
   headers: Rule[]; rewrites: Array<{ source: string; destination: string }>;
 };
 const indexHtml = readFileSync(resolve(__dirname, '../../index.html'), 'utf8');
+const portalHtml = readFileSync(resolve(__dirname, '../../portal.html'), 'utf8');
 
-const appRule = () => vercel.headers.find((r) => r.headers.some((h) => h.key === 'X-Frame-Options'));
-const header = (key: string) => appRule()?.headers.find((h) => h.key === key)?.value ?? '';
+const ruleFor = (path: string) => vercel.headers.find((r) => new RegExp(`^${r.source}$`).test(path) && r.headers.some((h) => h.key === 'X-Frame-Options'));
+const appRule = () => ruleFor('/login');
+const header = (key: string, rule = appRule()) => rule?.headers.find((h) => h.key === key)?.value ?? '';
+const inlineScripts = (html: string) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) =>
+  `'sha256-${createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
 const directives = (csp: string): Record<string, string[]> => Object.fromEntries(
   csp.split(';').map((d) => d.trim().split(/\s+/)).filter((a) => a[0]).map(([k, ...v]) => [k, v]),
 );
 
 describe('frontend security headers (vercel.json)', () => {
-  it('apply to every app route, but not to the /api rewrite (the backend sets its own)', () => {
+  it('apply to every app route, but not to the /api rewrite (the backend sets its own) and not to the client portal', () => {
     const rule = appRule();
     expect(rule).toBeDefined();
     const re = new RegExp(`^${rule!.source}$`);
     for (const p of ['/', '/login', '/documents/file/abc/preview', '/assets/index-x.js']) expect(re.test(p)).toBe(true);
-    expect(re.test('/api/v1/users/me')).toBe(false);
+    for (const p of ['/api/v1/users/me', '/p/v4ub', '/client-portal', '/file', '/portal.html']) expect(re.test(p)).toBe(false);
   });
 
   it('forbid framing the app: X-Frame-Options DENY and an ENFORCED frame-ancestors none', () => {
@@ -42,8 +46,7 @@ describe('frontend security headers (vercel.json)', () => {
 
   it('report-only policy: scripts from self plus exactly the hashed inline scripts of index.html', () => {
     const d = directives(header('Content-Security-Policy-Report-Only'));
-    const inline = [...indexHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) =>
-      `'sha256-${createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
+    const inline = inlineScripts(indexHtml);
     expect(inline.length).toBeGreaterThan(0);
     // Turnstile's script is the one outside script: the public forms load it when a field is touched.
     expect(d['script-src']).toEqual(["'self'", ...inline, 'https://challenges.cloudflare.com']); // editing the inline script must update the hash
@@ -66,12 +69,40 @@ describe('frontend security headers (vercel.json)', () => {
     expect(d['object-src']).toEqual(["'none'"]);
   });
 
-  it('keep the existing rewrites and asset caching unchanged', () => {
+  it('keep the server first, the client portal before the app, and asset caching unchanged', () => {
     expect(vercel.rewrites).toEqual([
       { source: '/api/:path*', destination: 'https://hpx-eigen-backend.onrender.com/api/:path*' },
+      { source: '/(p/.*|client-portal/?|file)', destination: '/portal.html' },
       { source: '/(.*)', destination: '/index.html' },
     ]);
     const assets = vercel.headers.find((r) => r.source === '/assets/(.*)');
     expect(assets?.headers).toEqual([{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }]);
+  });
+});
+
+describe('client portal security headers (vercel.json)', () => {
+  it.each(['/p/v4ub', '/client-portal', '/file', '/portal.html'])('%s: only what the page needs, and enforced', (path) => {
+    const rule = ruleFor(path);
+    expect(portalHtml, 'portal.html must have LF line endings: the hashes are over the text as Git keeps it').not.toContain('\r');
+    const inline = inlineScripts(portalHtml);
+    expect(inline).toHaveLength(2);
+    expect(directives(header('Content-Security-Policy', rule))).toEqual({
+      'default-src': ["'self'"],
+      'script-src': ["'self'", ...inline, 'https://challenges.cloudflare.com'], // editing an inline script must update its hash
+      'frame-src': ['https://challenges.cloudflare.com'], // the CAPTCHA draws itself in a frame
+      'style-src': ["'self'", "'unsafe-inline'"],
+      'img-src': ["'self'", 'data:'], // a firm's logo comes from /api/v1/portal/logo/…
+      'font-src': ["'self'"],
+      'connect-src': ["'self'"],
+      'object-src': ["'none'"],
+      'base-uri': ["'none'"],
+      'form-action': ["'self'"],
+      'frame-ancestors': ["'none'"],
+    });
+    expect(rule!.headers.filter((h) => h.key !== 'Content-Security-Policy')).toEqual([
+      { key: 'X-Frame-Options', value: 'DENY' },
+      { key: 'Referrer-Policy', value: 'strict-origin' }, // the address can carry a Case ID
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+    ]);
   });
 });

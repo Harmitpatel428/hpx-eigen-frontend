@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/src/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Where is your file? See what happens next and what is needed from you." />
+    <meta name="robots" content="noindex" />
+    <title>HPX EIGEN CRM</title>
+    <!-- vercel.json allows exactly these two scripts, by their hash. The theme, before anything is drawn: -->
+    <script>
+      (function(){var t;try{t=localStorage.getItem('hpx:theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='dark'||t==='light'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')})();
+    </script>
+    <!-- Whose page this is, asked while the program is still on its way. The same address as `whose` in PortalApp.tsx. -->
+    <script>
+      (function(){try{
+        var at=(/^\/p\/([^/]+)\/?$/.exec(location.pathname)||[])[1]||(location.pathname==='/file'?location.hostname:'');
+        if(!at)return;
+        var firm=fetch('/api/v1/portal/firm?at='+encodeURIComponent(at),{signal:AbortSignal.timeout(20000)}).then(function(reply){
+          if(!reply.ok)throw {code:reply.status===404?'NOT_FOUND':'OTHER'};
+          return reply.json().catch(function(){throw {code:'OTHER'}});
+        },function(){throw {code:'OFFLINE'}});
+        firm.catch(function(){});
+        window.firm=firm;
+      }catch(e){}})();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/portal/page/main.tsx"></script>
+  </body>
+</html>

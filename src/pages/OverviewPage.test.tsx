@@ -565,8 +565,12 @@ describe('the timetable', () => {
     fireEvent.change(box, { target: { value: 'HPX-ZZZZ-0009' } });
     expect(screen.getByText('Not drawn below')).toBeTruthy();
     expect(document.querySelector('.tt-pick')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Open case' }));
-    expect(path).toBe('/client-portal?id=HPX-ZZZZ-0009');
+    // The portal is a page of its own, so the browser loads it: /client-portal?id=HPX-ZZZZ-0009
+    const form = box.closest('form')!;
+    expect([form.getAttribute('action'), form.method, box.getAttribute('name'), (box as HTMLInputElement).value]).toEqual(['/client-portal', 'get', 'id', 'HPX-ZZZZ-0009']);
+    expect(fireEvent.submit(form)).toBe(true);
+    fireEvent.change(box, { target: { value: 'HPX-ZZ' } });
+    expect((screen.getByRole('button', { name: 'Open case' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('without a client there is a first step instead of an empty drawing', async () => {

@@ -8,7 +8,7 @@ import { api } from '../services/api';
 import { PermissionServiceImpl } from '../services/PermissionServiceImpl';
 import { clearStageFilter } from '../../utils/salesDashboardPrefs';
 
-const NO_SESSION = /^\/(login|signup|welcome|verify-email|accept-invite|forgot-password|reset-password|client-portal|mandate\/upload)(\/|$)/;
+const NO_SESSION = /^\/(login|signup|welcome|verify-email|accept-invite|forgot-password|reset-password|mandate\/upload)(\/|$)/;
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
 

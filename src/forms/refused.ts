@@ -2,10 +2,12 @@
 export class Refused extends Error {
   readonly code: string;
   readonly fields: Record<string, string>;
-  constructor(message: string, { code = '', fields = {} }: { code?: string; fields?: Record<string, string> } = {}) {
+  readonly until?: string;
+  constructor(message: string, { code = '', fields = {}, until }: { code?: string; fields?: Record<string, string>; until?: string } = {}) {
     super(message);
     this.code = code;
     this.fields = fields;
+    this.until = until;
   }
 }
 

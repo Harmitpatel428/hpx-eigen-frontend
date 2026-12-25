@@ -1,0 +1,20 @@
+/* The portal as a page of its own. */
+#root > .portal > .portal-page { min-height: 100vh; min-height: 100dvh; }
+.portal-tool { min-height: 44px; padding: 0 var(--space-3); border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--text-sm); white-space: nowrap; cursor: pointer; }
+.portal-tool:hover { color: var(--text-primary); }
+@container (max-width: 359px) { .portal-tool { padding-inline: var(--space-2); line-height: 1.2; white-space: normal; } }
+.portal :is(.portal-tool, .portal-end a):focus-visible { outline: 2px solid var(--text-primary); outline-offset: -4px; border-radius: var(--radius-md); }
+.portal-note { padding: var(--space-2) 20px; border-bottom: 1px solid var(--border-medium); background: var(--bg-subtle); font-size: var(--text-sm); }
+.portal-unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.portal-form { display: grid; gap: 20px; max-width: 440px; margin-top: var(--space-6); }
+.portal-form .action { width: 100%; }
+.portal-again { margin-top: var(--space-6); }
+.portal-lead > p:has(> .plain-link) { margin-top: var(--space-6); }
+/* Only someone who waits longer than a second reads it. */
+.portal-wait { padding: var(--space-8) 20px; color: var(--text-secondary); animation: portal-wait 0s 1s both; }
+@keyframes portal-wait { from { visibility: hidden; } }
+@container (min-width: 960px) {
+  .portal-note { grid-area: 2 / 1 / 3 / -1; }
+  .portal-unseen { grid-area: 1 / 1; }
+  .portal-form { margin-top: var(--space-8); }
+}

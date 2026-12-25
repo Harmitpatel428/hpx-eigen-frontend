@@ -3,54 +3,83 @@
 .portal {
   container-type: inline-size; /* takes its width from outside only, so it must be given one */
   width: 100%;
-  display: flex;
-  flex-direction: column;
-  min-height: 100%;
   background: var(--bg-app);
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: var(--text-base);
   line-height: 1.5;
 }
-.portal :is(h1, h2, p, ul) { margin: 0; padding: 0; }
-.portal ul { list-style: none; }
-.portal-top, .portal-body, .portal-end { width: min(100% - 2 * var(--space-4), 1056px); margin-inline: auto; }
-.portal-top { display: flex; align-items: center; gap: var(--space-3); padding-block: var(--space-3); border-bottom: 1px solid var(--border-strong); }
-.portal-name { flex: 1; min-width: 0; font-weight: var(--font-semibold); overflow-wrap: anywhere; }
-.portal-body { flex: 1; padding-block: var(--space-8) var(--space-12); box-sizing: border-box; }
-.portal-end { padding-block: var(--space-6) var(--space-8); border-top: 1px solid var(--border-strong); color: var(--text-secondary); font-size: var(--text-sm); }
-.portal-contact { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
-.portal-contact a { display: inline-block; padding-block: 10px; margin-block: -10px; color: var(--text-primary); overflow-wrap: anywhere; text-underline-offset: 3px; text-decoration-thickness: 1px; text-decoration-color: var(--firm-line); }
+:where(.portal :is(h1, h2, h3, p, ul)) { margin: 0; padding: 0; list-style: none; }
+.portal a:not(.plain-link) { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; text-decoration-color: var(--firm-line); }
+.portal-page { display: flex; flex-direction: column; min-height: 100%; }
+.portal main { flex: 1; }
 
-.file { display: grid; gap: var(--space-8); }
-.file h1 { max-width: 16em; font-size: var(--text-xl); font-weight: var(--font-semibold); line-height: 1.15; letter-spacing: -0.025em; text-wrap: balance; overflow-wrap: anywhere; }
-.portal:lang(hi) h1 { line-height: 1.3; } /* the marks above and below Devanagari letters */
-.file-lead > p { max-width: 34em; margin-top: var(--space-2); color: var(--text-secondary); }
-.file-lead h1 + p { margin-top: var(--space-4); color: var(--text-primary); font-weight: var(--font-semibold); }
-.file-lead .file-id { margin-top: var(--space-6); font-size: var(--text-sm); }
+/* The corner of hpxeigen.com: same mark, words, sizes and places. */
+.portal-top { display: flex; align-items: center; height: 56px; box-sizing: border-box; padding-inline: 20px var(--space-2); border-bottom: 1px solid var(--border-medium); }
+.portal-top img { height: auto; } /* 28.05 px, not 28: the mark's own proportions */
+.portal-hpx { margin: 0 auto 0 8px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+
+/* The text begins under the mark. */
+.portal :is(.portal-lead, .portal-more, .portal-end) { width: min(100% - 40px, 560px); margin-inline: auto; }
+.portal-lead { padding-block: var(--space-8); }
+.portal-lead > :is(.firm-logo, .seal) { margin-bottom: var(--space-4); }
+:root[data-theme='dark'] .portal-lead > .firm-logo { box-sizing: border-box; padding: var(--space-2); border-radius: var(--radius-md); background: #fff; } /* many logos are black */
+
+/* As large as two lines allow. --ems: how wide the longer of the two is. */
+.portal-name { font-size: clamp(16px, calc((100cqi - 40px) / var(--ems) / 1.03), 40px); font-weight: var(--font-bold); line-height: 1.08; letter-spacing: -0.03em; text-wrap: balance; overflow-wrap: anywhere; }
+.portal-title { margin-top: var(--space-4); font-size: var(--text-lg); font-weight: var(--font-bold); line-height: 1.25; letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: anywhere; }
+.portal :is(.portal-name, .portal-title):focus { outline: none; }
+.portal:lang(hi) .portal-title { line-height: 1.35; } /* the marks above and below Indian letters */
+.portal-name.is-tall { line-height: 1.35; margin-block: -0.135em; } /* and such a name stays where others stand */
+.portal-lead > p { max-width: 34em; margin-top: var(--space-2); color: var(--text-secondary); overflow-wrap: anywhere; }
+.portal-lead > .portal-first { margin-top: var(--space-4); color: var(--text-primary); font-weight: var(--font-bold); }
+.portal-lead > .file-id { margin-top: var(--space-6); font-size: var(--text-sm); }
 .file-id span { margin-left: var(--space-2); color: var(--text-primary); white-space: nowrap; }
-.file-lead .file-rows { margin-top: var(--space-6); }
-.file-seal .seal { width: min(100%, 320px); height: auto; margin-inline: auto; }
-.file-parts { display: grid; gap: var(--space-8); }
+.portal-lead .file-rows { margin-top: var(--space-6); }
+/* A finger needs 44 px. The words keep their place and size. */
+.portal-lead :is(a, .plain-link) { position: relative; }
+.portal-lead :is(a, .plain-link)::after { content: ''; position: absolute; inset: calc(-1 * var(--space-3)) 0; }
 
-.file-rows h2 { padding-bottom: var(--space-2); border-bottom: 1px solid var(--border-strong); font-size: var(--text-sm); font-weight: var(--font-semibold); }
+.portal-seal { padding: 0 20px var(--space-12); text-align: center; }
+.portal-seal .seal { width: min(100%, 320px); height: auto; margin-inline: auto; }
+.portal-seal p { margin-top: var(--space-3); color: var(--text-secondary); font-size: var(--text-sm); }
+.portal-seal.is-wide { display: none; }
+
+.portal-more { display: grid; gap: var(--space-8); padding-bottom: var(--space-12); }
+.portal-more:empty { display: none; }
+.portal-end { padding-bottom: var(--space-8); }
+.portal-end li { color: var(--text-secondary); overflow-wrap: anywhere; }
+.portal-end a { flex: 1; min-width: 0; padding-block: var(--space-3); margin-block: calc(-1 * var(--space-3)); }
+
+.file-rows h3 { padding-bottom: var(--space-2); border-bottom: 1px solid var(--border-strong); font-size: var(--text-sm); font-weight: var(--font-bold); }
 .file-rows li { display: flex; gap: var(--space-4); padding-block: var(--space-3); border-bottom: 1px solid var(--border-medium); }
 .file-rows time { flex: 0 0 5.5em; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .file-rows span { min-width: 0; overflow-wrap: anywhere; }
 .file-rows .file-mark { flex-shrink: 0; max-width: 45%; margin-left: auto; color: var(--text-secondary); text-align: right; }
-.file-lead .file-rows li span { color: var(--firm-text); font-weight: var(--font-semibold); }
-.file-lead .file-rows li span:first-child { color: var(--text-primary); }
+.portal-lead .file-rows li span { color: var(--firm-text); font-weight: var(--font-semibold); }
+.portal-lead .file-rows li span:first-child { color: var(--text-primary); }
 .file-rows > p { margin-top: var(--space-3); color: var(--text-secondary); overflow-wrap: anywhere; }
 .file-message { white-space: pre-line; }
 
-@container (min-width: 720px) {
-  .portal-top, .portal-body, .portal-end { width: min(100% - 2 * var(--space-8), 1056px); }
-  .portal-body { padding-block: var(--space-16); }
-  .file { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-16) var(--space-12); align-items: center; }
-  .file h1 { font-size: clamp(var(--text-2xl), 5.4cqi, var(--text-3xl)); line-height: 1.05; letter-spacing: -0.035em; }
-  .file-lead > p { font-size: var(--text-lg); }
-  .file-lead h1 + p { margin-top: var(--space-6); }
-  .file-lead .file-id { margin-top: var(--space-8); }
-  .file-seal .seal { margin-inline: auto 0; }
-  .file-parts { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-12); align-items: start; }
+/* Two halves, like the sign-in page: what the page says, and the seal, which stays in sight while the text scrolls. */
+@container (min-width: 960px) {
+  .portal-page { display: grid; grid-template: auto auto auto 1fr auto / minmax(0, 1fr) minmax(0, 1fr); }
+  .portal-top { grid-area: 1 / 1 / 2 / -1; }
+  .portal main { display: contents; }
+  .portal :is(.portal-lead, .portal-more, .portal-end) { grid-column: 1; width: min(100% - 2 * var(--space-12), 560px); }
+  .portal-lead { grid-row: 3; padding-block: var(--space-24) var(--space-12); }
+  .portal-more { grid-row: 4; align-content: start; }
+  .portal-name { font-size: clamp(24px, calc(min(50cqi - 96px, 560px) / var(--ems) / 1.03), 56px); letter-spacing: -0.035em; }
+  .portal-title { font-size: var(--text-xl); line-height: 1.2; letter-spacing: -0.02em; }
+  .portal-lead > p { font-size: var(--text-lg); }
+  .portal-lead > .portal-first { margin-top: var(--space-6); }
+  .portal-seal, .portal-seal.is-wide { --half: min(15cqi, 30vh, 280px); display: block; grid-area: 3 / 2 / -1; padding: 0; border-left: 1px solid var(--border-medium); background: var(--bg-subtle); }
+  .portal-seal > div { position: sticky; top: 0; display: grid; place-content: center; height: calc(100vh - 56px); }
+  .portal-seal .seal { width: calc(2 * var(--half)); }
+  .portal-seal p { position: absolute; top: calc(50% + var(--half)); inset-inline: 0; margin-top: var(--space-6); font-size: var(--text-lg); }
+  .portal-end { grid-row: 5; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); padding-block: var(--space-6) var(--space-8); border-top: 1px solid var(--border-strong); color: var(--text-secondary); font-size: var(--text-sm); }
+  .portal-end h3 { padding: 0; border: 0; font-weight: inherit; }
+  .portal-end ul { display: contents; }
+  .portal-end li { padding: 0; border: 0; }
+  .portal-end li:not(:has(a)) { flex-basis: 100%; }
 }

@@ -198,6 +198,7 @@ export const Sidebar: React.FC<{ open?: boolean }> = ({ open = false }) => {
             <NavLink
               key={item.name}
               to={item.href}
+              reloadDocument={item.href === '/client-portal'} // a page of its own
               className={`sidebar-nav-item${isActive ? ' is-active' : ''}`}
               style={{
                 display: 'flex', alignItems: 'center', gap: 10,

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 
@@ -40,6 +40,13 @@ describe('Sidebar — relocated config nav', () => {
     const links = screen.getAllByRole('link', { name: 'Client Portal' });
     expect(links).toHaveLength(1);
     expect(links[0].getAttribute('href')).toBe('/client-portal');
+    // The portal is a page of its own: the browser loads it, the router stays out of it.
+    let taken: boolean | undefined;
+    const look = (e: Event) => { taken = e.defaultPrevented; e.preventDefault(); };
+    window.addEventListener('click', look);
+    fireEvent.click(links[0]);
+    window.removeEventListener('click', look);
+    expect(taken).toBe(false);
   });
 
   it('hides Client Portal for a role without portal:preview', () => {

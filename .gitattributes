@@ -1,0 +1,2 @@
+# vercel.json allows the inline scripts of these pages by a hash over LF text.
+*.html text eol=lf

@@ -19,7 +19,7 @@
       ]
     },
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api/|p/|client-portal/?$|file$|portal\\.html$).*)",
       "headers": [
         {
           "key": "X-Frame-Options",
@@ -34,12 +34,50 @@
           "value": "default-src 'self'; script-src 'self' 'sha256-8cO8PvtJAOehUH9C8Yo+xzunyP5TVwPRufOQ0uRMsEU=' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.r2.cloudflarestorage.com; connect-src 'self' https://*.r2.cloudflarestorage.com; frame-src blob: https://*.r2.cloudflarestorage.com https://challenges.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         }
       ]
+    },
+    {
+      "source": "/(p/.*|client-portal/?|file|portal\\.html)",
+      "headers": [
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'sha256-E1TUdei31Opro60CFJ5u7ZvnQ9l477tpJcXQ1e+WVRg=' 'sha256-ZtOXs+UH0+5BbIr0mJ5iMC7jvcodIYAvKgpm+N3Q968=' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/((?!api/|p/|client-portal/?$|file$|portal\\.html$|mandate/upload$|assets/|brand/|[^/]+\\.(?:png|svg|txt|webmanifest)$).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "^portal\\..+$"
+        }
+      ],
+      "destination": "/file",
+      "permanent": false
     }
   ],
   "rewrites": [
     {
       "source": "/api/:path*",
       "destination": "https://hpx-eigen-backend.onrender.com/api/:path*"
+    },
+    {
+      "source": "/(p/.*|client-portal/?|file)",
+      "destination": "/portal.html"
     },
     {
       "source": "/(.*)",

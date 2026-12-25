@@ -78,7 +78,7 @@ describe('AuthContext', () => {
     expect(knownFirm()).toEqual({ name: 'V4UB Solutions', color: '#7F1D3A', logoUrl: null });
   });
 
-  it.each(['/login', '/signup', '/welcome', '/verify-email', '/accept-invite', '/forgot-password', '/reset-password', '/client-portal', '/mandate/upload'])('never picks up an old session on %s, where a new one may be starting', async (path) => {
+  it.each(['/login', '/signup', '/welcome', '/verify-email', '/accept-invite', '/forgot-password', '/reset-password', '/mandate/upload'])('never picks up an old session on %s, where a new one may be starting', async (path) => {
     tokenStorage.set({ accessToken: 'a', refreshToken: 'r', sessionId: 's', userId: 'u' });
     window.history.pushState({}, '', path);
     try {

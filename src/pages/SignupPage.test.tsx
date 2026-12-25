@@ -79,7 +79,8 @@ describe('the live miniature', () => {
   it('takes on the name, the colour and the contact details while they are typed', async () => {
     show();
     await fill();
-    expect(within(preview()).getByText('V4UB Solutions is working on your file')).toBeTruthy();
+    expect(within(preview()).getByRole('heading', { level: 1 }).textContent).toBe('V4UB Solutions');
+    expect(within(preview()).getByText('Your file is being worked on')).toBeTruthy();
     expect(preview().textContent).toContain('V4UB-7K3M-92QD');
     expect(preview().textContent).toContain('+91 98250 10001');
     expect(preview().textContent).toContain('meera@v4ub.test');
@@ -90,7 +91,8 @@ describe('the live miniature', () => {
   it('shows what was typed as text, whatever was typed', async () => {
     show();
     await fill({ 'Company name': '<img src=x onerror=alert(1)>' });
-    expect(preview().querySelector('img')).toBeNull();
+    expect(within(preview()).getByRole('heading', { level: 1 }).textContent).toBe('<img src=x onerror=alert(1)>');
+    expect([...preview().querySelectorAll('img')].map((img) => img.alt)).toEqual(['HPX EIGEN']); // the mark in the corner, nothing typed
   });
 
   it('cannot be reached by keyboard: its links lead nowhere yet', () => {
