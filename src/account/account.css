@@ -33,7 +33,7 @@
 
 /* Age is two digits, so what it is for stands beside it. */
 .field.field-short { grid-template-columns: 96px 1fr; column-gap: var(--space-4); align-items: center; }
-.field-short .field-top { grid-column: 1 / -1; }
+.field-short label { grid-column: 1 / -1; }
 
 .choice { min-width: 0; padding: 0; border: 0; }
 .choice legend { padding: 0; }

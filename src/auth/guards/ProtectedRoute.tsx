@@ -1,6 +1,7 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import type { Wanted } from '../session';
 import { AppLayout } from '../../components/layout/AppLayout';
 
 export interface ProtectedRouteProps {
@@ -34,16 +35,18 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   errorFallback = <div data-testid="auth-error">Authentication error.</div>,
   redirectTo = '/login',
 }) => {
-  const { status, permissions, user } = useAuth();
+  const { status, permissions, user, waitsFor } = useAuth();
+  const { pathname, search, hash } = useLocation();
 
-  // 1. FSM States - In Progress
-  if (status === 'UNINITIALIZED' || status === 'RESTORING' || status === 'REFRESHING') {
+  // 1. FSM States - In Progress. Not REFRESHING: a new access token must not take away the page someone is writing on.
+  if (status === 'UNINITIALIZED' || status === 'RESTORING') {
     return null;
   }
 
   // 2. FSM States - Logged Out or Missing User
   if (status === 'UNAUTHENTICATED' || !user) {
-    return <Navigate to={redirectTo} replace />;
+    const wanted: Wanted | undefined = waitsFor ? { to: pathname + search + hash, for: waitsFor } : undefined;
+    return <Navigate to={redirectTo} replace state={wanted} />;
   }
   
   // 3. FSM States - Errors

@@ -12,6 +12,7 @@ import { ReminderSettingsModal } from '../components/documentation/ReminderSetti
 const ReportsPage = lazy(() => import('./ReportsPage').then(m => ({ default: m.ReportsPage })));
 const ConfigurationPage = lazy(() => import('./ConfigurationPage').then(m => ({ default: m.ConfigurationPage })));
 import { useAuth } from '../auth/public';
+import { rememberDevice, type Opened } from '../auth/session';
 import { useCaseEngineSettings } from '../hooks/useCaseFields';
 import { api } from '../services/api';
 import { crmSettingsService } from '../services/crm-settings.service';
@@ -465,7 +466,8 @@ function SecurityTab() {
 
     setSaving(true);
     try {
-      await api.post('/api/v1/auth/change-password', { currentPassword, newPassword });
+      const { data } = await api.post<Partial<Opened>>('/api/v1/auth/change-password', { currentPassword, newPassword });
+      rememberDevice(data?.user?.id, data?.device); // a new password forgets every device: this one stays known
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');

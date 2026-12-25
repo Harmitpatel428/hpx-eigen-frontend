@@ -3,14 +3,15 @@ import './forms.css';
 
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> { label: string; hint?: ReactNode; error?: string; action?: ReactNode }
 
-/** A label above, the input, and one line below: what helps, or what is wrong. */
-export function Field({ label, hint, error, action, className = '', ...input }: FieldProps) {
+/** A label above, the input, and one line below: what helps, or what is wrong. An action stands beside the label, but the Tab key reaches it after the input. */
+export function Field({ label, hint, error, action, className = '', 'aria-describedby': outside, ...input }: FieldProps) {
   const id = useId();
   const note = error || hint;
   return (
-    <div className={`field ${className}`}>
-      <div className="field-top"><label htmlFor={id}>{label}</label>{action}</div>
-      <input id={id} aria-invalid={error ? true : undefined} aria-describedby={note ? `${id}-note` : undefined} {...input} />
+    <div className={`field ${action ? 'field-with-action' : ''} ${className}`}>
+      <label htmlFor={id}>{label}</label>
+      <input id={id} aria-invalid={error ? true : undefined} aria-describedby={[note && `${id}-note`, outside].filter(Boolean).join(' ') || undefined} {...input} />
+      {action}
       {note && <p id={`${id}-note`} className={error ? 'field-error' : undefined}>{note}</p>}
     </div>
   );

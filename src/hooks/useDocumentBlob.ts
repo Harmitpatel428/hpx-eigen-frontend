@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { API_BASE_URL } from '../services/http';
-import { tokenStorage } from '../auth/storage/tokenStorage';
+import { sessionFetch } from '../services/sessionFetch';
 
 /**
  * Fetch a document's bytes from the authenticated content endpoint and expose them as a blob: URL.
@@ -90,11 +90,6 @@ const refusal = (res: Response): ErrorCode | null =>
   res.status === 503 ? 'unavailable' :
   !res.ok || mimeEssence(res.headers.get('Content-Type')) === 'text/html' ? 'unknown' : null;
 
-function authHeader(): Record<string, string> {
-  const token = tokenStorage.get()?.accessToken;
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
 export function contentUrl(kind: DocumentKind, id: string): string {
   return `${API_BASE_URL}${CONTENT_PATH[kind](id)}`;
 }
@@ -129,10 +124,7 @@ export function useDocumentBlob(
     (async () => {
       setState({ status: 'loading' });
       try {
-        const res = await fetch(contentUrl(kind, id), {
-          headers: authHeader(),
-          signal: controller.signal,
-        });
+        const res = await sessionFetch(contentUrl(kind, id), { signal: controller.signal });
 
         const code = refusal(res);
         if (code) {
@@ -213,7 +205,7 @@ export function saveBlob(blob: Blob, fileName: string): void {
 export async function saveDocument(kind: DocumentKind, id: string): Promise<void> {
   let code: ErrorCode = 'unknown';
   try {
-    const res = await fetch(contentUrl(kind, id), { headers: authHeader() });
+    const res = await sessionFetch(contentUrl(kind, id));
     const refused = refusal(res);
     if (refused) { code = refused; throw new Error(); }
     saveBlob(await res.blob(), filenameFromDisposition(res.headers.get('Content-Disposition')) ?? 'document');
@@ -254,7 +246,7 @@ export async function streamToDisk(kind: DocumentKind, id: string, fileName: str
 
   const writable = await handle.createWritable();
   try {
-    const res = await fetch(contentUrl(kind, id), { headers: authHeader() });
+    const res = await sessionFetch(contentUrl(kind, id));
     if (refusal(res) || !res.body) throw new Error('Could not start the download.');
     await res.body.pipeTo(writable);
   } catch (err) {

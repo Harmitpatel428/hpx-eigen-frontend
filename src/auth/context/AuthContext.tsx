@@ -17,6 +17,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const permissionService = useRef(new PermissionServiceImpl());
   const [status, setStatus] = useState<AuthState>(fsm.current.state);
   const [user, setUser] = useState<User | null>(null);
+  const [waitsFor, setWaitsFor] = useState<string | undefined>('anyone');
 
   // Sync FSM state to React state
   useEffect(() => {
@@ -33,11 +34,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     });
 
-    const unsubRefreshSuccess = authEventBus.subscribe(AUTH_EVENTS.REFRESH_SUCCESS, () => {
+    const refreshed = () => {
       if (fsm.current.state === 'REFRESHING') {
         fsm.current.transition('AUTHENTICATED');
       }
-    });
+    };
+    const unsubRefreshSuccess = authEventBus.subscribe(AUTH_EVENTS.REFRESH_SUCCESS, refreshed);
+    const unsubRefreshFailed = authEventBus.subscribe(AUTH_EVENTS.REFRESH_FAILED, refreshed); // LOGOUT follows if the session is over
 
     const unsubLogout = authEventBus.subscribe(AUTH_EVENTS.LOGOUT, () => {
       setUser(null);
@@ -49,6 +52,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       unsubRefreshStart();
       unsubRefreshSuccess();
+      unsubRefreshFailed();
       unsubLogout();
     };
   }, []);
@@ -73,6 +77,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
+      setWaitsFor(tokens.userId);
       try {
         fsm.current.transition('RESTORING');
         const res = await api.get('/api/v1/users/me');
@@ -88,8 +93,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           fsm.current.transition('AUTHENTICATED');
         }
-      } catch (error) {
-        if (isMounted) {
+      } catch {
+        // A session that is over was closed by services/http already, and this page is on its way to sign-in.
+        if (isMounted && (fsm.current.state as AuthState) === 'RESTORING') {
           fsm.current.transition('RESTORE_ERROR');
           fsm.current.transition('UNAUTHENTICATED');
         }
@@ -188,10 +194,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem('activeDepartmentId');
     clearStageFilter(); // fresh session starts the Sales Dashboard on "New"
     permissionService.current.clear();
+    setWaitsFor(undefined);
     authEventBus.dispatch(AUTH_EVENTS.LOGOUT);
   }, []);
 
   const logout = useCallback(async () => {
+    setWaitsFor(undefined); // before the request: its answer can be that the session is over, which signs out as well
     try {
       await api.post('/api/v1/auth/logout');
     } catch (e) {
@@ -211,11 +219,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const value = useMemo<AuthContextValue>(() => ({
     status,
     user,
+    waitsFor,
     permissions: permissionService.current,
     logout,
     logoutAll,
     refreshUser,
-  }), [status, user, logout, logoutAll, refreshUser]);
+  }), [status, user, waitsFor, logout, logoutAll, refreshUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

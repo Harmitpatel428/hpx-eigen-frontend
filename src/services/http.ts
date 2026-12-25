@@ -147,9 +147,9 @@ function createApiClient(withAuth: boolean): AxiosInstance {
 
           try {
             const currentTokens = tokenStorage.get();
-            if (!currentTokens?.refreshToken) {
-              throw new AuthenticationError('No refresh token available');
-            }
+            // The session itself is over, or there is nothing to renew it with: no need to ask.
+            const code = (error.response.data as { code?: string } | undefined)?.code;
+            if (code === 'SESSION_EXPIRED' || code === 'SESSION_REVOKED' || !currentTokens?.refreshToken) throw error;
 
             // Bare axios.post bypasses this instance's interceptors so a 401 on
             // the refresh call itself can't recurse into another refresh.
@@ -169,17 +169,18 @@ function createApiClient(withAuth: boolean): AxiosInstance {
             return instance(originalRequest);
           } catch (err) {
             processQueue(err, null);
+            authEventBus.dispatch(AUTH_EVENTS.REFRESH_FAILED, err);
 
-            // Terminal refresh failure is worth capturing (not handled noise).
-            Sentry.captureException(err);
+            // No answer, or not now: the session is fine. The person stays signed in, and the next request tries again.
+            const refused = (err as AxiosError)?.response?.status;
+            if (!refused || refused === 429 || refused >= 500) {
+              Sentry.captureException(err);
+              return Promise.reject(refused === 429 ? new RateLimitError('Too many refresh attempts', '429')
+                : refused ? new ServerError(`Server Error: ${refused}`, String(refused)) : new NetworkError((err as Error).message));
+            }
 
             tokenStorage.clear();
-            authEventBus.dispatch(AUTH_EVENTS.REFRESH_FAILED, err);
             authEventBus.dispatch(AUTH_EVENTS.LOGOUT);
-
-            if ((err as AxiosError)?.response?.status === 429) {
-              return Promise.reject(new RateLimitError('Too many refresh attempts', '429'));
-            }
             return Promise.reject(new AuthenticationError('Session expired', '401'));
           } finally {
             isRefreshing = false;

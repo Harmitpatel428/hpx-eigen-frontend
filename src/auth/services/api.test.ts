@@ -3,6 +3,9 @@ import MockAdapter from 'axios-mock-adapter';
 import { api } from './api';
 import { tokenStorage } from '../storage/tokenStorage';
 import { authEventBus, AUTH_EVENTS } from '../events/authEvents';
+import * as Sentry from '@sentry/react';
+
+vi.mock('@sentry/react', () => ({ captureException: vi.fn(), setTag: vi.fn() }));
 
 describe('Auth API Service', () => {
   let mock: MockAdapter;
@@ -80,6 +83,41 @@ describe('Auth API Service', () => {
     expect(res2.config.headers.get('Authorization')).toBe('Bearer new-access');
   });
   
+  const session = { accessToken: 'old', refreshToken: 'r', sessionId: 's1', userId: 'u1' };
+
+  it.each(['SESSION_EXPIRED', 'SESSION_REVOKED'])('signs out at once when the server says %s: nothing to renew, nothing to report', async (code) => {
+    tokenStorage.set(session);
+    mock.onGet('/resource').replyOnce(401, { code });
+    const axios = await import('axios');
+    const renew = vi.spyOn(axios.default, 'post');
+    const left = vi.fn();
+    const stop = authEventBus.subscribe(AUTH_EVENTS.LOGOUT, left);
+    vi.mocked(Sentry.captureException).mockClear();
+    await expect(api.get('/resource')).rejects.toThrow('Session expired');
+    stop();
+    expect(renew).not.toHaveBeenCalled();
+    expect(left).toHaveBeenCalledTimes(1);
+    expect(tokenStorage.get()).toBeNull();
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it.each([['the server restarts', { response: { status: 503 } }], ['the office has used up its tries', { response: { status: 429 } }], ['the line is down', new Error('Network Error')]])('keeps the person signed in when a renewal fails because %s, and tries again with the next request', async (_, problem) => {
+    tokenStorage.set(session);
+    mock.onGet('/resource').replyOnce(401, { code: 'AUTHENTICATION_FAILED' });
+    mock.onGet('/next').replyOnce(401, { code: 'AUTHENTICATION_FAILED' });
+    mock.onGet('/next').replyOnce(200, 'fine');
+    const axios = await import('axios');
+    vi.spyOn(axios.default, 'post').mockRejectedValueOnce(problem).mockResolvedValueOnce({ data: { accessToken: 'new' } });
+    const events: string[] = [];
+    const stops = [AUTH_EVENTS.LOGOUT, AUTH_EVENTS.REFRESH_FAILED].map((event) => authEventBus.subscribe(event, () => events.push(event)));
+    await expect(api.get('/resource')).rejects.toThrow();
+    expect(events).toEqual([AUTH_EVENTS.REFRESH_FAILED]);
+    expect(tokenStorage.get()).toEqual(session);
+    expect((await api.get('/next')).data).toBe('fine');
+    expect(tokenStorage.get()).toEqual({ ...session, accessToken: 'new' });
+    stops.forEach((stop) => stop());
+  });
+
   it('clears storage and dispatches logout on refresh failure', async () => {
     tokenStorage.set({ accessToken: 'old-access', refreshToken: 'bad-refresh', sessionId: 's1', userId: 'u1' });
 

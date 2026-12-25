@@ -39,7 +39,7 @@ export function SignupPage() {
 
   const post = (again = false) => form.run(async () => {
     const details = form.tidy(['companyName', 'name', 'email', 'phone', 'age', 'color']);
-    const reply = await send<{ email: string; emailSent: boolean }>('signup', { ...details, captcha: await captcha.token() });
+    const reply = await captcha.guard((token) => send<{ email: string; emailSent: boolean }>('signup', { ...details, captcha: token }));
     setMail(!reply.emailSent ? 'failed' : again ? 'again' : 'sent');
     form.setValues((all) => ({ ...all, email: reply.email, sent: 'yes' }));
   });
@@ -82,7 +82,7 @@ export function SignupPage() {
         <Seal key={settled} name={settled} color={values.color} size={112} cut="all" />
         <p>{name}</p>
       </div>
-      <form ref={form.form} className="account-form" noValidate onSubmit={post()} onFocus={captcha.warm}>
+      <form ref={form.form} className="account-form" noValidate onSubmit={post()}>
         <Problem>{form.problem}</Problem>
         <Field label="Company name" autoComplete="organization" maxLength={100} {...form.bind('companyName')} />
         <Field label="Your name" autoComplete="name" maxLength={80} {...form.bind('name')} />

@@ -2,9 +2,10 @@ import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
-import { AuthProvider, ProtectedRoute, useAuth, User } from './public';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { AuthProvider, ProtectedRoute, useAuth } from './public';
 import { tokenStorage } from './storage/tokenStorage';
+import { authEventBus, AUTH_EVENTS } from './events/authEvents';
 import { api } from './services/api';
 
 vi.mock('./services/api', () => ({
@@ -180,4 +181,73 @@ describe('Auth Integration (Phase 7)', () => {
     });
     expect(screen.queryByText('Access Denied')).not.toBeInTheDocument();
   });
+});
+
+describe('the page someone wanted when sign-in came in between', () => {
+  const to = '/leads?stage=NEW#top';
+  const Login = () => <output>{JSON.stringify(useLocation().state)}</output>;
+  const wanted = async () => JSON.parse((await screen.findByRole('status')).textContent!);
+  const open = () => render(
+    <AuthProvider>
+      <MemoryRouter initialEntries={[to]}>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/leads" element={<ProtectedRoute><p>All leads</p><Controls /></ProtectedRoute>} />
+        </Routes>
+      </MemoryRouter>
+    </AuthProvider>,
+  );
+  const signedIn = () => tokenStorage.set({ accessToken: 'a', refreshToken: 'r', sessionId: 's', userId: 'u1' });
+  // What services/http does when the server says that the session is over.
+  const over = () => { tokenStorage.clear(); authEventBus.dispatch(AUTH_EVENTS.LOGOUT); };
+
+  beforeEach(() => { tokenStorage.clear(); vi.clearAllMocks(); });
+
+  it('waits for anyone when nobody was signed in', async () => {
+    open();
+    expect(await wanted()).toEqual({ to, for: 'anyone' });
+  });
+
+  it('waits for the same person when their session ended while they were away', async () => {
+    signedIn();
+    vi.mocked(api.get).mockImplementationOnce(async () => { over(); throw new Error('Session expired'); });
+    open();
+    expect(await wanted()).toEqual({ to, for: 'u1' });
+  });
+
+  it('waits for the same person when their session ended while they worked', async () => {
+    signedIn();
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { id: 'u1' } });
+    open();
+    await screen.findByText('All leads');
+    act(over);
+    expect(await wanted()).toEqual({ to, for: 'u1' });
+  });
+
+  it.each([
+    ['', async () => ({})],
+    [', also when the server had ended the session already, as after a new password', async () => { over(); throw new Error('Session expired'); }],
+  ])('is forgotten when the person signs out%s', async (_, server) => {
+    signedIn();
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { id: 'u1' } });
+    vi.mocked(api.post).mockImplementationOnce(server);
+    open();
+    await screen.findByText('All leads');
+    act(() => screen.getByTestId('logoutBtn').click());
+    expect(await wanted()).toBeNull();
+  });
+});
+
+it.each([['works', AUTH_EVENTS.REFRESH_SUCCESS], ['fails for now', AUTH_EVENTS.REFRESH_FAILED]])('a half-written page stays while the access token is renewed, and when that %s', async (_, outcome) => {
+  tokenStorage.set({ accessToken: 'a', refreshToken: 'r', sessionId: 's', userId: 'u1' });
+  vi.mocked(api.get).mockResolvedValue({ data: { id: 'u1' } });
+  render(<AuthProvider><MemoryRouter><ProtectedRoute><input aria-label="Note" /></ProtectedRoute></MemoryRouter></AuthProvider>);
+  const note = await screen.findByLabelText<HTMLInputElement>('Note');
+  note.value = 'Client will send the GST';
+  for (const event of [AUTH_EVENTS.REFRESH_STARTED, outcome]) {
+    act(() => authEventBus.dispatch(event));
+    expect(screen.queryByLabelText('Note')).toBe(note);
+  }
+  act(() => authEventBus.dispatch(AUTH_EVENTS.REFRESH_STARTED)); // and the next renewal starts as usual
+  expect(screen.queryByLabelText('Note')).toBe(note);
 });

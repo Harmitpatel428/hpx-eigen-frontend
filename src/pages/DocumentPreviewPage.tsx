@@ -1,7 +1,8 @@
 import { useContext, useEffect, useState } from 'react';
-import { Navigate, useParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { tokenStorage } from '../auth/storage/tokenStorage';
 import { AuthContext } from '../auth/context/AuthContext';
+import type { Wanted } from '../auth/session';
 import {
   useDocumentBlob, isDocumentKind, canStreamToDisk, streamToDisk,
   type DocumentKind,
@@ -43,6 +44,8 @@ export function DocumentPreviewPage() {
   // old guarded route did. Without this, an open document survived logout on a shared machine.
   useContext(AuthContext);
   const hasToken = !!tokenStorage.get()?.accessToken;
+  const { pathname } = useLocation();
+  const [whom] = useState(() => tokenStorage.get()?.userId ?? 'anyone');
   const state = useDocumentBlob(valid ? (kind as DocumentKind) : undefined, id, hasToken);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -80,11 +83,9 @@ export function DocumentPreviewPage() {
   };
 
   // No session to send, or the server says the session is gone: go sign in, as ProtectedRoute did.
-  // ponytail: 401 -> /login is right while ACCESS_TOKEN_TTL == SESSION_LIFETIME (both 7 d, so a 401
-  // means the session itself has ended). If access tokens become shorter than sessions (planned G3),
-  // add one refresh-and-retry here before redirecting.
+  // A 401 here means that the session itself is over: sessionFetch has refreshed an old token before.
   if (!hasToken || (state.status === 'error' && state.code === 'unauthorized')) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" replace state={{ to: pathname, for: whom } satisfies Wanted} />;
   }
 
   if (!valid) {

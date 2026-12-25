@@ -36,6 +36,9 @@ export interface AuthContextValue {
   /** Authenticated user details, if available */
   user: User | null;
 
+  /** Who a page behind sign-in waits for: "anyone", the person whose session ended here, or nobody after they signed out themselves. */
+  waitsFor?: string;
+
   /** Evaluates authorization logic synchronously */
   permissions: PermissionService;
 

@@ -1,6 +1,8 @@
 /* Fields and buttons of the pages people see before they are signed in, and of the client portal. */
 .field { display: grid; gap: 6px; }
-.field-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); }
+.field-with-action { grid-template-columns: 1fr auto; }
+.field-with-action :is(input, p) { grid-column: 1 / -1; }
+.field-with-action button { grid-area: 1 / 2; }
 .field label, .choice legend { font-size: var(--text-sm); font-weight: var(--font-semibold); }
 .field input {
   width: 100%;
@@ -18,8 +20,12 @@
 .field input::placeholder { color: var(--text-secondary); }
 .field p { margin: 0; color: var(--text-secondary); font-size: var(--text-sm); }
 .field .field-error { color: var(--color-danger); }
-.field-top :is(a, button) { padding: 12px 0; margin: -12px 0; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--text-sm); text-underline-offset: 3px; cursor: pointer; }
-.field-top :is(a, button):hover { color: var(--text-primary); }
+.field button { padding: 12px 0; margin: -12px 0; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--text-sm); text-underline-offset: 3px; cursor: pointer; }
+.field button:hover { color: var(--text-primary); }
+
+.tick { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; margin-block: -10px; font-size: var(--text-sm); cursor: pointer; }
+.tick input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--text-primary); cursor: pointer; }
+[data-theme='dark'] .tick input { color-scheme: dark; }
 
 .action {
   display: inline-flex;
@@ -43,9 +49,10 @@
 .action-quiet { border-color: var(--border-strong); background: transparent; color: var(--text-primary); }
 .action-quiet:hover { background: var(--bg-muted); }
 
-:is(.field input, .field-top a, .field-top button, .action, .plain-link):focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
-.field-top :is(a, button):focus-visible { border-radius: var(--radius-sm); }
+:is(.field input, .field button, .tick input, .action, .plain-link):focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+.field button:focus-visible { border-radius: var(--radius-sm); }
 .plain-link { padding: 0; border: 0; background: none; color: var(--text-primary); font: inherit; font-weight: var(--font-semibold); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; }
 
 .problem { margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--color-danger); border-radius: var(--radius-md); font-size: var(--text-sm); }
 .captcha:empty { display: none; }
+.captcha:focus { outline: none; } /* only a place for the focus to go before the box inside it */

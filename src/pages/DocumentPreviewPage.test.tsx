@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useState, type ReactNode } from 'react';
 import { render, screen, waitFor, act } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 // Token presence is the only client-side input to this page; the server authorizes every byte.
 const auth = vi.hoisted(() => ({ token: 't' as string | null }));
 vi.mock('../auth/storage/tokenStorage', () => ({
-  tokenStorage: { get: () => (auth.token ? { accessToken: auth.token } : null) },
+  tokenStorage: { get: () => (auth.token ? { accessToken: auth.token, userId: 'u1' } : null) },
 }));
 vi.mock('../services/http', () => ({ API_BASE_URL: '' }));
 
@@ -61,6 +61,18 @@ describe('DocumentPreviewPage outside the guard', () => {
     renderAt('/documents/file/doc-1/preview');
     await waitFor(() => expect(screen.getByText('LOGIN PAGE')).toBeTruthy());
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([['anyone, when nobody was signed in', null, 'anyone'], ['the same person, when their session is over', 't', 'u1']])('the document waits for %s', async (_, token, whom) => {
+    auth.token = token;
+    vi.stubGlobal('fetch', vi.fn(async () => res(401)));
+    const Login = () => <output>{JSON.stringify(useLocation().state)}</output>;
+    render(
+      <MemoryRouter initialEntries={['/documents/file/doc-1/preview']}>
+        <Routes><Route path="/documents/:kind/:id/preview" element={<DocumentPreviewPage />} /><Route path="/login" element={<Login />} /></Routes>
+      </MemoryRouter>,
+    );
+    expect(JSON.parse((await screen.findByRole('status')).textContent!)).toEqual({ to: '/documents/file/doc-1/preview', for: whom });
   });
 
   it('on a 401 from the server, goes to /login', async () => {

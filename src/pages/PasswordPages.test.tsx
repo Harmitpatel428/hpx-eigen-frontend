@@ -6,6 +6,7 @@ import { ForgotPasswordPage } from './ForgotPasswordPage';
 import { ResetPasswordPage } from './ResetPasswordPage';
 import { VerifyEmailPage } from './VerifyEmailPage';
 import { serve } from '../account/testServer';
+import { knownDevices } from '../auth/session';
 
 const at = (path: string, page: React.ReactNode) => render(<MemoryRouter initialEntries={[path]}>{page}</MemoryRouter>);
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
@@ -51,6 +52,16 @@ describe('the link in the letter', () => {
     expect(await screen.findByRole('heading', { name: 'Your password is changed' })).toBeTruthy();
     expect(sent).toEqual([{ path: 'reset-password', body: { token: 'abc', newPassword: 'Rain-over-Pune-7' } }]);
     expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/login');
+  });
+
+  it('keeps this device known, so that signing in with the new password needs no code', async () => {
+    localStorage.clear();
+    serve({ 'reset-password': () => [200, { message: 'ok', user: { id: 'u' }, device: 'known-now' }] });
+    at('/reset-password?token=abc', <ResetPasswordPage />);
+    await userEvent.type(screen.getByLabelText('New password'), 'Rain-over-Pune-7');
+    await press('Save password');
+    await screen.findByRole('heading', { name: 'Your password is changed' });
+    expect(knownDevices()).toEqual(['known-now']);
   });
 
   it('shows the server’s own reason beside the password', async () => {

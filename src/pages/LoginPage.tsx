@@ -1,57 +1,136 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { AccountPage } from '../account/AccountPage';
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { HpxPage } from '../account/HpxPage';
 import { send } from '../account/send';
-import { enter, keepSession, knownFirm, rememberFirm, type KnownFirm, type Opened } from '../auth/session';
+import { useDetails } from '../account/useDetails';
+import { enter, keepSession, knownDevices, knownFirm, placeFor, rememberFirm, type KnownFirm, type Opened } from '../auth/session';
 import { useCaptcha } from '../forms/captcha';
 import { Field, PasswordField, Problem } from '../forms/Field';
 import { Refused } from '../forms/refused';
-import { useDetails } from '../account/useDetails';
+import { tokenStorage } from '../auth/storage/tokenStorage';
 
 type Detail = 'name' | 'phone' | 'age';
 interface Lacking { missing: Detail[]; token: string; firm: KnownFirm }
+/** This person is new on this device: a code is on its way to their email. */
+interface CodeSent { codeSent: true; token: string }
+interface Waiting { token: string; email: string; keep: boolean }
+
+const EMPTY = { email: '', password: '', code: '', name: '', phone: '', age: '' };
+/** After these answers the code is worth nothing. */
+const OVER = ['CODE_GONE', 'INVALID_CREDENTIALS', 'FIRM_CLOSED', 'ACCOUNT_DISABLED'];
+
+// The code step outlives a reload, because a phone drops the page while its owner reads the email. The password is never kept.
+const WAITING = 'hpx:sign-in';
+function kept(): Waiting | undefined {
+  try {
+    const waiting = JSON.parse(sessionStorage.getItem(WAITING) ?? 'null');
+    return waiting?.until > Date.now() ? waiting : undefined;
+  } catch { return undefined; }
+}
+function keepWaiting(waiting?: Waiting): void {
+  try {
+    if (waiting) sessionStorage.setItem(WAITING, JSON.stringify({ ...waiting, until: Date.now() + 10 * 60_000 })); // as long as the code
+    else sessionStorage.removeItem(WAITING);
+  } catch { /* no storage: a reload starts again */ }
+}
 
 export function LoginPage() {
+  const { state } = useLocation();
   const [firm, setFirm] = useState(knownFirm);
+  const [waiting, setWaiting] = useState(kept);
+  const [keep, setKeep] = useState(waiting?.keep ?? false);
   const [lacking, setLacking] = useState<Lacking>();
   const [unconfirmed, setUnconfirmed] = useState(false);
-  const [letter, setLetter] = useState(false);
+  const [letter, setLetter] = useState<'sending' | 'sent'>();
   const captcha = useCaptcha();
-  const form = useDetails({ email: '', password: '', name: '', phone: '', age: '' });
-  const { email, password } = form.values;
+  const form = useDetails({ ...EMPTY, email: waiting?.email ?? '' });
+  const { email, password, code } = form.values;
 
-  const open = async (session: Opened) => { keepSession(session); await enter(); };
+  useEffect(() => { // The second letter can go missing too.
+    if (letter !== 'sent') return;
+    const timer = setTimeout(() => setLetter(undefined), 30_000);
+    return () => clearTimeout(timer);
+  }, [letter]);
 
-  const signIn = form.run(async () => {
-    const details = form.tidy(['email'], { password: password ? null : 'Enter your password.' });
-    try {
-      const { data } = await send<{ data: Opened | Lacking }>('login', { ...details, password, asks: true, captcha: await captcha.token() });
-      if ('missing' in data) return setLacking(data);
-      await open(data);
-    } catch (error) {
-      if (error instanceof Refused && error.code === 'EMAIL_NOT_VERIFIED') { setLetter(false); return setUnconfirmed(true); }
+  useEffect(() => { // Everyone's tabs end up here when a session is over. Signing in on one of them opens the others again.
+    const elsewhere = ({ key, newValue }: StorageEvent) => {
+      const person = key === 'auth:tokens' && newValue && tokenStorage.get()?.userId;
+      if (person) void enter(placeFor(person, state));
+    };
+    window.addEventListener('storage', elsewhere);
+    return () => window.removeEventListener('storage', elsewhere);
+  }, [state]);
+
+  const wait = (next?: Waiting) => { setWaiting(next); keepWaiting(next); };
+
+  const attempt = (work: () => Promise<unknown>) => form.run(async () => {
+    try { await work(); } catch (error) {
+      if (error instanceof Refused && OVER.includes(error.code)) wait();
       throw error;
     }
   });
 
-  const complete = form.run(async () => {
+  const go = async (data: Opened | Lacking) => {
+    wait();
+    if ('missing' in data) return setLacking(data);
+    keepSession(data);
+    await enter(placeFor(data.user.id, state));
+  };
+
+  /** Email and password. Repeated for every new code. */
+  const ask = async () => {
+    const details = form.tidy(['email'], { password: password ? null : 'Enter your password.' });
+    try {
+      const { data } = await captcha.guard((token) => send<{ data: Opened | Lacking | CodeSent }>('login', { ...details, password, asks: true, keep, devices: knownDevices(), captcha: token }));
+      if (!('codeSent' in data)) return await go(data);
+      form.set('code', '');
+      wait({ token: data.token, email: details.email, keep });
+    } catch (error) {
+      if (error instanceof Refused && error.code === 'EMAIL_NOT_VERIFIED') return setUnconfirmed(true);
+      throw error;
+    }
+  };
+
+  const signIn = attempt(ask);
+
+  const sendAgain = attempt(async () => {
+    if (!password) { wait(); throw new Refused('Enter your password again to get a new code.'); } // after a reload
+    setLetter('sending');
+    try { await ask(); } catch (error) { setLetter(undefined); throw error; }
+    setLetter('sent');
+    form.form.current?.querySelector('input')?.focus();
+  });
+
+  const checkCode = attempt(async () => {
+    const digits = code.replace(/\s/g, '');
+    if (!/^\d{6}$/.test(digits)) throw new Refused('', { fields: { code: 'Enter the 6 digits from the email.' } });
+    try { await go((await send<{ data: Opened | Lacking }>('login/code', { token: waiting!.token, code: digits, keep: waiting!.keep })).data); } catch (error) {
+      if (error instanceof Refused && error.code === 'WRONG_CODE') form.set('code', '');
+      throw error;
+    }
+  });
+
+  const complete = attempt(async () => {
     const { missing, token } = lacking!;
     const details = form.tidy(missing);
-    let session: Opened;
-    try { session = (await send<{ data: Opened }>('complete-details', { token, ...details })).data; } catch (error) {
+    try { await go((await send<{ data: Opened }>('complete-details', { token, ...details })).data); } catch (error) {
       if (!(error instanceof Refused) || error.code !== 'AUTHENTICATION_FAILED') throw error;
       setLacking(undefined);
       throw new Refused('That took longer than ten minutes. Sign in again.');
     }
-    await open(session);
   });
 
-  const sendLink = form.run(async () => { await send('resend-verification', form.tidy(['email'])); setLetter(true); });
+  const sendLink = form.run(async () => {
+    const details = form.tidy(['email']);
+    await captcha.guard((token) => send('resend-verification', { ...details, captcha: token }));
+    setLetter('sent');
+  });
+  const startAgain = (values = form.values) => form.run(async () => { wait(); setUnconfirmed(false); setLetter(undefined); form.setValues(values); });
 
   if (lacking) {
     const { missing } = lacking;
     return (
-      <AccountPage firm={lacking.firm} title={missing.length === 1 ? 'One detail is missing' : `${missing.length === 2 ? 'Two' : 'Three'} details are missing`} lead={`${lacking.firm.name} needs them for everyone who works here. You are asked once.`}>
+      <HpxPage title={missing.length === 1 ? 'One detail is missing' : `${missing.length === 2 ? 'Two' : 'Three'} details are missing`} lead={`${lacking.firm.name} needs ${missing.length === 1 ? 'it' : 'them'} from everyone who works here. You are asked once.`}>
         <form key="details" ref={form.form} className="account-form" noValidate onSubmit={complete}>
           <Problem>{form.problem}</Problem>
           {missing.includes('name') && <Field label="Your name" autoComplete="name" maxLength={80} {...form.bind('name')} />}
@@ -59,38 +138,59 @@ export function LoginPage() {
           {missing.includes('age') && <Field label="Age" className="field-short" inputMode="numeric" autoComplete="off" maxLength={3} hint="You must be 18 or over to use this account." {...form.bind('age')} />}
           <button className="action" aria-busy={form.busy}>{form.busy ? 'Saving…' : 'Continue'}</button>
         </form>
-      </AccountPage>
+      </HpxPage>
     );
   }
 
   if (unconfirmed) {
     return (
-      <AccountPage firm={firm} title="Confirm your email first" lead={<>Open the link we sent to <strong>{email}</strong>, then sign in.</>}>
+      <HpxPage title="Confirm your email first" lead={<>Open the link we sent to <strong>{email}</strong>, then sign in.</>}>
         <div className="account-actions">
           <Problem>{form.problem}</Problem>
           <p className="account-fine" role="status">{letter && !form.busy ? 'A new link is on its way. It can take a minute.' : ''}</p>
+          {captcha.box}
           <button type="button" className="action" aria-busy={form.busy} onClick={sendLink}>{form.busy ? 'Sending…' : 'Send a new link'}</button>
-          <button type="button" className="action action-quiet" onClick={() => setUnconfirmed(false)}>Back to sign in</button>
+          <button type="button" className="action action-quiet" onClick={startAgain()}>Back to sign in</button>
         </div>
-      </AccountPage>
+      </HpxPage>
+    );
+  }
+
+  if (waiting) {
+    return (
+      <HpxPage title="Check your email" lead={<>We sent a 6-digit code to <strong>{waiting.email}</strong>. We ask once on every new device.</>}>
+        <form key="code" ref={form.form} className="account-form" noValidate onSubmit={checkCode}>
+          <Problem>{form.problem}</Problem>
+          <Field label="Code" className="hpx-code" inputMode="numeric" autoComplete="one-time-code" maxLength={20} autoFocus aria-describedby="lead" {...form.bind('code')} />
+          {captcha.box}
+          <button className="action" aria-busy={form.busy}>{form.busy && letter !== 'sending' ? 'Checking…' : 'Sign in'}</button>
+          <p className="account-links account-fine">
+            <span role="status">
+              {letter === 'sent' ? 'A new code is on its way.' : <button type="button" className="plain-link" onClick={sendAgain}>{letter ? 'Sending…' : 'Send a new code'}</button>}
+            </span>
+            <button type="button" className="plain-link" onClick={startAgain(EMPTY)}>Use another email</button>
+          </p>
+        </form>
+      </HpxPage>
     );
   }
 
   return (
-    <AccountPage firm={firm} title={firm ? `Sign in to ${firm.name}` : 'Sign in'}>
-      <form key="sign-in" ref={form.form} className="account-form" noValidate onSubmit={signIn} onFocus={captcha.warm}>
+    <HpxPage title={firm ? 'Welcome back' : 'Sign in'} firm={firm?.name}>
+      <form key="sign-in" ref={form.form} className="account-form" noValidate onSubmit={signIn}>
         <Problem>{form.problem}</Problem>
         <Field label="Email" type="email" inputMode="email" autoComplete="username" maxLength={254} {...form.bind('email')} />
         <PasswordField label="Password" autoComplete="current-password" {...form.bind('password')} />
         {captcha.box}
+        <label className="tick"><input type="checkbox" checked={keep} onChange={(event) => setKeep(event.target.checked)} />Keep me signed in for 30 days</label>
         <button className="action" aria-busy={form.busy}>{form.busy ? 'Signing in…' : 'Sign in'}</button>
         <p className="account-links account-fine">
           <Link className="plain-link" to="/forgot-password" state={{ email }}>Forgot password?</Link>
           {firm
-            ? <button type="button" className="plain-link" onClick={() => { rememberFirm(null); setFirm(null); }}>Not {firm.name}?</button>
+            ? <button type="button" className="plain-link" onClick={() => { rememberFirm(null); setFirm(null); }}>Not your firm?</button>
             : <Link className="plain-link" to="/signup">Open a firm account</Link>}
         </p>
       </form>
-    </AccountPage>
+    </HpxPage>
   );
 }

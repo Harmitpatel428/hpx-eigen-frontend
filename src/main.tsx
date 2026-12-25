@@ -26,9 +26,9 @@ Sentry.init({
   }
 });
 
-// The tab is the firm's from the start, not only once the server has answered.
+// The tab is the firm's from the start, not only once the server has answered. The sign-in page is HPX Eigen's.
 const firm = knownFirm()
-if (firm) { document.title = firm.name; tabIcon(firm) }
+if (firm && window.location.pathname !== '/login') { document.title = firm.name; tabIcon(firm) }
 
 createRoot(document.getElementById('root')!).render(
   <Sentry.ErrorBoundary fallback={<p>An error occurred.</p>}>

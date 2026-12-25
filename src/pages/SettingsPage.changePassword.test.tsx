@@ -16,6 +16,7 @@ import { authEventBus, AUTH_EVENTS } from '../auth/events/authEvents';
 import { api } from '../services/http';
 import { toast } from '../components/notifications/notify';
 import { SettingsPage } from './SettingsPage';
+import { knownDevices } from '../auth/session';
 
 vi.mock('../services/http', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
 vi.mock('../components/notifications/notify', () => ({
@@ -64,6 +65,15 @@ describe('Security tab: changing the password signs you out', () => {
     expect(logoutEvent).toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalledWith('Password changed. Please sign in again.');
     unsub();
+  });
+
+  it('keeps this device known through the sign-out, so that the next sign-in needs no code', async () => {
+    localStorage.clear();
+    post.mockResolvedValue({ data: { success: true, sessionsInvalidated: 1, user: { id: 'u' }, device: 'known-now' } });
+    await openSecurity();
+    await fillAndSubmit();
+    await waitFor(() => expect(tokenStorage.get()).toBeNull());
+    expect(knownDevices()).toEqual(['known-now']);
   });
 
   it('a dead /auth/logout (401) still tears down — logout swallows it by design', async () => {

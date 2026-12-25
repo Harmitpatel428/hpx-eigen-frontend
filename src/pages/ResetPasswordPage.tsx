@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AccountPage } from '../account/AccountPage';
 import { DeadLink, type Dead } from '../account/link';
 import { send } from '../account/send';
-import { knownFirm } from '../auth/session';
+import { knownFirm, rememberDevice, type Opened } from '../auth/session';
 import { passwordProblem, PASSWORD_RULE } from '../domain/password';
 import { PasswordField, Problem } from '../forms/Field';
 import { Refused } from '../forms/refused';
@@ -22,7 +22,8 @@ export function ResetPasswordPage() {
     const weak = passwordProblem(form.values.password);
     if (weak) throw new Refused('', { fields: { password: weak } });
     try {
-      await send('reset-password', { token, newPassword: form.values.password });
+      const { user, device } = await send<Partial<Opened>>('reset-password', { token, newPassword: form.values.password });
+      rememberDevice(user?.id, device);
       setState('done');
     } catch (error) {
       if (error instanceof Refused && error.code in REASONS) return setState('gone');

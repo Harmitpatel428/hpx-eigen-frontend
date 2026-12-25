@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Download } from 'lucide-react';
 import { toast } from '../notifications/notify';
-import { tokenStorage } from '../../auth/storage/tokenStorage';
 import { API_BASE_URL } from '../../services/http';
+import { sessionFetch } from '../../services/sessionFetch';
 import { filenameFromDisposition, mimeEssence, saveBlob } from '../../hooks/useDocumentBlob';
 
 const UNFINISHED = 'The download did not finish. Try again, or download the files one at a time.';
@@ -27,10 +27,7 @@ export function DownloadAllButton({ caseId, docCount, department = 'documentatio
   const run = async () => {
     setProgress(0);
     try {
-      const token = tokenStorage.get()?.accessToken;
-      const res = await fetch(`${API_BASE_URL}/api/v1/${department}/cases/${caseId}/documents/download-all`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
+      const res = await sessionFetch(`${API_BASE_URL}/api/v1/${department}/cases/${caseId}/documents/download-all`);
       if (!res.ok || !res.body) {
         toast.error(res.status === 409 ? 'This case has no documents to download.' : 'Could not prepare the download.');
         return;

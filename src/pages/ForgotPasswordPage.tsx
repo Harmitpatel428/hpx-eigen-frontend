@@ -16,7 +16,7 @@ export function ForgotPasswordPage() {
 
   const post = form.run(async () => {
     const details = form.tidy(['email']);
-    await send('forgot-password', { ...details, captcha: await captcha.token() });
+    await captcha.guard((token) => send('forgot-password', { ...details, captcha: token }));
     form.set('email', details.email);
     setLetters((n) => n + 1);
   });
@@ -37,7 +37,7 @@ export function ForgotPasswordPage() {
   }
   return (
     <AccountPage firm={firm} title="Forgot your password?" lead="Enter your email. We send you a link to choose a new one.">
-      <form ref={form.form} className="account-form" noValidate onSubmit={post} onFocus={captcha.warm}>
+      <form ref={form.form} className="account-form" noValidate onSubmit={post}>
         <Problem>{form.problem}</Problem>
         <Field label="Email" type="email" inputMode="email" autoComplete="username" maxLength={254} {...form.bind('email')} />
         {captcha.box}
