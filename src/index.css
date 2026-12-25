@@ -803,7 +803,7 @@ button.fact:active { opacity: 0.7; }
 [data-mode="velocity"] .tt-lines:not(.is-won) { opacity: 0; }
 /* Solid tones, not transparency: hundreds of see-through lines on top of each other add up to black. */
 .tt-lines path { stroke: color-mix(in srgb, var(--text-primary) 50%, var(--bg-app)); stroke-width: 1.5; stroke-linejoin: round; transition: d var(--transition-smooth), stroke-width var(--transition-smooth); }
-.tt-lines .is-rest { stroke: color-mix(in srgb, var(--text-primary) 24%, var(--bg-app)); stroke-width: 1; }
+.tt-lines .is-rest { stroke: color-mix(in srgb, var(--text-primary) 24%, var(--bg-app)); stroke-width: 1; transition: none; } /* one path of hundreds of lines: moving it holds up the next press */
 .tt-lines .is-undated, .tt-pick .is-undated { stroke-dasharray: 1 4; stroke-linecap: round; }
 .tt-canvas pattern { fill: color-mix(in srgb, var(--text-primary) 34%, var(--bg-app)); }
 .tt-lines .is-now { stroke: var(--text-primary); }

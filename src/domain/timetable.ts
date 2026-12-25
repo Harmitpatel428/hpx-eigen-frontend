@@ -68,16 +68,14 @@ export function months(now: string, days: number): { ago: number; name: string }
   return out;
 }
 
-/** Which station the client stood at `ago` days ago; undefined before the first one. */
-const standing = (j: Journey, ago: number) => j.path.findLast(s => s[0] >= ago)?.[1];
-
-/** How many clients stood at each station at the close of each day: `[back][station]`. */
+/** How many clients stood at each station at the close of each day: `[back][station]`. Every path is walked once, from its last step back. */
 export function standingByDay(data: JourneyData): Record<string, number>[] {
-  return Array.from({ length: data.days + 1 }, (_, back) => {
-    const at: Record<string, number> = {}, ago = closeOf(data.now, back);
-    for (const j of data.journeys) { const s = standing(j, ago); if (s) at[s] = (at[s] ?? 0) + 1; }
-    return at;
-  });
+  const closes = Array.from({ length: data.days + 1 }, (_, back) => closeOf(data.now, back)), days = closes.map((): Record<string, number> => ({}));
+  for (const { path } of data.journeys) for (let i = path.length - 1, back = 0; i >= 0; i--) {
+    const [ago, s] = path[i];
+    for (; closes[back] <= ago; back++) days[back][s] = (days[back][s] ?? 0) + 1;
+  }
+  return days;
 }
 
 /* ─── Drawing ──────────────────────────────────────────────────────────── */
@@ -251,7 +249,9 @@ const gap = (mark: { x: number; y: number }, s: Box) => Math.hypot(Math.max(s.fr
  */
 export function placeWords(words: Word[], o: { width: number; dotted: Point[][]; taken: Box[]; marks?: Point[] }): PlacedWord[] {
   const taken = [...o.taken], spoke: Word[] = [], sorted = [...words].sort((a, b) => b.x - a.x || b.y - a.y);
-  const speaks = (w: Word, i: number) => i === sorted.findIndex(s => s.kind === w.kind) || words.filter(s => s.kind === w.kind).length <= 12;
+  const kinds = new Map<WordKind, { first: Word; n: number }>();
+  for (const w of sorted) { const k = kinds.get(w.kind); if (k) k.n++; else kinds.set(w.kind, { first: w, n: 1 }); }
+  const speaks = (w: Word) => { const k = kinds.get(w.kind)!; return k.n <= 12 || w === k.first; };
   const bare = (w: Word, text: string) => text === w.kind || w.kind === 'undated';
   /** Would the word here cover someone else's mark, or say again what was just said at this spot? */
   const covers = (w: Word, s: PlacedWord) => {

@@ -284,7 +284,8 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
 
   const [chosen, setMode] = useState<TimetableMode>('all');
   const [back, setBack] = useState(0);
-  const mode = back ? 'all' : chosen;
+  // The pressed figure answers first, the drawing follows.
+  const wanted = back ? 'all' : chosen, mode = useDeferredValue(wanted);
 
   /** On desktop the lines of each department's note as the browser laid them out, one digit each. They are read again only when the words change, so a web font that comes late moves no row. */
   const [lines, setLines] = useState('111'), read = useRef('');
@@ -486,7 +487,7 @@ export const Timetable: React.FC<{ line?: ClientLineData; /** The rest of the pa
     <section ref={section} className="timetable" aria-labelledby="timetable" hidden={!ready} aria-busy={ready && !showRows}
       data-mode={mode} style={{ '--digits': `${digits}ch` } as React.CSSProperties}>
       {failed.map(p => <LoadError key={p.what} what={p.what} onRetry={() => { void p.q.refetch(); }} />)}
-      {m ? <Figures m={m} mode={mode} onMode={drawing ? show : undefined} past={past} /> : can.sales && metrics.isPending && <div className="tt-figures" />}
+      {m ? <Figures m={m} mode={wanted} onMode={drawing ? show : undefined} past={past} /> : can.sales && metrics.isPending && <div className="tt-figures" />}
       <div className="tt-head">
         <h2 id="timetable" className="overview-title">The last 90 days</h2>
         {can.docs && <CaseBox journeys={data?.journeys} onFound={() => { if (mode !== 'all') show('all'); }} />}
