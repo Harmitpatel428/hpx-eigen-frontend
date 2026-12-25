@@ -904,8 +904,11 @@ button.fact:active { opacity: 0.7; }
   .tt-worth { grid-column: 2; margin: 0; }
   .tt-more { height: 204px; line-height: 40px; }
   .tt-more a { padding: 12px 0; white-space: nowrap; }
-  .tt-foot { align-items: flex-start; position: sticky; bottom: 0; background: var(--bg-app); min-height: 92px; padding: var(--space-2) 0; }
+  /* As wide as the drawing it covers, and down to the edge: it would stop at the page's padding, which is 32 px, and 16 px on a phone. */
+  .tt-foot { align-items: flex-start; position: sticky; bottom: -32px; background: var(--bg-app); min-height: 92px; margin: var(--space-2) -16px 0; padding: var(--space-2) 16px; }
 }
+@media (max-width: 767px) { .tt-foot { bottom: -16px; } }
+@media (max-height: 480px) { .tt-foot { position: static; } } /* pinned, it would hide the drawing */
 @media (max-width: 899px) and (hover: hover) { .line-scroll, .tt-plot { scrollbar-width: thin; } }
 @media (max-width: 639px) {
   .overview-lead { min-height: 176px; }
