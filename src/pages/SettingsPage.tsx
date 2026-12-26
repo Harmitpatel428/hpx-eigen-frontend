@@ -492,11 +492,11 @@ function SecurityTab() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      toast.success('Password changed. Please sign in again.');
       // The server revoked every session, this one included, so the access token we still
       // hold is already dead. Reuse logout() for the teardown + redirect: its /auth/logout
-      // call 401s now, which it already swallows by design.
+      // call 401s now, which counts as signed out.
       await logout();
+      toast.success('Password changed. Please sign in again.'); // after logout(), which takes all notices off the screen
     } catch (err: any) {
       const msg = err?.response?.data?.message || 'Failed to change password';
       toast.error(msg);

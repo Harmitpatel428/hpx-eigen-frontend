@@ -30,10 +30,12 @@ describe('AuthContext', () => {
   beforeEach(() => {
     tokenStorage.clear();
     vi.clearAllMocks();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}'))); // signing out: see signOut.test.tsx
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it('App startup restores session successfully', async () => {
@@ -91,7 +93,6 @@ describe('AuthContext', () => {
   it('Logout updates FSM and clears user', async () => {
     tokenStorage.set({ accessToken: 'a', refreshToken: 'r', sessionId: 's', userId: 'u' });
     vi.mocked(api.get).mockResolvedValueOnce({ data: { id: 'user1' } });
-    vi.mocked(api.post).mockResolvedValueOnce({}); // logout api call
 
     render(
       <AuthProvider>
@@ -163,16 +164,16 @@ describe('AuthContext', () => {
     expect(screen.getByTestId('user').textContent).toBe('user1');
   });
 
-  it('single-device logout is unchanged: logout endpoint, teardown, swallows transport errors', async () => {
+  it('single-device logout: one LOGOUT event, and only this session, even when the server cannot be reached', async () => {
     await renderAuthenticated();
     const logoutSpy = vi.fn();
     authEventBus.subscribe(AUTH_EVENTS.LOGOUT, logoutSpy);
-    vi.mocked(api.post).mockRejectedValueOnce(new Error('network'));
+    vi.mocked(fetch).mockRejectedValue(new TypeError('network'));
 
     act(() => { screen.getByTestId('logout').click(); });
 
     await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('UNAUTHENTICATED'));
-    expect(api.post).toHaveBeenCalledWith('/api/v1/auth/logout');
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/api\/v1\/auth\/logout$/), expect.anything());
     expect(tokenStorage.get()).toBeNull();
     expect(logoutSpy).toHaveBeenCalledTimes(1);
   });

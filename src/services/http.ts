@@ -44,6 +44,9 @@ const processQueue = (error: unknown, token: string | null = null) => {
   failedQueue = [];
 };
 
+/** `_session`: the one it was sent in. */
+type Sent = InternalAxiosRequestConfig & { _retry?: boolean; _session?: string };
+
 function createApiClient(withAuth: boolean): AxiosInstance {
   const instance = axios.create({
     baseURL: API_BASE_URL,
@@ -56,7 +59,7 @@ function createApiClient(withAuth: boolean): AxiosInstance {
 
   // --- Request interceptor ---
   instance.interceptors.request.use(
-    (config: InternalAxiosRequestConfig) => {
+    (config: Sent) => {
       if (!config.headers.has('X-Correlation-ID')) {
         const correlationId =
           typeof crypto !== 'undefined' && crypto.randomUUID
@@ -72,6 +75,7 @@ function createApiClient(withAuth: boolean): AxiosInstance {
 
       if (withAuth && !isAuthEndpoint) {
         const tokens = tokenStorage.get();
+        config._session = tokens?.sessionId;
         if (tokens?.accessToken) {
           config.headers.set('Authorization', `Bearer ${tokens.accessToken}`);
         }
@@ -97,7 +101,7 @@ function createApiClient(withAuth: boolean): AxiosInstance {
     instance.interceptors.response.use(
       (response) => response,
       async (error: AxiosError) => {
-        const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
+        const originalRequest = error.config as Sent;
 
         // Network errors (offline, DNS, timeout) have no response.
         if (!error.response) {
@@ -126,6 +130,11 @@ function createApiClient(withAuth: boolean): AxiosInstance {
           if (isAuthEndpoint) {
             return Promise.reject(new AuthenticationError('Authentication failed', '401'));
           }
+
+          // Signed out since then, and perhaps the next person is in: their session is not touched.
+          const left = () => tokenStorage.get()?.sessionId !== originalRequest._session;
+          const signedOut = () => new AuthenticationError('Signed out', '401');
+          if (left()) return Promise.reject(signedOut());
 
           // Concurrent 401s queue behind the single in-flight refresh.
           if (isRefreshing) {
@@ -156,6 +165,7 @@ function createApiClient(withAuth: boolean): AxiosInstance {
               refreshToken: currentTokens.refreshToken,
             });
 
+            if (left()) throw error;
             const accessToken = res.data.accessToken;
             const refreshToken = res.data.refreshToken ?? currentTokens.refreshToken;
             tokenStorage.set({ ...currentTokens, accessToken, refreshToken });
@@ -168,6 +178,7 @@ function createApiClient(withAuth: boolean): AxiosInstance {
           } catch (err) {
             processQueue(err, null);
             authEventBus.dispatch(AUTH_EVENTS.REFRESH_FAILED, err);
+            if (left()) return Promise.reject(signedOut());
 
             // No answer, or not now: the session is fine. The person stays signed in, and the next request tries again.
             const refused = (err as AxiosError)?.response?.status;

@@ -80,10 +80,10 @@ export function DepartmentProvider({ children }: { children: React.ReactNode }) 
   }, [activeDepartmentId, queryClient, navigate]);
 
   useEffect(() => {
-    // On logout, cancel + drop in-flight queries so nothing retries post-logout.
+    // On logout, cancel + drop everything fetched or waiting to be saved, so nothing retries post-logout.
     const unsubscribe = authEventBus.subscribe(AUTH_EVENTS.LOGOUT, () => {
       queryClient.cancelQueries();
-      queryClient.removeQueries();
+      queryClient.clear();
     });
     return unsubscribe;
   }, [queryClient]);

@@ -4,11 +4,16 @@ import { AuthMachine } from '../machine/authMachine';
 import { authEventBus, AUTH_EVENTS } from '../events/authEvents';
 import { tokenStorage } from '../storage/tokenStorage';
 import { rememberFirm } from '../session';
+import { endSession } from '../endSession';
 import { api } from '../services/api';
 import { PermissionServiceImpl } from '../services/PermissionServiceImpl';
 import { clearStageFilter } from '../../utils/salesDashboardPrefs';
+import { toast } from '../../components/notifications/notify';
 
 const NO_SESSION = /^\/(login|signup|welcome|verify-email|accept-invite|forgot-password|reset-password|mandate\/upload)(\/|$)/;
+
+/** The session on this device. An answer that comes after it has changed belongs to someone who has left. */
+const sessionNow = () => tokenStorage.get()?.sessionId;
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -43,6 +48,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const unsubRefreshFailed = authEventBus.subscribe(AUTH_EVENTS.REFRESH_FAILED, refreshed); // LOGOUT follows if the session is over
 
     const unsubLogout = authEventBus.subscribe(AUTH_EVENTS.LOGOUT, () => {
+      toast.dismiss(); // they can name clients
       setUser(null);
       if (fsm.current.state !== 'UNAUTHENTICATED') {
         fsm.current.transition('UNAUTHENTICATED');
@@ -81,7 +87,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         fsm.current.transition('RESTORING');
         const res = await api.get('/api/v1/users/me');
-        if (isMounted) {
+        if (isMounted && sessionNow() === tokens.sessionId) {
           // Unwrap { success, data: { id, email, name, permissions, roles, ... } }
           const userData = (res.data as any)?.data ?? res.data;
           const perms = userData?.permissions || {};
@@ -117,8 +123,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // By standard, storage events only fire for OTHER tabs.
       // But we robustly check the key and state.
       if (e.key === 'auth:tokens') {
-        // If newValue is null, tokens were cleared -> LOGOUT
-        if (!e.newValue) {
+        // Tokens were cleared, or someone else signed in -> LOGOUT
+        if (!e.newValue || (e.oldValue && JSON.parse(e.newValue).userId !== JSON.parse(e.oldValue).userId)) {
           if (fsm.current.state !== 'UNAUTHENTICATED') {
             clearTimeout(timeoutId);
             timeoutId = setTimeout(() => {
@@ -138,6 +144,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
+  // Back can show a page as the browser kept it: with clients on it, although the person has signed out since.
+  useEffect(() => {
+    let left: string | undefined;
+    const leave = () => { left = sessionNow(); };
+    const back = ({ persisted }: PageTransitionEvent) => {
+      if (!persisted || sessionNow() === left) return;
+      document.body.replaceChildren();
+      window.location.reload();
+    };
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('pageshow', back);
+    return () => { window.removeEventListener('pagehide', leave); window.removeEventListener('pageshow', back); };
+  }, []);
+
   // Throttle floor for the tab-focus refresh below. The 5-minute interval and the
   // boot restore are NOT throttled — only the visibilitychange path, which otherwise
   // fires a full /users/me (4-level nested include) on every single alt-tab.
@@ -145,8 +165,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const refreshUser = useCallback(async () => {
     lastRefreshAt.current = Date.now();
+    const session = sessionNow();
     try {
       const res = await api.get('/api/v1/users/me');
+      if (sessionNow() !== session) return;
       const userData = (res.data as any)?.data ?? res.data;
       const perms = userData?.permissions || {};
       const roles = userData?.roles || [];
@@ -199,18 +221,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const logout = useCallback(async () => {
-    setWaitsFor(undefined); // before the request: its answer can be that the session is over, which signs out as well
-    try {
-      await api.post('/api/v1/auth/logout');
-    } catch (e) {
-      // Ignore transport errors on logout
-    } finally {
-      clearLocalAuthState();
-    }
+    const tokens = tokenStorage.get();
+    clearLocalAuthState();
+    if (tokens) void endSession(tokens); // the screen is empty before the server has answered
   }, [clearLocalAuthState]);
 
-  // Deliberately NOT swallowing errors (unlike logout): this makes a claim about
-  // OTHER devices, so a failed call must leave the user signed in and report it.
+  // Unlike logout, this waits for the server: it makes a claim about OTHER devices,
+  // so a failed call must leave the user signed in and report it.
   const logoutAll = useCallback(async () => {
     await api.post('/api/v1/auth/logout-all');
     clearLocalAuthState();

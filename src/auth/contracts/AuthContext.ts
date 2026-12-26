@@ -42,12 +42,12 @@ export interface AuthContextValue {
   /** Evaluates authorization logic synchronously */
   permissions: PermissionService;
 
-  /** Initiates the strict logout flow */
+  /** This device forgets the person at once. The server is told in the background, and a notice says when it has ended the session. */
   logout: () => Promise<void>;
 
   /**
    * Invalidates EVERY session of the user (this device included). Unlike
-   * `logout`, errors are NOT swallowed: on failure local state is left intact
+   * `logout`, it waits for the server: on failure local state is left intact
    * and the error is rethrown. On success local state is torn down and the
    * LOGOUT event dispatched (the FSM redirect). No requests may follow success.
    */

@@ -118,6 +118,43 @@ describe('Auth API Service', () => {
     stops.forEach((stop) => stop());
   });
 
+  it.each([
+    ['nobody', null, { data: { accessToken: 'new' } }], ['nobody', null, { response: { status: 401 } }],
+    ['the next person', { ...session, sessionId: 's2', accessToken: 'hers' }, { data: { accessToken: 'new' } }], ['the next person', { ...session, sessionId: 's2', accessToken: 'hers' }, { response: { status: 401 } }],
+  ])('a renewal that ends after the sign-out changes nothing for %s', async (_, next, answer) => {
+    tokenStorage.set(session);
+    mock.onGet('/resource').reply(401, { code: 'AUTHENTICATION_FAILED' });
+    const axios = await import('axios'), left = vi.fn(), stop = authEventBus.subscribe(AUTH_EVENTS.LOGOUT, left);
+    vi.mocked(report).mockClear();
+    vi.spyOn(axios.default, 'post').mockImplementation(async () => {
+      tokenStorage.clear(); // signed out while the renewal was on its way
+      if (next) tokenStorage.set(next);
+      if ('response' in answer) throw answer;
+      return answer;
+    });
+    await expect(api.get('/resource')).rejects.toThrow();
+    stop();
+    expect(tokenStorage.get()).toEqual(next);
+    expect(left).not.toHaveBeenCalled();
+    expect(mock.history.get).toHaveLength(1);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it.each([['nobody', null], ['the next person', { ...session, sessionId: 's2', accessToken: 'hers' }]])('the answer to a request from before the sign-out changes nothing for %s', async (_, next) => {
+    tokenStorage.set(session);
+    mock.onGet('/resource').reply(() => {
+      tokenStorage.clear(); // signed out while the request was on its way
+      if (next) tokenStorage.set(next);
+      return [401, { code: 'SESSION_REVOKED' }];
+    });
+    const axios = await import('axios'), left = vi.fn(), stop = authEventBus.subscribe(AUTH_EVENTS.LOGOUT, left), renew = vi.spyOn(axios.default, 'post');
+    await expect(api.get('/resource')).rejects.toThrow();
+    stop();
+    expect(tokenStorage.get()).toEqual(next);
+    expect(left).not.toHaveBeenCalled();
+    expect(renew).not.toHaveBeenCalled();
+  });
+
   it('clears storage and dispatches logout on refresh failure', async () => {
     tokenStorage.set({ accessToken: 'old-access', refreshToken: 'bad-refresh', sessionId: 's1', userId: 'u1' });
 

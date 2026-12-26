@@ -56,6 +56,8 @@ const IntegrationApp = () => {
   );
 };
 
+afterEach(() => { vi.unstubAllGlobals(); });
+
 describe('Auth Integration (Phase 7)', () => {
   beforeEach(() => {
     tokenStorage.clear();
@@ -93,7 +95,7 @@ describe('Auth Integration (Phase 7)', () => {
     vi.mocked(api.get).mockResolvedValueOnce({
       data: { id: 'u1', email: 'test@test.com', roles: [], permissions: {} }
     });
-    vi.mocked(api.post).mockResolvedValueOnce({}); // mock /api/v1/auth/logout
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}'))); // signing out: see signOut.test.tsx
 
     render(<IntegrationApp />);
 
@@ -225,12 +227,12 @@ describe('the page someone wanted when sign-in came in between', () => {
   });
 
   it.each([
-    ['', async () => ({})],
-    [', also when the server had ended the session already, as after a new password', async () => { over(); throw new Error('Session expired'); }],
+    ['', async () => new Response('{}')],
+    [', also when the server had ended the session already, as after a new password', async () => new Response('{"code":"SESSION_REVOKED"}', { status: 401 })],
   ])('is forgotten when the person signs out%s', async (_, server) => {
     signedIn();
     vi.mocked(api.get).mockResolvedValueOnce({ data: { id: 'u1' } });
-    vi.mocked(api.post).mockImplementationOnce(server);
+    vi.stubGlobal('fetch', vi.fn(server));
     open();
     await screen.findByText('All leads');
     act(() => screen.getByTestId('logoutBtn').click());

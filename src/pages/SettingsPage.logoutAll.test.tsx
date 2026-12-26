@@ -13,7 +13,7 @@ import { SettingsPage } from './SettingsPage';
 
 vi.mock('../services/http', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
 vi.mock('../components/notifications/notify', () => ({
-  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), dismiss: vi.fn() },
 }));
 
 const post = vi.mocked(api.post);
