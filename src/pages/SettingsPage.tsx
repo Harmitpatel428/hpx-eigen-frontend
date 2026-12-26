@@ -272,8 +272,8 @@ function ProfileTab({ user, onSaved }: { user: any; onSaved: () => Promise<void>
       await api.patch('/api/v1/users/me', { firstName: firstName || null, lastName: lastName || null, phone: phone || null });
       await onSaved();
       toast.success('Profile updated');
-    } catch {
-      toast.error('Failed to save profile');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to save profile');
     } finally {
       setSaving(false);
     }
