@@ -4,6 +4,7 @@ import { HpxPage } from '../account/HpxPage';
 import { DRAFT, type Draft } from '../account/draft';
 import { send } from '../account/send';
 import { DEFAULT_COLOR } from '../brand/color';
+import { InkChoice } from '../brand/InkChoice';
 import { Seal } from '../brand/Seal';
 import { parse, prefixFrom } from '../domain/identity';
 import { useCaptcha } from '../forms/captcha';
@@ -11,7 +12,6 @@ import { Field, Problem } from '../forms/Field';
 import { useDetails } from '../account/useDetails';
 import { FileView, PortalFrame, type PortalFile, type PortalFirm } from '../portal/FileView';
 
-const INKS = { Teal: DEFAULT_COLOR, Navy: '#1E3A8A', Forest: '#1B5E3B', Burgundy: '#7F1D3A', Violet: '#4C2A85', Bronze: '#8A4B14' };
 const EMPTY: Draft = { companyName: '', name: '', email: '', phone: '', age: '', color: DEFAULT_COLOR, sent: '' };
 const AN_EXAMPLE: PortalFile = { caseNumber: '', state: 'PROCESSING', done: 3, needed: 0, late: false, expected: null, history: [], documents: null, updates: null };
 
@@ -91,19 +91,7 @@ export function SignupPage() {
         </div>
         <Field label="Email" type="email" inputMode="email" autoComplete="email" maxLength={254} {...form.bind('email')} />
         <Field label="Phone" type="tel" autoComplete="tel" maxLength={40} hint="With the country code if it is not Indian." {...form.bind('phone')} />
-        <fieldset className="choice">
-          <legend>Your firm’s colour</legend>
-          <div>
-            {Object.entries(INKS).map(([ink, color]) => (
-              <label key={ink} className="swatch" style={{ '--ink': color } as React.CSSProperties} title={ink}>
-                <input type="radio" name="color" aria-label={ink} checked={values.color === color} onChange={() => set('color', color)} /><span />
-              </label>
-            ))}
-            <label className={`swatch swatch-other ${Object.values(INKS).includes(values.color) ? '' : 'is-chosen'}`} title="Another colour">
-              <input type="color" aria-label="Another colour" value={values.color} onChange={(event) => set('color', event.target.value.toUpperCase())} /><span />
-            </label>
-          </div>
-        </fieldset>
+        <InkChoice value={values.color} onChange={(color) => set('color', color)} />
         {captcha.box}
         <button className="action" aria-busy={form.busy}>{form.busy ? 'Sending…' : 'Continue'}</button>
         <p className="account-fine">Next, we email you a link to confirm your address. Already have an account? <Link className="plain-link" to="/login">Sign in</Link></p>

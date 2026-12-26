@@ -1,0 +1,43 @@
+/* The menu behind a person's initials: who you are, what waits for you, your firm's page, your account. */
+.menu-box { position: relative; margin-left: 4px; }
+.menu-face { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: var(--radius-full); background: var(--text-primary); color: var(--bg-app); font-size: 12px; font-weight: var(--font-bold); box-shadow: 0 0 0 2px var(--bg-subtle); }
+.menu { position: absolute; z-index: 300; top: calc(100% + 10px); right: 0; width: 344px; max-height: calc(100dvh - 72px); overflow-y: auto; border: 1px solid var(--border-strong); border-radius: 18px; background: var(--surface-overlay); box-shadow: var(--shadow-overlay); font-size: var(--text-sm); animation: topbar-dropdown 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.menu-part { padding: var(--space-3) var(--space-2); }
+.menu-part + .menu-part { border-top: 1px solid var(--border-medium); }
+.menu p { color: var(--text-secondary); overflow-wrap: anywhere; }
+.menu header { padding: 20px 20px var(--space-4); }
+.menu h2 { margin-bottom: 2px; font-size: var(--text-lg); font-weight: var(--font-bold); line-height: 1.25; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.menu h3 { font-size: var(--text-sm); font-weight: var(--font-bold); overflow-wrap: anywhere; }
+.menu-part > h3 { padding: var(--space-1) var(--space-3); }
+
+.menu-row { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 36px; padding: 0 var(--space-3); border-radius: 10px; color: var(--text-primary); font-size: var(--text-sm); text-align: left; }
+.menu p.menu-row { color: var(--text-primary); }
+.menu-row > span:not(.menu-quiet) { flex: 1; min-width: 0; }
+.menu-row > svg { flex-shrink: 0; color: var(--text-secondary); }
+.menu-quiet { color: var(--text-secondary); }
+.menu-go { font-weight: var(--font-semibold); transition: background-color var(--transition-fast); }
+.menu-go .menu-quiet { font-weight: var(--font-normal); }
+.menu-go:hover { background: var(--bg-muted); }
+:root[data-theme='dark'] .menu-go:hover { background: rgba(255, 255, 255, 0.06); }
+.menu-link { padding-block: 8px; font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--text-tertiary); text-underline-offset: 3px; white-space: nowrap; }
+.menu-link:hover { text-decoration-color: currentColor; }
+.menu-link.is-late { color: var(--color-danger); }
+
+.menu-firm { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 20px; }
+.menu-firm > div { flex: 1; min-width: 0; }
+.menu-firm a { display: inline-block; color: var(--text-secondary); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.menu-firm a svg { display: inline; margin-left: 2px; vertical-align: -2px; }
+.menu-firm a:hover { color: var(--text-primary); }
+.menu-firm .btn { flex-shrink: 0; height: 32px; padding: 0 var(--space-3); border-color: var(--border-strong); font-size: var(--text-xs); }
+.menu :is(a, button):focus-visible, .menu-face:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+.menu .menu-go:focus-visible { outline-offset: -2px; }
+.menu-link:focus-visible { border-radius: var(--radius-sm); }
+
+@media (max-width: 767px) {
+  .menu { position: fixed; top: 60px; right: var(--space-3); left: var(--space-3); width: auto; }
+  .menu-row { min-height: 44px; }
+  .menu-link { padding: 12px 4px; margin-inline: -4px; }
+  .menu-firm a { padding-block: 12px; margin-block: -10px; }
+  .menu-firm .btn { height: 44px; padding-inline: var(--space-4); }
+}
+@media (prefers-reduced-motion: reduce) { .menu { animation: none; } }

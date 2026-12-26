@@ -41,7 +41,4 @@ export const crmSettingsService = {
   async setCaseEngineEnabled(enabled: boolean): Promise<void> {
     await api.post('/api/v1/settings/crm/case-operations-engine', { enabled });
   },
-  async setImpersonation(enabled: boolean): Promise<void> {
-    await api.post('/api/v1/settings/crm/impersonation', { enabled });
-  },
 };

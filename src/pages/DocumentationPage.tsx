@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { useSearchParams } from 'react-router-dom';
+import { useDueLink } from '../components/activities/dueLink';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '../components/notifications/notify';
 import { useAuth } from '../auth/context/AuthContext';
@@ -2237,6 +2238,7 @@ export function DocumentationPage() {
   const [selectedIds, setSelectedIds]     = useState<Set<string>>(new Set()); // doc-case ids (main table only)
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [view, setView] = useState<'cases' | 'activities'>('cases');
+  useDueLink(() => setView('activities'));
 
   // 400ms debounce — matches Leads page
   useEffect(() => {

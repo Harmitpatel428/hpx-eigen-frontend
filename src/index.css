@@ -568,7 +568,6 @@ ul, ol { list-style: none; }
 }
 .topbar-avatar-btn:hover { transform: scale(1.07); }
 
-.topbar-logout-btn:hover { background-color: rgba(239, 68, 68, 0.08); }
 .topbar-notif-row:hover  { background-color: var(--bg-muted); }
 
 @keyframes topbar-ping {

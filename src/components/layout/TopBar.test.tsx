@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TopBar } from './TopBar';
 import { api } from '../../services/api';
 
@@ -20,10 +21,12 @@ const NOTIFS = [
 const Where = () => <div data-testid="where">{useLocation().pathname + useLocation().search}</div>;
 
 const mount = () => render(
-  <MemoryRouter initialEntries={['/overview']}>
-    <TopBar />
-    <Routes><Route path="*" element={<Where />} /></Routes>
-  </MemoryRouter>,
+  <QueryClientProvider client={new QueryClient()}>
+    <MemoryRouter initialEntries={['/overview']}>
+      <TopBar />
+      <Routes><Route path="*" element={<Where />} /></Routes>
+    </MemoryRouter>
+  </QueryClientProvider>,
 );
 
 beforeEach(() => {

@@ -8,6 +8,7 @@ import { tokenStorage } from '../auth/storage/tokenStorage';
 import { authEventBus, AUTH_EVENTS } from '../auth/events/authEvents';
 import { api } from '../services/http';
 import { toast } from '../components/notifications/notify';
+import { MemoryRouter } from 'react-router-dom';
 import { SettingsPage } from './SettingsPage';
 
 vi.mock('../services/http', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
@@ -19,8 +20,8 @@ const post = vi.mocked(api.post);
 
 async function openSecurity() {
   tokenStorage.set({ accessToken: 'a', refreshToken: 'r', sessionId: 's', userId: 'u' });
-  vi.mocked(api.get).mockResolvedValue({ data: { id: 'user1' } });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AuthProvider><SettingsPage /></AuthProvider></QueryClientProvider>);
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/api/v1/sessions' ? [] : { id: 'user1' } }) as never);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AuthProvider><MemoryRouter><SettingsPage /></MemoryRouter></AuthProvider></QueryClientProvider>);
   await userEvent.click(await screen.findByRole('button', { name: /Security/ }));
 }
 const trigger = () => screen.getByRole('button', { name: 'Log Out from All Devices' });

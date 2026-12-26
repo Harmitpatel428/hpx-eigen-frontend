@@ -1,11 +1,16 @@
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { User, Building2, Bell, Shield, LogOut, Key, CreditCard, Users, Loader2, Check, Lock, FileText, BarChart3, SlidersHorizontal, Folder, ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { User, Building2, Shield, LogOut, Key, Users, Download, History, Landmark, Loader2, Check, Lock, FileText, BarChart3, SlidersHorizontal, Folder, ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react';
 import { useCollapsed } from '../hooks/useCollapsed';
 import { LeadIdentitySettings } from './settings/LeadIdentitySettings';
 import { MembersSettings } from './settings/MembersSettings';
 import { OrgManagement } from './settings/OrgManagement';
+import { Devices } from './settings/Devices';
+import { FirmSettings } from './settings/FirmSettings';
 import { ClientPortalSettings } from './settings/ClientPortalSettings';
+import { ActivityLog } from './settings/ActivityLog';
+import { DataExport } from './settings/DataExport';
 import { ReminderSettingsModal } from '../components/documentation/ReminderSettingsModal';
 // Relocated into Settings tabs; lazy-loaded (ProtectedApp idiom) so the heavy
 // Configuration builders don't bloat the Settings chunk.
@@ -23,14 +28,14 @@ import { toast } from '../components/notifications/notify';
 // Shared label + icon lookup so the expanded groups and the collapsed icon rail
 // render the same tab identically (single source — no triplicated markup).
 const TAB_LABELS: Record<string, string> = {
-  profile: 'Profile', notifications: 'Notifications', security: 'Security',
+  profile: 'Profile', security: 'Security', firm: 'Firm', activity: 'Activity log', export: 'Data export',
   general: 'General', members: 'Members', 'org-management': 'Organization Management',
-  billing: 'Billing', 'client-portal': 'Client Portal',
+  'client-portal': 'Client Portal',
   'documentation-setting': 'Documentation Setting', reports: 'Reports', configuration: 'Configuration',
 };
 const TAB_ICONS: Record<string, LucideIcon> = {
-  profile: User, notifications: Bell, security: Shield,
-  general: Building2, members: Key, 'org-management': Users, billing: CreditCard, 'client-portal': Lock,
+  profile: User, security: Shield, firm: Landmark, activity: History, export: Download,
+  general: Building2, members: Key, 'org-management': Users, 'client-portal': Lock,
   'documentation-setting': FileText, reports: BarChart3, configuration: SlidersHorizontal,
 };
 
@@ -61,7 +66,8 @@ function SettingsTabButton({ tab, active, collapsed, onClick }: { tab: string; a
 }
 
 export function SettingsPage() {
-  const [activeTab, setActiveTab] = useState('profile');
+  const [params, setParams] = useSearchParams();
+  const setActiveTab = (tab: string) => setParams({ tab });
   const [docOpen, setDocOpen] = useState(false);
   const [navCollapsed, setNavCollapsed] = useCollapsed('hpx:ui:v1:settingsNavCollapsed');
   const [showPulse, setShowPulse] = useState<boolean>(() => {
@@ -82,12 +88,14 @@ export function SettingsPage() {
     permissions.can('case-engine:manage') ||
     (!!engineSettings?.caseOperationsEngineEnabled && permissions.canAny(['case-field:view', 'case-type:view']));
 
+  const ownsFirm = permissions.can('firm:manage');
   const workspaceTabs = [
+    ...(ownsFirm ? ['firm', 'client-portal'] : []),
     'general',
     ...(permissions.can('user:view') ? ['members'] : []),
     ...(permissions.can('role:manage') ? ['org-management'] : []),
-    'billing',
-    'client-portal',
+    ...(permissions.can('audit:view') ? ['activity'] : []),
+    ...(permissions.can('firm:export') ? ['export'] : []),
   ];
 
   // "Document" group — the relocated controls, each behind its original gate.
@@ -97,11 +105,14 @@ export function SettingsPage() {
     ...(canConfig ? ['configuration'] : []),
   ];
 
+  // The tab stands in the address. One that this person may not open, or that does not exist, is their profile.
+  const asked = params.get('tab') ?? '', activeTab = [...workspaceTabs, ...documentTabs, 'security'].includes(asked) ? asked : 'profile';
+
   // Embedded full pages (Configuration/Reports) render their own 240px sub-nav,
   // so they need the full width or they get squeezed. Keep org-management at 1280.
   const maxW = (activeTab === 'configuration' || activeTab === 'reports')
     ? 'none'
-    : (activeTab === 'org-management' ? 1280 : 1000);
+    : (['org-management', 'firm', 'client-portal'].includes(activeTab) ? 1280 : 1000);
 
   return (
     <div className="settings-page" style={{ display: 'flex', gap: 'var(--space-16)', maxWidth: maxW }}>
@@ -109,7 +120,7 @@ export function SettingsPage() {
       <div className="settings-pick">
         <h1 className="type-h1">Settings</h1>
         <select className="input" aria-label="Settings section" value={activeTab} onChange={e => setActiveTab(e.target.value)}>
-          {([['Personal', ['profile', 'notifications', 'security']], ['Workspace', workspaceTabs], ['Documentation', documentTabs]] as const).map(([group, tabs]) => tabs.length > 0 && (
+          {([['Personal', ['profile', 'security']], ['Workspace', workspaceTabs], ['Documentation', documentTabs]] as const).map(([group, tabs]) => tabs.length > 0 && (
             <optgroup key={group} label={group}>
               {tabs.map(tab => <option key={tab} value={tab}>{TAB_LABELS[tab] ?? tab}</option>)}
             </optgroup>
@@ -139,13 +150,13 @@ export function SettingsPage() {
           {navCollapsed ? (
             // Flat icon rail: every tab (incl. the Documentation group's items) as an
             // icon + tooltip; headings/chevron omitted. Nav + active highlight preserved.
-            ['profile', 'notifications', 'security', ...workspaceTabs, ...documentTabs].map(tab => (
+            ['profile', 'security', ...workspaceTabs, ...documentTabs].map(tab => (
               <SettingsTabButton key={tab} tab={tab} active={activeTab === tab} collapsed onClick={() => setActiveTab(tab)} />
             ))
           ) : (
             <>
               <div className="type-micro" style={{ padding: '0 var(--space-3)', marginBottom: 'var(--space-2)' }}>Personal</div>
-              {['profile', 'notifications', 'security'].map(tab => (
+              {['profile', 'security'].map(tab => (
                 <SettingsTabButton key={tab} tab={tab} active={activeTab === tab} collapsed={false} onClick={() => setActiveTab(tab)} />
               ))}
 
@@ -208,7 +219,6 @@ export function SettingsPage() {
               <p className="type-body" style={{ marginBottom: 'var(--space-8)', color: 'var(--text-secondary)' }}>Organization-wide workspace settings.</p>
             </section>
             <LeadIdentitySettings />
-            <AdminAccountAccessSettings />
           </div>
         )}
 
@@ -216,7 +226,13 @@ export function SettingsPage() {
 
         {activeTab === 'org-management' && <OrgManagement />}
 
+        {activeTab === 'firm' && <FirmSettings />}
+
         {activeTab === 'client-portal' && <ClientPortalSettings />}
+
+        {activeTab === 'activity' && <ActivityLog />}
+
+        {activeTab === 'export' && <DataExport />}
 
         {activeTab === 'documentation-setting' && <DocumentationSettingTab firmName={user?.firm?.name ?? ''} onDone={() => setActiveTab('general')} />}
 
@@ -226,13 +242,6 @@ export function SettingsPage() {
 
         {activeTab === 'configuration' && (
           <Suspense fallback={<Loader2 className="animate-spin" size={20} />}><ConfigurationPage /></Suspense>
-        )}
-
-        {!['profile', 'general', 'members', 'org-management', 'security', 'client-portal', 'documentation-setting', 'reports', 'configuration'].includes(activeTab) && (
-          <div style={{ padding: 'var(--space-24) 0', textAlign: 'center' }}>
-            <h2 className="type-title" style={{ marginBottom: 'var(--space-2)' }}>Coming Soon</h2>
-            <p className="type-body" style={{ color: 'var(--text-tertiary)' }}>This settings panel is being rebuilt.</p>
-          </div>
         )}
       </div>
     </div>
@@ -551,10 +560,11 @@ function SecurityTab() {
       </section>
 
       <section>
-        <h2 className="type-h1" style={{ marginBottom: 'var(--space-2)' }}>Sessions</h2>
+        <h2 className="type-h1" style={{ marginBottom: 'var(--space-2)' }}>Signed-in devices</h2>
         <p className="type-body" style={{ marginBottom: 'var(--space-6)' }}>
-          Sign out of every device where you are logged in, including this one.
+          One you do not know, or a phone you lost? Sign it out here, then change your password.
         </p>
+        <div className="settings-tab" style={{ marginBottom: 'var(--space-6)' }}><Devices /></div>
         <button className="btn" onClick={() => setConfirmingLogoutAll(true)}
           style={{ padding: '0 var(--space-8)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', width: 'fit-content', border: '1px solid #dc2626', color: '#dc2626' }}>
           <LogOut size={14} />
@@ -565,83 +575,6 @@ function SecurityTab() {
       {confirmingLogoutAll && (
         <LogoutAllDialog busy={loggingOutAll} onConfirm={handleLogoutAll} onCancel={cancelLogoutAll} />
       )}
-    </div>
-  );
-}
-
-// ─── Admin Account Access Settings ────────────────────────────────
-// Allows authorized admins (role:manage) to toggle whether admins can
-// click the assigned-person badge in the Leads table to enter a user's account.
-
-function AdminAccountAccessSettings() {
-  const qc = useQueryClient();
-  const { permissions } = useAuth();
-  const canManage = permissions.can('role:manage');
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['crm-settings'],
-    queryFn: () => crmSettingsService.get(),
-    staleTime: Infinity,
-  });
-
-  const mutation = useMutation({
-    mutationFn: (enabled: boolean) => crmSettingsService.setImpersonation(enabled),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['crm-settings'] });
-      toast.success('Setting saved');
-    },
-    onError: () => toast.error('Failed to save setting'),
-  });
-
-  if (isLoading) return null;
-
-  const enabled = data?.allowImpersonation ?? false;
-
-  return (
-    <div style={{ maxWidth: 560 }}>
-      <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 6 }}>
-        Administrative Account Access
-      </h2>
-      <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 24, lineHeight: 1.6 }}>
-        When enabled, authorized administrators can click the assigned-person badge on a lead to view that user's account. All access events are audited. The API enforces this setting independently of the UI.
-      </p>
-
-      <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '14px 16px', borderRadius: 10,
-        border: `1px solid ${enabled ? '#0f172a' : 'var(--border-medium)'}`,
-        background: enabled ? 'rgba(15,23,42,0.03)' : 'var(--bg-subtle)',
-        maxWidth: 420,
-      }}>
-        <div>
-          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 2 }}>
-            {enabled ? 'Enabled' : 'Disabled'}
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            {enabled ? "Admins can enter any assigned user's account." : "Badge is visible but access is blocked server-side."}
-          </div>
-        </div>
-        {canManage && (
-          <button
-            onClick={() => mutation.mutate(!enabled)}
-            disabled={mutation.isPending}
-            style={{
-              position: 'relative', width: 44, height: 24, borderRadius: 999,
-              border: 'none', cursor: mutation.isPending ? 'not-allowed' : 'pointer',
-              background: enabled ? '#0f172a' : '#cbd5e1',
-              transition: 'background 0.15s',
-              flexShrink: 0,
-            }}
-            aria-label={enabled ? 'Disable administrative account access' : 'Enable administrative account access'}
-          >
-            <span style={{
-              position: 'absolute', top: 3, left: enabled ? 23 : 3,
-              width: 18, height: 18, borderRadius: '50%', background: '#fff',
-              transition: 'left 0.15s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-            }} />
-          </button>
-        )}
-      </div>
     </div>
   );
 }

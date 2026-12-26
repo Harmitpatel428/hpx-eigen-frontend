@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useDueLink } from '../components/activities/dueLink';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Search, Plus, ArrowDownToLine, ArrowUpFromLine,
@@ -424,6 +425,8 @@ export function LeadsPage() {
   const isCaseIdValid = isValidCaseId(caseIdInput);
 
   const [view, setView] = useState<'leads' | 'activities'>('leads');
+  // The menu counted everybody's follow-ups, so the list it opens is not narrowed to one assignee either.
+  useDueLink(() => { setView('activities'); setFilters(prev => ({ ...prev, assignee: '' })); }); // not setAssigneeFilter: that writes the address too
 
   return (
     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>

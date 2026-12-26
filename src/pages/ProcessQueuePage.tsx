@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useDueLink } from '../components/activities/dueLink';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Search, ChevronRight, X, Building2, User, Phone, Mail, ArrowRight,
@@ -1028,6 +1029,7 @@ export const ProcessQueuePage: React.FC = () => {
   const [returning, setReturning] = useState<DocCase | null>(null);
   const viewAll = permissions.can('process:case:view-all');
   const [chosenView, setView] = useState<'cases' | 'components' | 'activities'>('cases');
+  useDueLink(() => setView('activities'));
   const view = viewAll ? chosenView : 'components';
   const viewTabs = useRef<Array<HTMLButtonElement | null>>([]);
   const VIEWS = ['cases', 'components', 'activities'] as const;

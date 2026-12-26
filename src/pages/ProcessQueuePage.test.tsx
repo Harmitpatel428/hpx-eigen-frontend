@@ -70,7 +70,7 @@ let qc: QueryClient;
 const renderPage = (url = '/process') =>
   render(
     <QueryClientProvider client={qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[url]}><ProcessQueuePage /><Url /><Link to={`/process?caseId=${CASE_ID}`}>open link</Link></MemoryRouter>
+      <MemoryRouter initialEntries={[url]}><ProcessQueuePage /><Url /><Link to={`/process?caseId=${CASE_ID}`}>open link</Link><Link to="/process?due=late">open due</Link></MemoryRouter>
     </QueryClientProvider>,
   );
 
@@ -123,6 +123,18 @@ describe('ProcessQueuePage', () => {
     renderPage();
     fireEvent.click(screen.getByRole('tab', { name: 'Activities' }));
     await waitFor(() => expect(processService.listGlobalActivities).toHaveBeenCalledWith('ALL'));
+  });
+
+  it('a count in the account menu opens its list, every time, and leaves the saved tab alone', async () => {
+    localStorage.setItem('hpx-process-activities-tab', 'UPCOMING');
+    renderPage('/process?due=late');
+    await waitFor(() => expect(processService.listGlobalActivities).toHaveBeenCalledWith('OVERDUE'));
+    expect(processService.listGlobalActivities).not.toHaveBeenCalledWith('UPCOMING');
+    expect(url()).toBe('/process');
+    fireEvent.click(screen.getByRole('tab', { name: 'Cases' }));
+    fireEvent.click(screen.getByRole('link', { name: 'open due' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Activities' }).getAttribute('aria-selected')).toBe('true'));
+    expect(screen.getByRole('button', { name: 'Overdue' }).className).toContain('btn-primary');
   });
 
   describe('row actions follow permissions', () => {

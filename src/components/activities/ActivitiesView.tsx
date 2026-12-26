@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useDueLink } from './dueLink';
 import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Check, Plus, X, ChevronDown, MapPin, Keyboard, Lock, Settings } from 'lucide-react';
 import { formatDateDMY } from '../../utils/crm';
@@ -643,10 +645,19 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
   const qc = useQueryClient();
   const { storage, entityNoun: noun, fullPage } = adapter;
 
+  // A count in the account menu opens its list. It is not remembered, and the address is clean again for the next press.
+  const [, setParams] = useSearchParams();
+  const linked = useDueLink(list => {
+    setFilterState(list);
+    setSearch('');
+    setParams(prev => { const n = new URLSearchParams(prev); n.delete('due'); return n; }, { replace: true });
+  });
+
   // Default landing tab is Due Today; a deliberately chosen tab survives reloads.
   // Saved values are validated against current filters so renamed/removed tabs
   // fall back to the default instead of breaking the page.
   const [filter, setFilterState] = useState<string>(() => {
+    if (linked) return linked;
     try {
       const saved = localStorage.getItem(storage.tab);
       if (saved && adapter.filters.some(f => f.key === saved)) return saved;

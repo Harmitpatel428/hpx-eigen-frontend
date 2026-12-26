@@ -7,6 +7,7 @@ import { AuthProvider } from '../auth/context/AuthContext';
 import { tokenStorage } from '../auth/storage/tokenStorage';
 import { api } from '../services/http';
 import { toast } from '../components/notifications/notify';
+import { MemoryRouter } from 'react-router-dom';
 import { SettingsPage } from './SettingsPage';
 
 vi.mock('../services/http', () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() } }));
@@ -21,7 +22,7 @@ it.each([
   tokenStorage.set({ accessToken: 'a', refreshToken: 'r', sessionId: 's', userId: 'u' });
   vi.mocked(api.get).mockResolvedValue({ data: { id: 'user1' } });
   vi.mocked(api.patch).mockRejectedValue(refusal);
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AuthProvider><SettingsPage /></AuthProvider></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AuthProvider><MemoryRouter><SettingsPage /></MemoryRouter></AuthProvider></QueryClientProvider>);
   await screen.findByText('Your Profile');
   await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith(words));
