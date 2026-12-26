@@ -34,15 +34,5 @@ export function phoneLast4(phone: string): string {
   return digits.slice(-4);
 }
 
-/** Constant-time comparison to prevent timing attacks on auth checks. */
-export function safeCompare(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let result = 0;
-  for (let i = 0; i < a.length; i++) {
-    result |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return result === 0;
-}
-
 export const caseIdSample = (letters = 'HPX') => `${letters}-XXXX-XXXX`;
 export const CASE_ID_FORMAT_HINT = 'Format: HPX-XXXX-XXXX (letters and numbers only)';

@@ -3,10 +3,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import type { PortalCaseView } from '../types';
 
-// Mock the portal service module: getPortalPreview (dynamic-imported by the page) + portalService (used by
-// CaseViewScreen). Each test sets getPortalPreview's behaviour.
+// Each test sets what getPortalPreview (imported by the page when it opens) answers.
 vi.mock('../services/portal.service', () => ({
-  portalService: { getCaseView: vi.fn() },
   getPortalPreview: vi.fn(),
 }));
 import { getPortalPreview } from '../services/portal.service';

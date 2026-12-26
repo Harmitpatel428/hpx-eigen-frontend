@@ -6,7 +6,6 @@ import {
   normaliseCaseIdInput,
   maskCaseId,
   phoneLast4,
-  safeCompare,
 } from '../../src/domain/caseId';
 
 describe('a Case ID box in the CRM', () => {
@@ -54,19 +53,5 @@ describe('phoneLast4', () => {
     ['(555) 000-1234', '1234'],
   ])('%s → %s', (input, expected) => {
     expect(phoneLast4(input)).toBe(expected);
-  });
-});
-
-describe('safeCompare', () => {
-  it('matches identical strings', () => {
-    expect(safeCompare('3210', '3210')).toBe(true);
-  });
-
-  it('rejects different strings', () => {
-    expect(safeCompare('3210', '3211')).toBe(false);
-  });
-
-  it('rejects length mismatch', () => {
-    expect(safeCompare('3210', '321')).toBe(false);
   });
 });

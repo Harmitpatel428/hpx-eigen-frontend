@@ -482,10 +482,6 @@ export const PROCESS_RETURN_REASON_LABELS: Record<ProcessReturnReason, string> =
 // PORTAL DOMAIN
 // ============================================================================
 
-export type PortalAuthResult =
-  | { success: true; sessionToken: string; expiresAt: string }
-  | { success: false; remainingAttempts?: number; lockedUntil?: string };
-
 export interface PortalCaseView {
   caseId: string;
   clientName: string;

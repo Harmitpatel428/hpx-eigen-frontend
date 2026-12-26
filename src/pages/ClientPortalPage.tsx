@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { Clock, AlertCircle } from 'lucide-react';
-import { portalService } from '../services/portal.service';
 import type { PortalCaseView, DocCaseStatus } from '../types';
 import { groupPortalDocuments, DOC_CATEGORY_META, ACTION_REQUIRED_GUIDANCE } from '../domain/portal';
 import { HpxMark } from '../components/brand/HpxLogo';
@@ -162,7 +161,7 @@ const CSS = `
 
 // ── Shared layout ─────────────────────────────────────────────────────────────
 
-function PortalShell({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
+function PortalShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="portal-root">
       <style>{CSS}</style>
@@ -178,21 +177,9 @@ function PortalShell({ children, wide = false }: { children: React.ReactNode; wi
       </header>
 
       {/* Content */}
-      <main className={`portal-main ${wide ? 'portal-main-wide' : 'portal-main-narrow'}`}>
+      <main className="portal-main portal-main-wide">
         {children}
       </main>
-
-      {/* Footer disclaimer — relevant only to lookup/verify; hidden on the case view. */}
-      {!wide && (
-        <footer className="portal-footer" style={{
-          position: 'fixed', bottom: 0, left: 0, right: 0,
-          textAlign: 'center', padding: '14px 16px',
-          background: 'var(--portal-bg)', borderTop: '1px solid var(--portal-hairline)',
-          fontSize: 11, color: 'var(--portal-text-3)', lineHeight: 1.5,
-        }}>
-          You'll confirm the last 4 digits of your registered phone number. No code is sent.
-        </footer>
-      )}
     </div>
   );
 }
@@ -240,56 +227,8 @@ function timeAgo(iso: string): string {
   return `${Math.floor(h / 24)}d ago`;
 }
 
-export function CaseViewScreen({ sessionToken, caseId, previewData }: { sessionToken: string; caseId: string; previewData?: PortalCaseView }) {
-  const [data, setData] = useState<PortalCaseView | null>(previewData ?? null);
-  const [loading, setLoading] = useState(!previewData);
-  const [error, setError] = useState<string | null>(null);
-
-  // Keep the case view in sync without a WebSocket: load on mount, refetch on focus/visibility, and poll
-  // every 30s while the tab is visible. A background refresh updates data silently (a transient failure never
-  // clobbers a loaded view); only the initial load drives the loading/error states. Timers cleared on unmount.
-  useEffect(() => {
-    if (previewData) return;
-    let alive = true;
-    const load = (isInitial: boolean) =>
-      portalService.getCaseView(sessionToken)
-        .then(d => { if (alive) setData(d); })
-        .catch(() => { if (alive && isInitial) setError('Unable to load case details. Please try again.'); })
-        .finally(() => { if (alive && isInitial) setLoading(false); });
-
-    load(true);
-    const refresh = () => { if (!document.hidden) load(false); };
-    window.addEventListener('focus', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    const poll = window.setInterval(refresh, 30_000);
-    return () => {
-      alive = false;
-      window.clearInterval(poll);
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-    };
-  }, [sessionToken, previewData]);
-
-  // Grouping derivation memoized; hook stays above the early returns (rules of hooks).
-  const docGroups = useMemo(() => groupPortalDocuments(data?.documents ?? []), [data]);
-
-  if (loading) return (
-    <div className="portal-screen" style={{ paddingTop: 60, textAlign: 'center', color: 'var(--portal-text-3)', fontSize: 14 }}>
-      <div style={{ width: 28, height: 28, border: '2.5px solid var(--bg-muted)', borderTopColor: 'var(--portal-brand)', borderRadius: '50%', animation: 'spin 0.8s linear infinite', margin: '0 auto 12px' }} />
-      Loading your case…
-    </div>
-  );
-
-  if (error || !data) return (
-    <div className="portal-screen" style={{ paddingTop: 40 }}>
-      <div style={{
-        padding: '16px', borderRadius: 12, background: 'var(--color-danger-tint)',
-        border: '1px solid var(--color-danger-tint)', color: 'var(--color-danger)', fontSize: 14,
-      }}>
-        {error ?? 'Something went wrong.'}
-      </div>
-    </div>
-  );
+export function CaseViewScreen({ data }: { data: PortalCaseView }) {
+  const docGroups = useMemo(() => groupPortalDocuments(data.documents), [data]);
 
   return (
     <div className="portal-screen" style={{ paddingBottom: 100 }}>
@@ -472,7 +411,7 @@ export function PortalPreviewPage() {
   );
 
   return (
-    <PortalShell wide>
+    <PortalShell>
       <div style={{
         position: 'sticky', top: 0, zIndex: 50, padding: '8px 16px',
         background: 'var(--color-warning)', color: '#000', textAlign: 'center',
@@ -503,7 +442,7 @@ export function PortalPreviewPage() {
               Portal not yet activated for this case — the client can’t access it until it’s activated.
             </div>
           )}
-          <CaseViewScreen sessionToken="" caseId={caseId} previewData={data} />
+          <CaseViewScreen data={data} />
         </>
       )}
     </PortalShell>

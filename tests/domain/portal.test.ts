@@ -3,7 +3,6 @@ import { describe, it, expect } from 'vitest';
 import {
   checkPortalActivation,
   PORTAL_AUTH,
-  PORTAL_ERROR_MESSAGES,
   PORTAL_PROGRESS_STAGES,
   toDocCategory,
   groupPortalDocuments,
@@ -37,19 +36,6 @@ describe('checkPortalActivation', () => {
     const r = checkPortalActivation(true, 1, '+919876543210', status);
     expect(r.isActive).toBe(false);
     expect(r.reason).toMatch(/closed/i);
-  });
-});
-
-describe('generic error messages', () => {
-  it('never reveals which factor failed', () => {
-    const allMessages = Object.values(PORTAL_ERROR_MESSAGES).join(' ').toLowerCase();
-    for (const leak of ['not found', 'wrong phone', 'wrong case', 'does not exist', 'locked out']) {
-      expect(allMessages).not.toContain(leak);
-    }
-  });
-
-  it('lockout message does not reveal attempt count', () => {
-    expect(PORTAL_ERROR_MESSAGES.ACCOUNT_LOCKED.toLowerCase()).not.toMatch(/\d+ attempt/);
   });
 });
 

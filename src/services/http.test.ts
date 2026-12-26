@@ -156,8 +156,8 @@ describe('http public client', () => {
   it('preserves a caller-supplied Authorization and never attaches the stored staff token', async () => {
     // beforeEach stored a staff session ('acc'). The portal passes its own session Bearer; publicApi must keep
     // it — this is the fix for "Unable to load case details" (the authed `api` interceptor overrode it).
-    mock.onGet('/api/v1/portal/case').reply(200, { ok: true });
-    const res = await publicApi.get('/api/v1/portal/case', { headers: { Authorization: 'Bearer PORTAL-SESSION' } });
+    mock.onGet('/api/v1/portal/file').reply(200, { ok: true });
+    const res = await publicApi.get('/api/v1/portal/file', { headers: { Authorization: 'Bearer PORTAL-SESSION' } });
     expect(res.config.headers.get('Authorization')).toBe('Bearer PORTAL-SESSION');
   });
 });

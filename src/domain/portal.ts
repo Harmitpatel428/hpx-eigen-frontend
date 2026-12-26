@@ -46,16 +46,6 @@ export const PORTAL_AUTH = {
   SESSION_MINUTES: 15,
 } as const;
 
-// ── Generic error messages (anti-enumeration) ────────────────────────────────
-// Never reveal whether the Case ID exists, the phone is wrong, etc.
-
-export const PORTAL_ERROR_MESSAGES = {
-  INVALID_CREDENTIALS: "We couldn't verify those details.",
-  ACCOUNT_LOCKED: 'Too many attempts. Please wait a while and try again.',
-  SESSION_EXPIRED: 'Your session has expired. Please log in again.',
-  CASE_UNAVAILABLE: "We couldn't verify those details.",
-} as const;
-
 // ── Portal contact change policy ─────────────────────────────────────────────
 // A staff member requests the change; manager/admin approves it.
 // Approval triggers: new phone snapshot + session revocation + audit log.
