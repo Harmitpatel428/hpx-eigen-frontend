@@ -100,7 +100,7 @@ describe('whose page it is', () => {
 
   it('does not promise that clients never see HPX Eigen', () => {
     show();
-    expect(document.body.textContent).toContain('Clients get a portal in your firm’s name.');
+    expect(document.body.textContent).toContain('For firm owners only. Staff join by invitation.');
     expect(document.body.textContent).not.toContain('not ours');
   });
 });

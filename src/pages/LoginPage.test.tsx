@@ -128,12 +128,17 @@ describe('whose page it is', () => {
     expect(badge().getAttribute('src')).toBe('/brand/hpx-lockup.png');
     expect(screen.getByRole('banner').textContent).not.toMatch(/V4UB/);
     expect(document.title).toBe('HPX EIGEN CRM');
-    expect(screen.queryByRole('link', { name: 'Open a firm account' })).toBeNull();
+    expect(screen.queryByText(/New here/)).toBeNull();
     await press('Not your firm?');
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy();
     expect(screen.queryByText('V4UB Solutions')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Open a firm account' }).getAttribute('href')).toBe('/signup');
     expect(knownFirm()).toBeNull();
+  });
+
+  it('sends staff to their admin, never to the form that asks for a firm’s name', async () => {
+    show();
+    expect(screen.getByText('New here? Your firm’s admin sends you an invitation by email.')).toBeTruthy();
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/forgot-password']);
   });
 });
 

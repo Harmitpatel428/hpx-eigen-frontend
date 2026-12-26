@@ -77,7 +77,7 @@ export function SignupPage() {
   }
 
   return (
-    <HpxPage {...page} title="Open a firm account" lead="Clients get a portal in your firm’s name.">
+    <HpxPage {...page} title="Open a firm account" lead="For firm owners only. Staff join by invitation.">
       <div className="account-strip" aria-hidden="true">
         <Seal key={settled} name={settled} color={values.color} size={112} cut="all" />
         <p>{name}</p>

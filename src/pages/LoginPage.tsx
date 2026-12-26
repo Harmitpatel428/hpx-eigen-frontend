@@ -223,10 +223,10 @@ export function LoginPage() {
         <button className="action" aria-busy={form.busy}>{form.busy ? 'Signing in…' : 'Sign in'}</button>
         <p className="account-links account-fine">
           <Link className="plain-link" to="/forgot-password" state={{ email }}>Forgot password?</Link>
-          {firm
-            ? <button type="button" className="plain-link" onClick={() => { rememberFirm(null); setFirm(null); }}>Not your firm?</button>
-            : <Link className="plain-link" to="/signup">Open a firm account</Link>}
+          {firm && <button type="button" className="plain-link" onClick={() => { rememberFirm(null); setFirm(null); }}>Not your firm?</button>}
         </p>
+        {/* No link to /signup: staff must never meet the form that asks for a firm's name. New firms get its address from HPX Eigen. */}
+        {!firm && <p className="account-fine">New here? Your firm’s admin sends you an invitation by email.</p>}
       </form>
     </HpxPage>
   );
