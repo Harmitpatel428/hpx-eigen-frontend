@@ -1,7 +1,8 @@
-import { AccountPage } from '../account/AccountPage';
+import { Figure, HpxPage } from '../account/HpxPage';
 import { DeadLink, useLink, type Dead } from '../account/link';
 import { send } from '../account/send';
 import { enter, keepSession, type KnownFirm, type Opened } from '../auth/session';
+import { Seal } from '../brand/Seal';
 import { passwordProblem, PASSWORD_RULE } from '../domain/password';
 import { Field, PasswordField, Problem } from '../forms/Field';
 import { Refused } from '../forms/refused';
@@ -36,11 +37,11 @@ export function AcceptInvitePage() {
   });
 
   if (problem) return <DeadLink problem={problem} reasons={REASONS} again={again} />;
-  if (!invite) return <AccountPage title="One moment" lead="We are reading your invitation." />;
+  if (!invite) return <HpxPage title="One moment" lead="We are reading your invitation." />;
   const { firm, roleName, email, userExists } = invite;
   return (
-    <AccountPage
-      firm={firm} title={`Join ${firm.name}`}
+    <HpxPage
+      aside={<Figure firm seal={<Seal name={firm.name} color={firm.color} size={440} />}>{firm.name}</Figure>} title={`Join ${firm.name}`}
       lead={userExists
         ? <>Your account {email} also becomes <strong>{roleName}</strong>. Your password stays the same.</>
         : <>You join as <strong>{roleName}</strong> with the address {email}.</>}
@@ -48,13 +49,15 @@ export function AcceptInvitePage() {
       <form ref={form.form} className="account-form" noValidate onSubmit={join}>
         <Problem>{form.problem}</Problem>
         {!userExists && <>
-          <Field label="Your name" autoComplete="name" maxLength={80} {...form.bind('name')} />
+          <div className="field-pair">
+            <Field label="Your name" autoComplete="name" maxLength={80} {...form.bind('name')} />
+            <Field label="Age" inputMode="numeric" autoComplete="off" maxLength={3} hint="You must be 18 or over to use this account." {...form.bind('age')} />
+          </div>
           <Field label="Phone" type="tel" autoComplete="tel" maxLength={40} hint="With the country code if it is not Indian." {...form.bind('phone')} />
-          <Field label="Age" className="field-short" inputMode="numeric" autoComplete="off" maxLength={3} hint="You must be 18 or over to use this account." {...form.bind('age')} />
           <PasswordField label="Password" autoComplete="new-password" hint={PASSWORD_RULE} {...form.bind('password')} />
         </>}
-        <button className="action" aria-busy={form.busy}>{form.busy ? 'Joining…' : userExists ? 'Accept' : `Join ${firm.name}`}</button>
+        <button className="action action-named" aria-busy={form.busy}>{form.busy ? 'Joining…' : userExists ? 'Accept' : `Join ${firm.name}`}</button>
       </form>
-    </AccountPage>
+    </HpxPage>
   );
 }

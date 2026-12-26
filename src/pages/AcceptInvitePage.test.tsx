@@ -26,14 +26,24 @@ it('joins the firm that invited: its name is shown and cannot be typed', async (
   expect(went).toHaveBeenCalledWith('/overview');
 });
 
+it('is HPX Eigen’s page, and the firm stands beside it', async () => {
+  serve({ 'invite/abc': () => invited() });
+  show();
+  await screen.findByRole('heading', { name: 'Join V4UB Solutions' });
+  expect(screen.getByRole('banner').querySelector('img')!.getAttribute('src')).toBe('/brand/hpx-lockup.png');
+  expect(screen.getByRole('banner').textContent).toBe('');
+  expect(document.title).toBe('HPX EIGEN CRM');
+  expect(screen.getByRole('complementary').textContent).toMatch(/V4UB Solutions$/);
+});
+
 it('lets nobody in without all details and a strong password', async () => {
   const sent = serve({ 'invite/abc': () => invited(), 'accept-invite': () => opened() });
   show();
   await userEvent.type(await screen.findByLabelText('Your name'), 'Rohan Shah');
   await userEvent.type(field('Password'), 'Rohan-in-Pune-77');
   await userEvent.click(screen.getByRole('button', { name: 'Join V4UB Solutions' }));
-  for (const name of ['Phone', 'Age', 'Password']) expect(field(name).getAttribute('aria-invalid')).toBe('true');
-  expect(document.activeElement).toBe(field('Phone'));
+  for (const name of ['Age', 'Phone', 'Password']) expect(field(name).getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(field('Age'));
   expect(sent.map((s) => s.path)).toEqual(['invite/abc']);
 });
 

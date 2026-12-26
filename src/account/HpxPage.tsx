@@ -1,6 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Seal } from '../brand/Seal';
-import { tabIcon } from '../brand/tab';
 import { HpxLockup } from '../components/brand/HpxLogo';
 import './account.css';
 import './hpx-page.css';
@@ -25,7 +24,7 @@ export function HpxPage({ title, firm, lead, aside, asideLabel, children }: HpxP
   const main = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const shown = useRef(title);
-  useEffect(() => { document.title = 'HPX EIGEN CRM'; tabIcon(null); }, []);
+  useEffect(() => { document.title = 'HPX EIGEN CRM'; }, []);
   useEffect(() => {
     // A new step: screen readers start at its heading, unless the step put the person into its field.
     if (shown.current !== title && !main.current?.contains(document.activeElement)) heading.current?.focus();

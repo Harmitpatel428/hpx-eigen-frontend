@@ -1,14 +1,12 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { AccountPage } from '../account/AccountPage';
+import { HpxPage } from '../account/HpxPage';
 import { send } from '../account/send';
-import { knownFirm } from '../auth/session';
 import { useCaptcha } from '../forms/captcha';
 import { Field, Problem } from '../forms/Field';
 import { useDetails } from '../account/useDetails';
 
 export function ForgotPasswordPage() {
-  const [firm] = useState(knownFirm);
   const form = useDetails({ email: (useLocation().state as { email?: string } | null)?.email ?? '' });
   const captcha = useCaptcha();
   const [letters, setLetters] = useState(0);
@@ -24,7 +22,7 @@ export function ForgotPasswordPage() {
   // The same words for a known and an unknown address: nobody learns here who has an account.
   if (letters) {
     return (
-      <AccountPage firm={firm} title="Check your inbox" lead={<>If <strong>{email}</strong> has an account, a link is on its way. It works for 15 minutes.</>}>
+      <HpxPage title="Check your inbox" lead={<>If <strong>{email}</strong> has an account, a link is on its way. It works for 15 minutes.</>}>
         <div className="account-actions">
           <Problem>{form.problem}</Problem>
           <p className="account-fine" role="status">{letters > 1 && !form.busy ? 'Sent again. It can take a minute.' : 'Nothing there after a minute? Look in the spam folder.'}</p>
@@ -32,11 +30,11 @@ export function ForgotPasswordPage() {
           <Link className="action action-quiet" to="/login">Back to sign in</Link>
           {captcha.box}
         </div>
-      </AccountPage>
+      </HpxPage>
     );
   }
   return (
-    <AccountPage firm={firm} title="Forgot your password?" lead="Enter your email. We send you a link to choose a new one.">
+    <HpxPage title="Forgot your password?" lead="Enter your email. We send you a link to choose a new one.">
       <form ref={form.form} className="account-form" noValidate onSubmit={post}>
         <Problem>{form.problem}</Problem>
         <Field label="Email" type="email" inputMode="email" autoComplete="username" maxLength={254} {...form.bind('email')} />
@@ -44,6 +42,6 @@ export function ForgotPasswordPage() {
         <button className="action" aria-busy={form.busy}>{form.busy ? 'Sending…' : 'Send the link'}</button>
         <p className="account-fine"><Link className="plain-link" to="/login">Back to sign in</Link></p>
       </form>
-    </AccountPage>
+    </HpxPage>
   );
 }

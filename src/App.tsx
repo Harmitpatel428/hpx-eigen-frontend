@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from './utils/queryClient';
 import { AuthProvider } from './auth/context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { BrokenPage } from './account/BrokenPage';
 import { Crash } from './services/reports';
 import { AppToaster } from './components/notifications/AppToaster';
 import { LoginPage } from './pages/LoginPage';
@@ -15,82 +16,6 @@ import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { AcceptInvitePage } from './pages/AcceptInvitePage';
 import { MandateUploadPage } from './pages/MandateUploadPage';
 import { DocumentPreviewPage } from './pages/DocumentPreviewPage';
-
-// ─── Error Boundary that wraps EVERYTHING ──────────────────────────
-class GlobalErrorBoundary extends React.Component<
-  { children: React.ReactNode },
-  { hasError: boolean; error: Error | null }
-> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false, error: null };
-  }
-  
-  static getDerivedStateFromError(error: Error) {
-    return { hasError: true, error };
-  }
-  
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('[GlobalErrorBoundary]', error, errorInfo);
-  }
-  
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div style={{ 
-          display: 'flex', 
-          minHeight: '100vh', 
-          alignItems: 'center', 
-          justifyContent: 'center',
-          background: '#f9fafb',
-          padding: '2rem',
-          fontFamily: 'system-ui, sans-serif'
-        }}>
-          <div style={{ 
-            maxWidth: '500px', 
-            background: 'white', 
-            padding: '2rem', 
-            borderRadius: '24px',
-            boxShadow: '0 4px 24px rgba(0,0,0,0.08)'
-          }}>
-            <h1 style={{ color: '#dc2626', fontSize: '1.25rem', fontWeight: 600, marginBottom: '1rem' }}>
-              Critical Error
-            </h1>
-            <pre style={{ 
-              background: '#f3f4f6', 
-              padding: '1rem', 
-              borderRadius: '12px', 
-              fontSize: '0.875rem',
-              overflow: 'auto',
-              color: '#374151'
-            }}>
-              {this.state.error?.message}
-            </pre>
-            <p style={{ marginTop: '1rem', color: '#6b7280', fontSize: '0.875rem' }}>
-              Open DevTools Console for full stack trace.
-            </p>
-            <button 
-              onClick={() => window.location.reload()}
-              style={{
-                marginTop: '1rem',
-                padding: '0.75rem 1.5rem',
-                background: '#111827',
-                color: 'white',
-                border: 'none',
-                borderRadius: '12px',
-                cursor: 'pointer',
-                fontSize: '0.875rem'
-              }}
-            >
-              Reload Page
-            </button>
-          </div>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
 
 // ─── Dev-only: agentation visual feedback (lives in parent node_modules) ──
 // endpoint connects to the local agentation-server.mjs (MCP + HTTP bridge).
@@ -146,13 +71,13 @@ const ProtectedApp = React.lazy(() => import('./ProtectedApp'));
 
 export const App: React.FC = () => {
   return (
-    <GlobalErrorBoundary>
+    <>
       <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
           <AuthProvider>
             <AppToaster />
-            <Crash fallback={<p>An unexpected error occurred. Please refresh.</p>}>
+            <Crash fallback={<BrokenPage />}>
               <Routes>
               {/* Public routes — no auth required */}
               <Route path="/login" element={<LoginPage />} />
@@ -186,7 +111,7 @@ export const App: React.FC = () => {
       </QueryClientProvider>
       </ThemeProvider>
       <DevAgentation />
-    </GlobalErrorBoundary>
+    </>
   );
 };
 

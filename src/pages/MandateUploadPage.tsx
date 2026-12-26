@@ -5,6 +5,7 @@
  * stripped from the URL (history, analytics, logs) and held in memory only.
  */
 import { useEffect, useRef, useState } from 'react';
+import { PortalFrame } from '../portal/FileView';
 import { UploadCloud, FileCheck2, AlertTriangle, Loader2, XCircle } from 'lucide-react';
 import {
   mandateService, mandateErrorMessage, isStorageNotConfigured, isScannerUnavailable, MANDATE_POLICY,
@@ -116,7 +117,8 @@ export function MandateUploadPage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-subtle)', padding: '2rem', fontFamily: 'system-ui, sans-serif' }}>
+    <div style={{ width: '100%', height: '100dvh', overflowY: 'auto' }}><PortalFrame firm={null} lang="en">
+    <div style={{ gridColumn: '1 / -1', minHeight: 'calc(100dvh - 56px)', boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-subtle)', padding: '2rem', fontFamily: 'system-ui, sans-serif' }}>
       <div style={{ width: '100%', maxWidth: 480, background: 'var(--bg-app)', borderRadius: 20, boxShadow: '0 4px 24px var(--border-medium)', padding: '2rem' }}>
         <h1 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4 }}>Upload your document</h1>
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 24 }}>
@@ -216,13 +218,14 @@ export function MandateUploadPage() {
         )}
       </div>
     </div>
+    </PortalFrame></div>
   );
 }
 
 function StateCard({ icon, title, body }: { icon: React.ReactNode; title: string; body: string }) {
   return (
     <div role="status" aria-live="polite" style={{ textAlign: 'center', padding: '1.5rem 0' }}>
-      <div style={{ marginBottom: 12 }}>{icon}</div>
+      <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'center' }}>{icon}</div>
       <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 6 }}>{title}</div>
       <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>{body}</div>
     </div>

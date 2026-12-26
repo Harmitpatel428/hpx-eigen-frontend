@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { AccountPage } from '../account/AccountPage';
+import { HpxPage } from '../account/HpxPage';
 import { DeadLink, useLink, type Dead } from '../account/link';
 import { send } from '../account/send';
 
@@ -10,10 +10,10 @@ const confirm = (token: string) => send('verify-email', { token });
 export function VerifyEmailPage() {
   const { found, problem, again } = useLink(confirm, 'INVALID_TOKEN');
   if (problem) return <DeadLink problem={problem} reasons={REASONS} again={again} />;
-  if (!found) return <AccountPage title="One moment" lead="We are confirming your email." />;
+  if (!found) return <HpxPage title="One moment" lead="We are confirming your email." />;
   return (
-    <AccountPage title="Your email is confirmed" lead="You can sign in now.">
+    <HpxPage title="Your email is confirmed" lead="You can sign in now.">
       <div className="account-actions"><Link className="action" to="/login">Sign in</Link></div>
-    </AccountPage>
+    </HpxPage>
   );
 }

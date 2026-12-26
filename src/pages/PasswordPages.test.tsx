@@ -6,11 +6,25 @@ import { ForgotPasswordPage } from './ForgotPasswordPage';
 import { ResetPasswordPage } from './ResetPasswordPage';
 import { VerifyEmailPage } from './VerifyEmailPage';
 import { serve } from '../account/testServer';
-import { knownDevices } from '../auth/session';
+import { knownDevices, rememberFirm } from '../auth/session';
 
 const at = (path: string, page: React.ReactNode) => render(<MemoryRouter initialEntries={[path]}>{page}</MemoryRouter>);
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
 afterEach(cleanup);
+
+it.each([
+  ['/forgot-password', <ForgotPasswordPage />, 'Forgot your password?'],
+  ['/reset-password?token=abc', <ResetPasswordPage />, 'Choose a new password'],
+  ['/verify-email?token=abc', <VerifyEmailPage />, 'Your email is confirmed'],
+])('%s is HPX Eigen’s page and guesses no firm, because one address can have several', async (path, page, title) => {
+  rememberFirm({ name: 'V4UB Solutions', color: '#1F4E5F', logoUrl: null });
+  serve({ 'verify-email': () => [200, { success: true }] });
+  at(path, page);
+  await screen.findByRole('heading', { name: title });
+  expect(screen.getByRole('banner').querySelector('img')!.getAttribute('src')).toBe('/brand/hpx-lockup.png');
+  expect(document.title).toBe('HPX EIGEN CRM');
+  expect(document.body.textContent).not.toMatch(/V4UB/);
+});
 
 describe('a forgotten password', () => {
   it('says the same whether the address is known or not, and for how long the link works', async () => {
