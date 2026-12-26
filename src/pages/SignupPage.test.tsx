@@ -36,6 +36,15 @@ describe('the form', () => {
     expect(document.getElementById(field('Age').getAttribute('aria-describedby')!)!.textContent).toBe('You must be 18 or over to open a firm account.');
   });
 
+  it('goes from the name to the age, which stands beside it, and on to the email', async () => {
+    show();
+    field('Your name').focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(field('Age'));
+    await userEvent.tab();
+    expect(document.activeElement).toBe(field('Email'));
+  });
+
   it('sends the tidy details, the colour, and nothing else', async () => {
     const sent = serve({ signup: accepted });
     show();
@@ -72,6 +81,27 @@ describe('the form', () => {
     answer(accepted());
     await screen.findByRole('heading', { name: 'Check your inbox' });
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe('whose page it is', () => {
+  const corner = () => { const [top] = screen.getAllByRole('banner'); return [top.querySelector('img')!.getAttribute('src'), top.textContent, document.title]; }; // the second one is the miniature's
+
+  it('HPX Eigen’s on every step, whatever the firm is called', async () => {
+    serve({ signup: accepted });
+    show();
+    expect(screen.getByRole('heading', { name: 'Open a firm account' })).toBeTruthy();
+    await fill();
+    expect(corner()).toEqual(['/brand/hpx-lockup.png', '', 'HPX EIGEN CRM']);
+    await go();
+    await screen.findByRole('heading', { name: 'Check your inbox' });
+    expect(corner()).toEqual(['/brand/hpx-lockup.png', '', 'HPX EIGEN CRM']);
+  });
+
+  it('does not promise that clients never see HPX Eigen', () => {
+    show();
+    expect(document.body.textContent).toContain('Clients get a portal in your firm’s name.');
+    expect(document.body.textContent).not.toContain('not ours');
   });
 });
 

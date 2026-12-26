@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AccountPage } from '../account/AccountPage';
+import { Figure, HpxPage } from '../account/HpxPage';
 import { DRAFT } from '../account/draft';
 import { DeadLink, useLink, type Dead } from '../account/link';
 import { send } from '../account/send';
@@ -43,34 +43,37 @@ export function WelcomePage() {
   });
 
   if (problem) return <DeadLink problem={problem} reasons={REASONS} again={again} />;
-  if (!waiting) return <AccountPage title="One moment" lead="We are reading your link." />;
+  if (!waiting) return <HpxPage title="One moment" lead="We are reading your link." />;
 
   // Until the password is chosen the seal is only five open rings. Then it is engraved.
   const seal = (size: number) => <Seal key={firm ? 'open' : 'waiting'} name={waiting.companyName} color={waiting.color} size={size} done={firm ? 5 : 0} cut={firm ? 'all' : undefined} />;
-  const mark = { name: waiting.companyName, color: waiting.color, logoUrl: null };
+  const page = { aside: <Figure firm seal={seal(440)}>{waiting.companyName}</Figure> };
+  const strip = <div className="account-strip" aria-hidden="true">{seal(112)}<p>{waiting.companyName}</p></div>;
 
   if (firm) {
     return (
-      <AccountPage firm={mark} aside={seal(440)} title={`${firm.name} is open`} lead={firm.portalUrl ? 'Your clients follow their files here:' : undefined}>
+      <HpxPage {...page} title={`${firm.name} is open`}>
+        {strip}
         {firm.portalUrl
-          ? <PortalLink url={firm.portalUrl} />
+          ? <><p className="account-lead">Your clients follow their files here:</p><PortalLink url={firm.portalUrl} /></>
           : <p className="account-lead">We are checking the firm’s name, because it reads like a bank, a public office or HPX. Your client portal and emails to clients start after that. Everything else works now.</p>}
         <div className="account-actions">
           <a className="action" href="/leads?new=1">Add your first client</a>
           <a className="action action-quiet" href="/overview">Go to the overview</a>
         </div>
-      </AccountPage>
+      </HpxPage>
     );
   }
 
   return (
-    <AccountPage firm={mark} aside={seal(440)} title="Choose a password" lead={<>For <strong>{waiting.email}</strong>, who opens {waiting.companyName}.</>}>
+    <HpxPage {...page} title="Choose a password" lead={<>You sign in with <strong>{waiting.email}</strong></>}>
+      {strip}
       <form ref={form.form} className="account-form" noValidate onSubmit={open}>
         <Problem>{form.problem}</Problem>
         <input type="email" name="username" autoComplete="username" value={waiting.email} readOnly hidden />
         <PasswordField label="Password" autoComplete="new-password" hint={PASSWORD_RULE} {...form.bind('password')} />
-        <button className="action" aria-busy={form.busy}>{form.busy ? 'Opening…' : `Open ${waiting.companyName}`}</button>
+        <button className="action action-named" aria-busy={form.busy}>{form.busy ? 'Opening…' : `Open ${waiting.companyName}`}</button>
       </form>
-    </AccountPage>
+    </HpxPage>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AccountPage } from '../account/AccountPage';
+import { HpxPage } from '../account/HpxPage';
 import { DRAFT, type Draft } from '../account/draft';
 import { send } from '../account/send';
 import { DEFAULT_COLOR } from '../brand/color';
@@ -59,11 +59,11 @@ export function SignupPage() {
   if (values.sent) {
     const failed = mail === 'failed';
     return (
-      <AccountPage
+      <HpxPage
         {...page} title={failed ? 'We could not send the letter' : 'Check your inbox'}
         lead={failed
           ? <>Your details are safe in this tab. Check the address, then try again: <strong>{values.email}</strong></>
-          : <>We sent a link to <strong>{values.email}</strong>. Open it within 24 hours to choose your password and open {name}.</>}
+          : <>We sent a link to <strong>{values.email}</strong>. Open it within 24 hours and choose your password. Then {name} is open.</>}
       >
         <div className="account-actions">
           <Problem>{form.problem}</Problem>
@@ -72,12 +72,12 @@ export function SignupPage() {
           <button type="button" className="action action-quiet" onClick={() => set('sent', '')}>Change address</button>
           {captcha.box}
         </div>
-      </AccountPage>
+      </HpxPage>
     );
   }
 
   return (
-    <AccountPage {...page} title="Open your firm’s account" lead="Your clients will see your firm’s name, not ours.">
+    <HpxPage {...page} title="Open a firm account" lead="Clients get a portal in your firm’s name.">
       <div className="account-strip" aria-hidden="true">
         <Seal key={settled} name={settled} color={values.color} size={112} cut="all" />
         <p>{name}</p>
@@ -85,10 +85,12 @@ export function SignupPage() {
       <form ref={form.form} className="account-form" noValidate onSubmit={post()}>
         <Problem>{form.problem}</Problem>
         <Field label="Company name" autoComplete="organization" maxLength={100} {...form.bind('companyName')} />
-        <Field label="Your name" autoComplete="name" maxLength={80} {...form.bind('name')} />
+        <div className="field-pair">
+          <Field label="Your name" autoComplete="name" maxLength={80} {...form.bind('name')} />
+          <Field label="Age" inputMode="numeric" autoComplete="off" maxLength={3} hint="You must be 18 or over to open a firm account." {...form.bind('age')} />
+        </div>
         <Field label="Email" type="email" inputMode="email" autoComplete="email" maxLength={254} {...form.bind('email')} />
         <Field label="Phone" type="tel" autoComplete="tel" maxLength={40} hint="With the country code if it is not Indian." {...form.bind('phone')} />
-        <Field label="Age" className="field-short" inputMode="numeric" autoComplete="off" maxLength={3} hint="You must be 18 or over to open a firm account." {...form.bind('age')} />
         <fieldset className="choice">
           <legend>Your firm’s colour</legend>
           <div>
@@ -106,6 +108,6 @@ export function SignupPage() {
         <button className="action" aria-busy={form.busy}>{form.busy ? 'Sending…' : 'Continue'}</button>
         <p className="account-fine">Next, we email you a link to confirm your address. Already have an account? <Link className="plain-link" to="/login">Sign in</Link></p>
       </form>
-    </AccountPage>
+    </HpxPage>
   );
 }

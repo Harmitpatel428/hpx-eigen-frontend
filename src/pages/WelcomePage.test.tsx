@@ -6,6 +6,8 @@ import { WelcomePage } from './WelcomePage';
 import { serve } from '../account/testServer';
 import { tokenStorage } from '../auth/storage/tokenStorage';
 
+vi.hoisted(() => { document.head.innerHTML = '<link rel="icon" type="image/svg+xml" href="/favicon.svg">'; }); // as index.html says
+
 const link = () => [200, { companyName: 'V4UB Solutions', name: 'Meera Nair', email: 'meera@v4ub.test', color: '#7F1D3A' }] as [number, unknown];
 const firm = { name: 'V4UB Solutions', color: '#7F1D3A', logoUrl: null, portalUrl: '/p/v4ub-solutions', held: false };
 const opened = (more = {}) => [201, { success: true, data: { accessToken: 'a', refreshToken: 'r', sessionId: 's', user: { id: 'u' }, firm: { ...firm, ...more } } }] as [number, unknown];
@@ -29,6 +31,20 @@ it('opening the link changes nothing: only the chosen password opens the firm', 
   expect(sent.at(-1)).toEqual({ path: 'signup/finish', body: { token: 'abc', password: 'Rain-over-Pune-7' } });
   expect(tokenStorage.get()).toMatchObject({ accessToken: 'a', refreshToken: 'r', sessionId: 's', userId: 'u' });
   expect(sessionStorage.getItem('hpx:signup')).toBeNull();
+});
+
+it('is HPX Eigen’s page on every step: the firm stands beside it, never in its corner or on the tab', async () => {
+  serve({ 'signup/link': link, 'signup/finish': () => opened() });
+  show();
+  const seen = () => [screen.getByRole('banner').querySelector('img')?.getAttribute('src'), screen.getByRole('banner').textContent, document.title, ...[...document.head.querySelectorAll('link[rel="icon"]')].map((icon) => icon.getAttribute('href'))];
+  const ours = ['/brand/hpx-lockup.png', '', 'HPX EIGEN CRM', '/favicon.svg'];
+  await screen.findByLabelText('Password');
+  expect(seen()).toEqual(ours);
+  expect(screen.getByRole('complementary').textContent).toContain('V4UB Solutions');
+  await choose();
+  await screen.findByRole('heading', { name: 'V4UB Solutions is open' });
+  expect(seen()).toEqual(ours);
+  expect(screen.getByRole('complementary').textContent).toContain('V4UB Solutions');
 });
 
 it('ends with the portal address and one useful action, not a tour', async () => {
@@ -74,6 +90,7 @@ describe('a link that does not work', () => {
     show();
     expect(await screen.findByRole('heading', { name: 'This link has run out' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Start again' }).getAttribute('href')).toBe('/signup');
+    expect([screen.getByRole('banner').querySelector('img')!.alt, document.title]).toEqual(['HPX EIGEN', 'HPX EIGEN CRM']);
   });
   it('was used: sign in', async () => {
     serve({ 'signup/link': () => [409, { code: 'LINK_USED', message: 'x' }] });

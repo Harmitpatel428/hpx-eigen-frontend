@@ -11,11 +11,17 @@ interface HpxPageProps {
   firm?: string;
   /** Has the id "lead", so that a field can point to it. */
   lead?: ReactNode;
-  children: ReactNode;
+  /** The right half on a wide screen, in place of the circle over the tagline. */
+  aside?: ReactNode;
+  asideLabel?: string;
+  children?: ReactNode;
 }
 
+/** A seal over one sentence, or over a firm's name. */
+export const Figure = ({ seal, firm, children }: { seal: ReactNode; firm?: boolean; children: ReactNode }) => <div className={firm ? 'hpx-figure is-firm' : 'hpx-figure'}>{seal}<p>{children}</p></div>;
+
 /** A page of HPX Eigen itself: the original badge in its corner, the task below it, and on a wide screen the engraved circle over the tagline. */
-export function HpxPage({ title, firm, lead, children }: HpxPageProps) {
+export function HpxPage({ title, firm, lead, aside, asideLabel, children }: HpxPageProps) {
   const main = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const shown = useRef(title);
@@ -36,11 +42,8 @@ export function HpxPage({ title, firm, lead, children }: HpxPageProps) {
           {children}
         </main>
       </div>
-      <aside className="hpx-side">
-        <div className="hpx-figure">
-          <Seal name="HPX Eigen" size={440} />
-          <p>Relationship intelligence <span>for the modern enterprise.</span></p>
-        </div>
+      <aside className="hpx-side" aria-label={asideLabel}>
+        {aside ?? <Figure seal={<Seal name="HPX Eigen" size={440} />}>Relationship intelligence <span>for the modern enterprise.</span></Figure>}
       </aside>
     </div>
   );

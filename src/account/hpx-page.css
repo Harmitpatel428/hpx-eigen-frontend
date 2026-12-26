@@ -34,4 +34,6 @@
   .hpx-figure .seal { width: 100%; height: auto; }
   .hpx-figure p { margin-top: calc(var(--d) * 0.11); font-size: calc(var(--d) * 0.084); font-weight: var(--font-semibold); line-height: 1.12; letter-spacing: -0.035em; text-align: center; white-space: nowrap; }
   .hpx-figure span { display: block; color: var(--text-secondary); }
+  .hpx-figure.is-firm p { line-height: 1.15; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; }
+  .hpx-side:has(.mini) { container-type: normal; place-items: center; }
 }
