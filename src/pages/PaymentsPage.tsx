@@ -152,7 +152,7 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
       if (!err?.response) unanswered.current = true;
       // Sending again from this form is safe (same key); closing it and starting over is not.
       toast.error(failureMessage(err, 'The payment could not be saved. Try again.',
-        'We could not confirm the save. Press Record Payment again; it will not be saved twice.'));
+        'The save could not be confirmed. Press Record Payment again; it will not be saved twice.'));
     },
     onSettled: () => refreshMoney(queryClient),
   });
@@ -209,7 +209,7 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
                   </div>
                   {invoices.isError && (
                     <p role="alert" className="text-xs text-[var(--color-danger)] mt-1 font-medium">
-                      We could not load invoices. <button type="button" className="underline" onClick={() => { void invoices.refetch(); }}>Retry</button>
+                      Could not load invoices. <button type="button" className="underline" onClick={() => { void invoices.refetch(); }}>Retry</button>
                     </p>
                   )}
                   {!loading && invoices.isSuccess && options.length === 0 && (
@@ -368,7 +368,7 @@ export function PaymentsPage() {
       setConfirm(null);
     },
     onError: (err) => toast.error(failureMessage(err, 'The payment could not be changed. Try again.',
-      'We could not confirm the save. Check the payment list before trying again.')),
+      'The save could not be confirmed. Check the payment list before trying again.')),
     // Also after a refusal: the row on screen may be out of date.
     onSettled: () => refreshMoney(queryClient),
   });

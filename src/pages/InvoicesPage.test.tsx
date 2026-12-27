@@ -86,7 +86,7 @@ describe('InvoicesPage', () => {
   it('a server failure shows Retry and recovers, never "no data"', async () => {
     get.mockRejectedValueOnce(new Error('Server Error: 500'));
     renderPage();
-    expect((await screen.findByRole('alert')).textContent).toContain('We could not load your invoices');
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not load your invoices');
     expect(screen.queryByText(/No invoices found|No data/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('INV-000001')).toBeTruthy();
@@ -297,7 +297,7 @@ describe('InvoicesPage: client, saving and confirming', () => {
     const before = listCalls();
     save();
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
-      'We could not confirm the save. Press Save Invoice again; it will not be saved twice.'));
+      'The save could not be confirmed. Press Save Invoice again; it will not be saved twice.'));
     await waitFor(() => expect(listCalls()).toBe(before + 1));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save Invoice' })).toHaveProperty('disabled', false));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -310,7 +310,7 @@ describe('InvoicesPage: client, saving and confirming', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Edit draft' }));
     save();
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
-      'We could not confirm the save. Check the invoice list before trying again.'));
+      'The save could not be confirmed. Check the invoice list before trying again.'));
   });
 
   it('without access to clients it says so, without Retry', async () => {

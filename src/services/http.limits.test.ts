@@ -38,7 +38,7 @@ it('gives up renewing a sign-in after 15 seconds, so other requests do not wait 
   tokenStorage.set({ accessToken: 'old', refreshToken: 'ref', sessionId: 's1', userId: 'u1' });
   const renew = vi.spyOn(axios, 'post').mockRejectedValue(Object.assign(new Error('timeout of 15000ms exceeded'), { code: 'ECONNABORTED' }));
   mock.onGet('/x').reply(401);
-  await expect(api.get('/x')).rejects.toThrow('timeout');
+  await expect(api.get('/x')).rejects.toThrow('check your internet connection');
   expect(renew.mock.calls[0][2]).toEqual({ timeout: 15_000 });
   expect(tokenStorage.get()?.sessionId).toBe('s1'); // no answer is not a refusal: still signed in
 });

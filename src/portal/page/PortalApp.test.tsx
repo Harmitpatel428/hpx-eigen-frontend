@@ -139,7 +139,7 @@ describe('details that open nothing', () => {
 
   it.each<[string, Answer, string]>([
     ['no connection', 'offline', 'No connection. Check your internet, then try again.'],
-    ['a server in trouble', [500, { code: 'INTERNAL' }], 'Something went wrong on our side. Try again in a moment.'],
+    ['a server in trouble', [500, { code: 'INTERNAL' }], 'That did not go through. Please try again in a moment.'],
     ['a CAPTCHA that is needed', [403, { code: 'CAPTCHA_REQUIRED' }], 'We could not check that you are a person. Try again, or switch off your ad blocker for this page.'],
   ])('%s', async (_, answer, sentence) => {
     server.open = () => answer;
@@ -394,7 +394,7 @@ describe('answers that are not what they should be', () => {
   it.each<[string, Answer]>([['a web page instead of data', [200, '<!doctype html>']], ['nothing', [200, null]], ['no file', [200, { token: 't', endsIn: 900, firm }]], ['no firm', [200, { token: 't', endsIn: 900, file }]]])('%s says that it did not work, and keeps what was typed', async (_, answer) => {
     server.open = () => answer;
     await typeAndSend();
-    expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong on our side. Try again in a moment.');
+    expect((await screen.findByRole('alert')).textContent).toBe('That did not go through. Please try again in a moment.');
     expect(screen.getByLabelText<HTMLInputElement>('Case ID').value).toBe('V4UB-7K3M-92QD');
     expect(sessionStorage.getItem('portal')).toBeNull();
   });

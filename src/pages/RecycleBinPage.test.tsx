@@ -91,7 +91,7 @@ it('does not claim either result when the server fails during a restore', async 
   vi.mocked(leadService.bulkRestore).mockRejectedValue(new ServerError('x', '500'));
   const refreshed = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
   await restoreAll();
-  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Check this list before trying again.', { title: "We couldn't confirm the restore" }));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Check this list before trying again.', { title: "Could not confirm the restore" }));
   // It may have happened, so the Leads list and its counts are read again too.
   expect(refreshed).toHaveBeenCalledWith({ queryKey: ['leads'] });
   expect(refreshed).toHaveBeenCalledWith({ queryKey: ['lead-stage-counts'] });

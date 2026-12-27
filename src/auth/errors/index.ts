@@ -34,7 +34,7 @@ export class ValidationError extends ApiError {
 
 /** Triggered on network disconnection or timeout */
 export class NetworkError extends ApiError {
-  constructor(message = 'Network connection failed', code = 'NETWORK_ERR') {
+  constructor(message = 'Please check your internet connection and try again.', code = 'NETWORK_ERR') {
     super(message, code);
     this.name = 'NetworkError';
   }
@@ -42,7 +42,7 @@ export class NetworkError extends ApiError {
 
 /** Triggered when the server returns 500+ Internal Server Error */
 export class ServerError extends ApiError {
-  constructor(message = 'Internal server error', code = '500') {
+  constructor(message = 'That did not go through. Please try again, or refresh the page.', code = '500') {
     super(message, code);
     this.name = 'ServerError';
   }

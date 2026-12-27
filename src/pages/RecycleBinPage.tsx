@@ -48,7 +48,7 @@ export function RecycleBinPage() {
       noAnswer ? 'Check this list before trying again.'
         : gone ? 'This lead is no longer in the Recycle Bin.'
         : err?.response?.data?.message ?? 'Please try again.',
-      { title: noAnswer ? `We couldn't confirm the ${action}` : `Nothing was ${nothing}` },
+      { title: noAnswer ? `Could not confirm the ${action}` : `Nothing was ${nothing}` },
     );
     invalidateAfterBinChange(queryClient);
     if (noAnswer || gone) { setSelectedIds(new Set()); setConfirmAction(null); }

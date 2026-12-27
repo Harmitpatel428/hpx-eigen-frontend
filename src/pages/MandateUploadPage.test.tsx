@@ -136,10 +136,10 @@ describe('sending', () => {
 
   it.each([
     ['no connection', () => put.mockRejectedValueOnce(new Error('Network error during upload.')), 'No connection. Your file is still chosen. Check your internet, then send it again.'],
-    ['the store refuses', () => put.mockRejectedValueOnce(new Error('Upload failed (403)')), 'Something went wrong on our side. Try again in a moment.'],
+    ['the store refuses', () => put.mockRejectedValueOnce(new Error('Upload failed (403)')), 'That did not go through. Please try again in a moment.'],
     ['the safety check is silent', () => confirm.mockRejectedValueOnce(no(503, 'SCANNER_UNAVAILABLE')), 'The safety check is not answering. Your file is still chosen. Wait a moment, then send it again.'],
     ['too many tries', () => ask.mockRejectedValueOnce(no(429, 'RATE_LIMIT_EXCEEDED')), 'Too many tries. Your file is still chosen. Wait an hour, then send it again.'],
-    ['a server error', () => ask.mockRejectedValueOnce(no(500)), 'Something went wrong on our side. Try again in a moment.'],
+    ['a server error', () => ask.mockRejectedValueOnce(no(500)), 'That did not go through. Please try again in a moment.'],
   ])('%s: says so, keeps the file, and the next try works', async (_, fail, line) => {
     fail();
     await ready(doc());
@@ -188,7 +188,7 @@ describe('sending', () => {
     confirm.mockRejectedValueOnce(no(409, 'CONFLICT'));
     await ready(doc());
     send();
-    expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong on our side. Try again in a moment.');
+    expect((await screen.findByRole('alert')).textContent).toBe('That did not go through. Please try again in a moment.');
     expect(screen.getByText('letter.pdf')).toBeTruthy();
   });
 

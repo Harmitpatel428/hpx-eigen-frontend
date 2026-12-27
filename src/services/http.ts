@@ -112,7 +112,8 @@ function createApiClient(withAuth: boolean): AxiosInstance {
 
         // Network errors (offline, DNS, timeout) have no response.
         if (!error.response) {
-          return Promise.reject(new NetworkError(error.message));
+          // A limit that ran out does not say whose side was slow, so those words name neither.
+          return Promise.reject(new NetworkError(error.code === 'ECONNABORTED' ? 'This is taking too long. Please try again.' : undefined));
         }
 
         const status = error.response.status;
@@ -125,7 +126,7 @@ function createApiClient(withAuth: boolean): AxiosInstance {
         }
 
         if (status >= 500) {
-          return Promise.reject(new ServerError(`Server Error: ${status}`, status.toString()));
+          return Promise.reject(new ServerError(undefined, status.toString()));
         }
 
         if (status === 401 && originalRequest && !originalRequest._retry) {
@@ -192,7 +193,7 @@ function createApiClient(withAuth: boolean): AxiosInstance {
             if (!refused || refused === 429 || refused >= 500) {
               report(err);
               return Promise.reject(refused === 429 ? new RateLimitError('Too many refresh attempts', '429')
-                : refused ? new ServerError(`Server Error: ${refused}`, String(refused)) : new NetworkError((err as Error).message));
+                : refused ? new ServerError(undefined, String(refused)) : new NetworkError());
             }
 
             tokenStorage.clear();

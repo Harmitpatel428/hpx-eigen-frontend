@@ -79,7 +79,7 @@ describe('PipelineAnalyticsPage', () => {
 
   it('a failed request is an error with Retry, never zeros', async () => {
     renderPage(new Error('boom'));
-    expect((await screen.findByRole('alert')).textContent).toContain('We could not load the Pipeline figures');
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not load the Pipeline figures');
     expect(screen.queryByText('₹0')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await figure('Win Rate')).toContain('75%');

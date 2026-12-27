@@ -17,7 +17,7 @@ const en = {
   offline: 'No connection. Your file is still chosen. Check your internet, then send it again.',
   refused: 'This file did not pass the safety check', refusedWhy: (firm: string) => `Ask ${firm} for a new link, then send a different file.`,
   later: 'The safety check is not answering. Your file is still chosen. Wait a moment, then send it again.',
-  tooMany: 'Too many tries. Your file is still chosen. Wait an hour, then send it again.', failed: 'Something went wrong on our side. Try again in a moment.',
+  tooMany: 'Too many tries. Your file is still chosen. Wait an hour, then send it again.', failed: 'That did not go through. Please try again in a moment.',
 };
 const hi: typeof en = {
   title: (doc) => `कृपया यह दस्तावेज़ भेजें: ${doc}`,
@@ -35,6 +35,6 @@ const hi: typeof en = {
   offline: 'इंटरनेट नहीं चल रहा। आपकी फ़ाइल चुनी हुई है। कनेक्शन देखकर फिर भेजें।',
   refused: 'यह फ़ाइल सुरक्षा जाँच में पास नहीं हुई', refusedWhy: (firm) => `${firm} से नया लिंक माँगें, फिर दूसरी फ़ाइल भेजें।`,
   later: 'सुरक्षा जाँच अभी जवाब नहीं दे रही। आपकी फ़ाइल चुनी हुई है। थोड़ी देर में फिर भेजें।',
-  tooMany: 'बहुत बार कोशिश हुई। आपकी फ़ाइल चुनी हुई है। एक घंटे बाद फिर भेजें।', failed: 'हमारी तरफ़ कुछ गड़बड़ हुई। थोड़ी देर में फिर कोशिश करें।',
+  tooMany: 'बहुत बार कोशिश हुई। आपकी फ़ाइल चुनी हुई है। एक घंटे बाद फिर भेजें।', failed: 'यह पूरा नहीं हो पाया। थोड़ी देर में फिर कोशिश करें।',
 };
 export const uploadWords: Record<Lang, typeof en> = { en, hi };

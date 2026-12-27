@@ -63,7 +63,7 @@ function InviteModal({ roles, onClose }: { roles: Role[]; onClose: () => void })
       ? `Invitation created and email submitted to ${result.sentTo}.`
       : result.emailStatus === 'FAILED'
       ? `Invitation created, but the email could not be sent. The invitation is valid — ask the recipient to contact you for the link.`
-      : `Invitation created, but email delivery is not configured on the server. Share this link with ${result.sentTo}:`
+      : `Invitation created, but the email could not be sent automatically. Share this link with ${result.sentTo}:`
     : null;
 
   return (

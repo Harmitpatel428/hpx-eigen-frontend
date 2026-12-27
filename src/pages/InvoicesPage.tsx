@@ -172,8 +172,8 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
       if (!err?.response) unanswered.current = true;
       toast.error(err?.response
         ? serverMessage(err, 'The invoice could not be saved. Try again.')
-        : invoice ? 'We could not confirm the save. Check the invoice list before trying again.'
-          : 'We could not confirm the save. Press Save Invoice again; it will not be saved twice.');
+        : invoice ? 'The save could not be confirmed. Check the invoice list before trying again.'
+          : 'The save could not be confirmed. Press Save Invoice again; it will not be saved twice.');
     },
     onSettled: refresh,
   });
@@ -223,7 +223,7 @@ function InvoiceFormModal({ invoice, onClose }: { invoice?: Invoice; onClose: ()
                       <p role="alert" className="text-xs text-[var(--color-danger)] mt-1 font-medium">
                         {(clients.error as any)?.response?.status === 403
                           ? 'You do not have access to clients, so you cannot create an invoice. Ask your administrator.'
-                          : <>We could not load clients. <button type="button" className="underline" onClick={() => { void clients.refetch(); }}>Retry</button></>}
+                          : <>Could not load clients. <button type="button" className="underline" onClick={() => { void clients.refetch(); }}>Retry</button></>}
                       </p>
                     )}
                     {clients.isSuccess && results.length === 0 && (

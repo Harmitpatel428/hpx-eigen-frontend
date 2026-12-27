@@ -60,7 +60,7 @@ export function SignupPage() {
     const failed = mail === 'failed';
     return (
       <HpxPage
-        {...page} title={failed ? 'We could not send the letter' : 'Check your inbox'}
+        {...page} title={failed ? 'The letter did not send' : 'Check your inbox'}
         lead={failed
           ? <>Your details are safe in this tab. Check the address, then try again: <strong>{values.email}</strong></>
           : <>We sent a link to <strong>{values.email}</strong>. Open it within 24 hours and choose your password. Then {name} is open.</>}

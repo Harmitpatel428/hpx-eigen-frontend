@@ -167,7 +167,7 @@ describe('after sending', () => {
   it('says so when the letter could not be sent, and tries again with the same details', async () => {
     let mail = false;
     const sent = await send(() => [202, { email: 'meera@v4ub.test', emailSent: mail }]);
-    await screen.findByText(/could not send the letter/);
+    await screen.findByText(/The letter did not send/);
     mail = true;
     await userEvent.click(screen.getByRole('button', { name: 'Send again' }));
     await screen.findByText(/Sent again/);

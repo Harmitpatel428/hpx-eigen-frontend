@@ -12,8 +12,8 @@ vi.mock('../auth/public', () => ({
 vi.mock('../services/api', () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() } }));
 vi.mock('../components/notifications/notify', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const UNCONFIRMED = 'We could not confirm the save. Check the payment list before trying again.';
-const UNCONFIRMED_FORM = 'We could not confirm the save. Press Record Payment again; it will not be saved twice.';
+const UNCONFIRMED = 'The save could not be confirmed. Check the payment list before trying again.';
+const UNCONFIRMED_FORM = 'The save could not be confirmed. Press Record Payment again; it will not be saved twice.';
 const invoice = (id: string, no: number, status: string, balance: string, over: object = {}) => ({
   id, invoiceNumber: `INV-00000${no}`, billingName: 'Asha Traders', status,
   totalAmount: '100000.00', paidAmount: '40000.00', balance, ...over,
@@ -80,7 +80,7 @@ describe('PaymentsPage: the list', () => {
   it('a server failure shows Retry and recovers, never "no data"', async () => {
     get.mockRejectedValueOnce(new Error('Server Error: 500'));
     renderPage();
-    expect((await screen.findByRole('alert')).textContent).toContain('We could not load your payments');
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not load your payments');
     expect(screen.queryByText(/No payments recorded|No data/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('INV-000001')).toBeTruthy();
@@ -340,7 +340,7 @@ describe('PaymentsPage: recording a payment', () => {
     }) as any);
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Record Payment' }));
-    expect((await within(dialog()).findByRole('alert')).textContent).toContain('We could not load invoices.');
+    expect((await within(dialog()).findByRole('alert')).textContent).toContain('Could not load invoices.');
     expect(within(dialog()).queryByText('No invoices are waiting for payment')).toBeNull();
     fail = false;
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Retry' }));

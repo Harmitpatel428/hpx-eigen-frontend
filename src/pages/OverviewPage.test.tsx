@@ -585,7 +585,7 @@ describe('failures stay in their section', () => {
   it('one failed section keeps the others, and Retry recovers it', async () => {
     metrics = new Error('boom');
     renderPage(ADMIN);
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('We could not load the Sales figures'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Could not load the Sales figures'));
     expect(station('Active').text).toContain('6');
     metrics = SALES;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -613,7 +613,7 @@ describe('failures stay in their section', () => {
   it('a failed history keeps the counts, and Retry draws the lines', async () => {
     journeys = new Error('boom');
     renderPage(ADMIN);
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('We could not load how each client moved'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Could not load how each client moved'));
     expect(station('Active').text).toContain('6');
     journeys = JOURNEYS;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

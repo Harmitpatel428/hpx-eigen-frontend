@@ -8,12 +8,12 @@ import { NetworkError, ServerError } from '../auth/errors';
  */
 export function deleteFailed(err: any): 'refused' | 'gone' | 'unknown' {
   if (err instanceof NetworkError || (err instanceof ServerError && err.code !== '500')) {
-    toast.error('Check the list before trying again.', { title: "We couldn't confirm the delete" });
+    toast.error('Check the list before trying again.', { title: "Could not confirm the delete" });
     return 'unknown';
   }
   const status = err?.response?.status;
   toast.error(
-    err instanceof ServerError ? 'Something went wrong on our side. Please try again.'
+    err instanceof ServerError ? 'Please try again, or refresh the page.'
       : status === 404 ? 'This lead was already deleted or is no longer yours.'
       : status === 409 ? 'Some of these leads were already deleted or are not yours. Select them again.'
       : err?.response?.data?.message ?? 'Please try again.',
