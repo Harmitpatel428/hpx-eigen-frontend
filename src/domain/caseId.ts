@@ -28,11 +28,5 @@ export function maskCaseId(caseId: string): string {
   return `${parts[0]}-••••-${parts[2]}`;
 }
 
-/** Extract last 4 of a phone string (digits only). */
-export function phoneLast4(phone: string): string {
-  const digits = phone.replace(/\D/g, '');
-  return digits.slice(-4);
-}
-
 export const caseIdSample = (letters = 'HPX') => `${letters}-XXXX-XXXX`;
 export const CASE_ID_FORMAT_HINT = 'Format: HPX-XXXX-XXXX (letters and numbers only)';
