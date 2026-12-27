@@ -15,13 +15,31 @@
     <meta property="og:description" content="Relationship intelligence for the modern enterprise." />
     <meta property="og:image" content="https://hpxeigen.com/icon-512.png" />
     <title>HPX EIGEN CRM</title>
-    <!-- Anti-flicker: apply saved theme before first paint -->
+    <!-- Before the first paint: the saved theme, and whether the empty frame below is wanted (signed in, on a page of the CRM). -->
     <script>
-      (function(){try{var t=localStorage.getItem('hpx:theme');if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);}else{document.documentElement.setAttribute('data-theme','light');}}catch(e){}})();
+      (function(){try{var t=localStorage.getItem('hpx:theme');if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);}else{document.documentElement.setAttribute('data-theme','light');}if(localStorage.getItem('auth:tokens')&&!/^\/(login|signup|welcome|verify-email|forgot-password|reset-password|accept-invite|mandate|documents|portal-preview)(\/|$)/.test(location.pathname))document.documentElement.setAttribute('data-opening','');}catch(e){}})();
     </script>
   </head>
   <body>
     <div id="root"></div>
+    <!-- The CRM's empty frame, instead of a white screen while the app loads. It goes by itself as soon as #root holds more
+         than the notices and the waiting sign. Colours and sizes are those of AppLayout, Sidebar and index.css. -->
+    <style>
+      #opening { display: none; }
+      [data-opening] #root:not(:has(> :not(section, .app-opening))) ~ #opening { display: flex; }
+      #opening { --b: #FFFFFF; --s: #F9FAFB; --m: #F3F4F6; --l: rgba(0, 0, 0, 0.08); --t: #000000; position: fixed; inset: 0; z-index: 40; background: var(--b); }
+      [data-theme=dark] #opening { --b: #0A0A0A; --s: #121212; --m: #1A1A1A; --l: rgba(255, 255, 255, 0.08); --t: #FFFFFF; }
+      #opening aside { width: 260px; box-sizing: border-box; padding: 0 24px; background: var(--s); border-right: 1px solid var(--l); }
+      #opening b { display: flex; align-items: center; gap: 10px; height: 56px; margin-bottom: 32px; font: 600 15px/1.5 Inter, sans-serif; letter-spacing: -0.02em; color: var(--t); }
+      #opening div { flex: 1; }
+      #opening header { height: 56px; box-sizing: border-box; background: var(--s); border-bottom: 1px solid var(--l); }
+      #opening main { padding: 32px; }
+      #opening i { display: block; width: 120px; height: 14px; margin-bottom: 22px; border-radius: 7px; background: var(--m); }
+      #opening main i { width: 220px; height: 32px; margin-bottom: 16px; border-radius: 12px; }
+      #opening main i + i { width: auto; height: 256px; }
+      @media (max-width: 767px) { #opening aside { display: none; } #opening main { padding: 16px; } }
+    </style>
+    <div id="opening" aria-hidden="true"><aside><b><img src="/brand/hpx-mark.png" width="22" height="24" alt="" loading="lazy">HPX EIGEN CRM</b><i></i><i></i><i></i><i></i><i></i></aside><div><header></header><main><i></i><i></i></main></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

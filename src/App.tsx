@@ -98,7 +98,7 @@ export const App: React.FC = () => {
               {/* Everything else loads the full app shell with providers */}
               <Route path="/*" element={
                 <React.Suspense fallback={
-                  <div style={{ display: 'flex', height: '100vh', alignItems: 'center', justifyContent: 'center' }}>
+                  <div className="app-opening" style={{ display: 'flex', height: '100vh', alignItems: 'center', justifyContent: 'center' }}>
                     <div style={{ width: '32px', height: '32px', border: '2px solid #e5e7eb', borderTopColor: '#111827', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
                   </div>
                 }>

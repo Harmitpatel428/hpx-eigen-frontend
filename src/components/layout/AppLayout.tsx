@@ -8,6 +8,8 @@ export const AppLayout: React.FC<{ isLoading?: boolean }> = ({ isLoading }) => {
   const [navOpen, setNavOpen] = React.useState(false);
   // Close the mobile drawer whenever the route changes.
   React.useEffect(() => { setNavOpen(false); }, [location.pathname]);
+  // From here on the frame of index.html is over: an empty moment later, such as signing out, must not bring it back.
+  React.useLayoutEffect(() => document.documentElement.removeAttribute('data-opening'), []);
 
   return (
     <div
