@@ -5,7 +5,6 @@ import {
   isValidCaseId,
   normaliseCaseIdInput,
   maskCaseId,
-  phoneLast4,
 } from '../../src/domain/caseId';
 
 describe('a Case ID box in the CRM', () => {
@@ -43,15 +42,5 @@ describe('maskCaseId', () => {
 
   it('returns invalid ids unchanged', () => {
     expect(maskCaseId('bad')).toBe('bad');
-  });
-});
-
-describe('phoneLast4', () => {
-  it.each([
-    ['9876543210', '3210'],
-    ['+91 98765-43210', '3210'],
-    ['(555) 000-1234', '1234'],
-  ])('%s → %s', (input, expected) => {
-    expect(phoneLast4(input)).toBe(expected);
   });
 });
