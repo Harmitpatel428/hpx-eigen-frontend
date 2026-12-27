@@ -19,12 +19,12 @@ export function Waiting({ failed, again }: { failed: boolean; again: () => void 
     : <p className="settings-wait is-late" role="status">Loading…</p>;
 }
 
-export function SaveBar({ busy, waiting, saved, undo }: { busy: boolean; waiting: boolean; saved: boolean; undo: () => void }) {
+export function SaveBar({ busy, waiting, saved, undo }: { busy: boolean; waiting: boolean; saved: boolean | string; undo: () => void }) {
   return (
     <div className="settings-save">
       <button className="btn btn-primary" disabled={!waiting} aria-busy={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
       {waiting && !busy && <button type="button" className="btn btn-ghost" onClick={undo}>Undo</button>}
-      <p role="status">{waiting ? 'Not saved yet. Only you see it.' : saved ? 'Saved' : ''}</p>
+      <p role="status">{waiting ? 'Not saved yet. Only you see it.' : saved === true ? 'Saved' : saved}</p>
     </div>
   );
 }

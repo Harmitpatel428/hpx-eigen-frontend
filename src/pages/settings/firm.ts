@@ -24,8 +24,8 @@ export function useFirm() {
   const { refreshUser } = useAuth();
   const store = useQueryClient();
   const query = useQuery({ queryKey: ['firm'], staleTime: 0, queryFn: () => ask<FirmRecord>('get', 'firm') });
-  /** Keeps the server's answer, and the name under the HPX Eigen logo follows at once. */
-  const keep = async (firm: FirmRecord) => { store.setQueryData(['firm'], firm); await refreshUser(); };
+  /** Keeps the server's answer. The name under the HPX Eigen logo follows by itself; nobody waits for it. */
+  const keep = (firm: FirmRecord) => { store.setQueryData(['firm'], firm); void refreshUser(); };
   return { ...query, firm: query.data, keep };
 }
 

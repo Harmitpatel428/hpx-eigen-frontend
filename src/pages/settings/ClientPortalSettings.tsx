@@ -9,7 +9,7 @@ import { Page, SaveBar, Switch, Waiting } from './parts';
 const texts = ({ portal, portalUrl }: FirmRecord) => ({ welcome: portal.welcome ?? '', address: portalUrl?.startsWith('/p/') ? portalUrl.slice(3) : '' });
 const choices = ({ portal: { welcome: _, ...rest } }: FirmRecord) => rest;
 
-function Editor({ firm, keep }: { firm: FirmRecord; keep: (firm: FirmRecord) => Promise<void> }) {
+function Editor({ firm, keep }: { firm: FirmRecord; keep: (firm: FirmRecord) => void }) {
   const [start, setStart] = useState(firm), form = useForm(texts(start)), { values, setValues } = form; // start: the record this form was filled from
   const [chosen, setChosen] = useState(() => choices(start));
   const [screen, setScreen] = useState<'file' | 'first'>('file'), [saved, setSaved] = useState(false);
@@ -21,7 +21,7 @@ function Editor({ firm, keep }: { firm: FirmRecord; keep: (firm: FirmRecord) => 
 
   const save = form.run(async () => {
     const next = await ask<FirmRecord>('patch', 'firm', checked(changed));
-    await keep(next); fill(next); setSaved(true);
+    keep(next); fill(next); setSaved(true);
   });
 
   return (

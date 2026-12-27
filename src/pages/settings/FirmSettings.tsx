@@ -29,9 +29,9 @@ function OtherLetters({ prefix }: { prefix: string }) {
   );
 }
 
-function Editor({ firm, keep }: { firm: FirmRecord; keep: (firm: FirmRecord) => Promise<void> }) {
+function Editor({ firm, keep }: { firm: FirmRecord; keep: (firm: FirmRecord) => void }) {
   const [start, setStart] = useState(firm), form = useForm(typed(start)), { values, setValues } = form; // start: the record this form was filled from
-  const [saved, setSaved] = useState(false), [logoProblem, setLogoProblem] = useState('');
+  const [saved, setSaved] = useState<boolean | string>(false), [logoProblem, setLogoProblem] = useState('');
   const changed = changes(typed(start), values), waiting = Object.keys(changed).length > 0;
   useEffect(() => { if (waiting) setSaved(false); }, [waiting]);
   const fill = (record: FirmRecord) => { setStart(record); setValues(typed(record)); };
@@ -39,13 +39,14 @@ function Editor({ firm, keep }: { firm: FirmRecord; keep: (firm: FirmRecord) => 
 
   const save = form.run(async () => {
     const next = await ask<FirmRecord>('patch', 'firm', checked(changed));
-    await keep(next); fill(next); setSaved(true);
+    keep(next); fill(next);
+    setSaved(changed.name !== undefined && next.pendingName ? 'The new name is not live yet. It waits for approval.' : true);
   });
   const logo = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file) return;
     setLogoProblem('');
-    try { await keep(await ask('put', 'firm/logo', { image: await base64(file) })); } catch (error) { setLogoProblem((error as Error).message); }
+    try { keep(await ask('put', 'firm/logo', { image: await base64(file) })); } catch (error) { setLogoProblem((error as Error).message); }
   };
   const seen: FirmRecord = {
     ...firm, name: values.name.trim() || 'Your firm', color: values.color, casePrefix: values.casePrefix.trim().toUpperCase() || firm.casePrefix,
@@ -59,7 +60,12 @@ function Editor({ firm, keep }: { firm: FirmRecord; keep: (firm: FirmRecord) => 
         <Problem>{form.problem}</Problem>
         <section>
           <Field label="Firm’s name" maxLength={100} hint="Your staff, clients and new invoices show it at once. Invoices you already sent keep their name." {...form.bind('name')} />
-          {firm.pendingName && <p className="settings-note" role="status"><strong>{firm.pendingName}</strong> is being checked, because it reads like a bank or a public office. Until then your clients see {firm.name}.</p>}
+          {firm.pendingName && (
+            <div className="settings-waits" role="status">
+              <strong>“{firm.pendingName}” is waiting for approval</strong>
+              <p>Names of banks, public offices and HPX Eigen itself are checked first, so that nobody can pretend to be them. Until HPX Eigen has approved it, everyone still sees {firm.name}.</p>
+            </div>
+          )}
           <div className="settings-logo">
             <FirmMark name={seen.name} color={values.color} logoUrl={firm.logoUrl} size={56} />
             <div>
