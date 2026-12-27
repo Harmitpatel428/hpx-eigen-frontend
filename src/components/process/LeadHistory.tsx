@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calendar, Circle, Clock, FileText, Phone, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../../auth/context/AuthContext';
@@ -50,25 +50,29 @@ const draftOf = {
 function useDraft(key: string, what: string, save: (text: string) => Promise<unknown>) {
   const [text, setText] = useState(() => draftOf.read(key));
   const [found, setFound] = useState(() => text.trim() !== '');
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string>();
   const [saving, setSaving] = useState(false);
   const live = useRef({ mounted: true, saving: false, typed: false, text });
 
   const change = (next: string) => {
     live.current.typed = true; live.current.text = next;
-    setText(next); setFailed(false); draftOf.write(key, next);
+    setText(next); setFailed(undefined); draftOf.write(key, next);
     if (!next) setFound(false);
   };
   const submit = async () => {
     const at = live.current, sent = text.trim();
     if (!sent || at.saving) return; // the ref blocks a second press before React has drawn the first
-    at.saving = true; setSaving(true); setFailed(false);
+    at.saving = true; setSaving(true); setFailed(undefined);
+    draftOf.write(key, ''); // a panel opened again meanwhile must not offer this text for a second save
     try {
       await save(sent);
-      draftOf.write(key, ''); at.text = ''; at.typed = false;
+      at.text = ''; at.typed = false;
       setText(''); setFound(false);
-    } catch {
-      setFailed(true);
+    } catch (e) {
+      const later = draftOf.read(key); // typed in a panel that was opened again meanwhile
+      draftOf.write(key, later ? `${sent}\n\n${later}` : sent);
+      const { status, message } = extractApiError(e);
+      setFailed(status && status < 500 ? message : 'That did not go through.');
       if (!at.mounted) toast.error(`Your ${what} was not saved. Open the lead again: the text is still there.`);
     } finally { at.saving = false; setSaving(false); }
   };
@@ -195,7 +199,7 @@ export function ProcessNotesTab({ docCase }: { docCase: DocCase }) {
             onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void draft.submit(); } }} />
           <div className="lh-under">
             <span className="lh-hint" role="status">
-              {draft.failed ? <span className="lh-bad">That did not go through. Your note is still here, so you can save it again.</span>
+              {draft.failed ? <span className="lh-bad">{draft.failed} Your note is still here, so nothing is lost.</span>
                 : draft.found ? <>You had not saved this note yet. <button type="button" className="lh-link" onClick={() => draft.change('')}>Discard it</button></>
                 : 'Only staff can see this.'}
             </span>
@@ -218,6 +222,29 @@ export function ProcessNotesTab({ docCase }: { docCase: DocCase }) {
 }
 
 // ─── Activities ───────────────────────────────────────────────────────────────
+/** Two lines, and a button for the rest where there is more. */
+function Subject({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  const ref = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const p = ref.current;
+    if (!p || open) return;
+    const measure = () => setCut(p.scrollHeight > p.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(measure); // a turned phone cuts elsewhere
+    watch.observe(p);
+    return () => watch.disconnect();
+  }, [text, open]);
+  return (
+    <>
+      <p ref={ref} className={`lh-text${open ? '' : ' lh-two'}`}>{text}</p>
+      {cut && <button type="button" className="lh-link" aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show more'}</button>}
+    </>
+  );
+}
+
 function Row({ a, late, children, side, fresh }: { a: ProcessActivity; late?: boolean; children: ReactNode; side: ReactNode; fresh?: boolean }) {
   const { name, Icon } = typeOf(a);
   const result = a.metadata?.completionNote;
@@ -226,7 +253,7 @@ function Row({ a, late, children, side, fresh }: { a: ProcessActivity; late?: bo
       <span className={`lh-icon${late ? ' lh-late' : ''}`} role="img" aria-label={name} title={name}><Icon size={14} aria-hidden="true" /></span>
       <div className="lh-main">
         <div className="lh-by">{children}</div>
-        <p className="lh-text lh-two" title={isLong(a.subject) ? undefined : a.subject}>{a.subject}</p>
+        <Subject text={a.subject} />
         {typeof result === 'string' && result && <p className="lh-result">Result: {result}</p>}
       </div>
       <div className="lh-side">{side}</div>
@@ -286,7 +313,7 @@ export function ProcessActivitiesTab({ caseId }: { caseId: string }) {
             <button type="submit" className="btn btn-primary" disabled={!draft.text.trim() || draft.saving}>{draft.saving ? 'Saving…' : when ? 'Plan it' : 'Log it'}</button>
           </div>
           <p className="lh-hint" role="status">
-            {draft.failed ? <span className="lh-bad">That did not go through. Your text is still here, so you can try again.</span>
+            {draft.failed ? <span className="lh-bad">{draft.failed} Your text is still here, so nothing is lost.</span>
               : draft.found ? <>You had not saved this yet. <button type="button" className="lh-link" onClick={() => draft.change('')}>Discard it</button></>
               : when ? 'It stays under To do until someone marks it done.' : 'Without a date it is logged as done.'}
           </p>

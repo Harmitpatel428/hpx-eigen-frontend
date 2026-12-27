@@ -96,6 +96,29 @@ describe('Notes', () => {
     expect(box().value).toBe('On its way');
   });
 
+  it('reopened during a slow save, the panel does not offer the same text again', async () => {
+    let finish!: (v: never) => void;
+    create.mockReturnValue(new Promise(r => { finish = r; }) as never);
+    const view = show(<ProcessNotesTab docCase={docCase()} />);
+    fireEvent.change(box(), { target: { value: 'Only once' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    view.unmount();
+    show(<ProcessNotesTab docCase={docCase()} />);
+    expect(box().value).toBe('');
+    await act(async () => finish({ id: 'new' } as never));
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it('a refusal says why, and keeps the text', async () => {
+    create.mockRejectedValueOnce({ response: { status: 403, data: { message: 'You do not have access.' } } });
+    show(<ProcessNotesTab docCase={docCase()} />);
+    fireEvent.change(box(), { target: { value: 'Keep me' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    expect(await screen.findByText(/You do not have access. Your note is still here/)).toBeInTheDocument();
+    expect(box().value).toBe('Keep me');
+  });
+
   it('shows text as text, and folds a long note', async () => {
     list.mockResolvedValue([activity({ type: 'NOTE', subject: `<img src=x onerror=alert(1)>${'x'.repeat(5000)}` })]);
     show(<ProcessNotesTab docCase={docCase()} />);
@@ -147,6 +170,16 @@ describe('Activities', () => {
     for (let i = 0; i < 6; i++) fireEvent.click(screen.getByRole('button', { name: /^Show \d+ older/ }));
     expect(screen.getAllByRole('listitem')).toHaveLength(200);
     expect(screen.getByText(/200 activities at most/)).toBeInTheDocument();
+  });
+
+  it('a long text that is cut can be opened', async () => {
+    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(90);
+    list.mockResolvedValue([activity({ subject: 'long '.repeat(80) })]);
+    show(<ProcessActivitiesTab caseId="c1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show more' }));
+    expect(document.querySelector('.lh-two')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show less' })).toBeInTheDocument();
+    tall.mockRestore();
   });
 
   it('marks one done by its id', async () => {
