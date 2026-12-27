@@ -1,0 +1,67 @@
+/* The top of Sales, Documentation and Process: the same boxes in the same places on every tab. */
+.sh-top { display: flex; align-items: center; gap: 20px; height: 44px; padding: 0 12px; flex-shrink: 0; }
+.sh-tabs { display: flex; gap: 18px; height: 44px; }
+.sh-tab {
+  display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 2px; background: none; cursor: pointer; white-space: nowrap;
+  border: 0; border-top: 2px solid transparent; border-bottom: 2px solid transparent; font-size: 14px; font-weight: 500; color: var(--text-secondary);
+}
+.sh-tab:hover, .sh-tab[aria-selected="true"] { color: var(--text-primary); }
+.sh-tab[aria-selected="true"] { border-bottom-color: var(--text-primary); }
+.sh-tab:focus-visible { outline: 2px solid var(--color-info); outline-offset: -2px; }
+.sh-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-secondary); }
+.sh-dot--late { background: var(--sh-late); }
+.sh-main { margin-left: auto; min-height: 28px; display: flex; }
+.sh-main .btn { height: 28px; padding: 0 12px; font-size: 13px; gap: 4px; border-radius: var(--radius-sm); white-space: nowrap; }
+.sh-main .btn.sh-more { padding: 0 8px; border-left: 1px solid rgba(128, 128, 128, 0.5); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.sh-main .btn.sh-first { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.sh-summary { height: 34px; line-height: 24px; padding: 2px 12px 8px; margin: 0; font-size: 14px; color: var(--text-secondary); flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 12px 8px; flex-shrink: 0; }
+.sh-tools > .sh-push { flex: 1; }
+.sh-tools > div { display: flex; } /* the wrapped buttons sit on the same line as the search box */
+.sh-tools .btn-ghost { display: inline-flex; align-items: center; height: 28px; padding: 0 8px; font-size: 13px; gap: 4px; white-space: nowrap; }
+.sh-tools .btn-ghost svg { margin: 0 !important; flex-shrink: 0; }
+.sh-search { position: relative; width: 220px; }
+.sh-search > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-tertiary); pointer-events: none; }
+.sh-search > input { padding-left: 30px; width: 100%; height: 28px; font-size: 13px; background-color: transparent; border: 1px solid var(--border-medium); border-radius: var(--radius-sm); }
+.sh-pills { display: flex; align-items: center; gap: 6px; padding: 6px 12px; overflow-x: auto; scrollbar-width: none; }
+.sh-list { padding: 0 12px; }
+.sh-fig { margin: 0; padding: 4px 12px 10px; font-size: 13px; color: var(--text-secondary); }
+.sh-fig b { font-weight: 600; color: var(--text-primary); }
+.sh-pin { position: sticky; top: -32px; z-index: 10; background: var(--bg-app); } /* the main area's own 32px padding */
+.sh-late { color: var(--sh-late); font-weight: 500; }
+.stage-pill .stage-pill-count.sh-late { color: var(--sh-late); background: var(--color-danger-tint); }
+.stage-pill-up { width: 6px; height: 6px; border-radius: 50%; background: var(--text-tertiary); }
+:root { --sh-late: #dc2626; }
+:root[data-theme="dark"] { --sh-late: #f87171; }
+/* One tab scrolls inside or is short, another scrolls the page: without this the page's scrollbar would push everything 4px to the left. */
+.app-main:has(.dept-page) { scrollbar-gutter: stable; }
+.sh-phone { display: none; }
+
+@media (max-width: 767px) {
+  .sh-pin { top: -16px; }
+  .sh-top, .sh-summary, .sh-tools, .sh-pills, .sh-list, .sh-fig { padding-left: 0; padding-right: 0; }
+  .sh-top { gap: 14px; }
+  .sh-tabs { gap: 12px; }
+  .sh-main { min-height: 36px; }
+  .sh-main .btn, .sh-main .btn.sh-more { width: 36px; height: 36px; padding: 0; justify-content: center; border: 0; border-radius: var(--radius-sm); }
+  .sh-main .btn.sh-first { display: none; }
+  .sh-wide { display: none !important; } /* also where the element sets its own display */
+  .sh-phone { display: inline-flex; }
+  .sh-tools { gap: 2px; }
+  .sh-search { width: calc(100% - 156px); } /* room for four icons, so it is as wide on both tabs */
+  .sh-search > input { height: 36px; }
+  .sh-tools .btn-ghost { width: 36px; height: 36px; padding: 0; justify-content: center; }
+  /* Icons only; the words stay for screen readers. */
+  .sh-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .dept-page .stage-pill { height: 36px; }
+  .dept-page .stage-pills { padding-left: 0 !important; padding-right: 0 !important; }
+  .sh-tools [role="listbox"] { left: auto !important; right: 0; min-width: 200px !important; max-width: 220px !important; }
+  /* Names too long to share a line with their tabs: the tabs go on a second one. */
+  .sh-two .sh-top { flex-wrap: wrap; height: auto; gap: 0; }
+  .sh-two .sh-top > h1 { line-height: 44px; }
+  .sh-two .sh-tabs { order: 9; width: 100%; height: 40px; gap: 20px; }
+  .sh-two .sh-tab { height: 40px; }
+  .sh-two .sh-summary { height: auto; min-height: 34px; white-space: normal; } /* big firms: a second line, never cut */
+  .sh-two .sh-search { flex: 1; width: auto; }
+  .sh-two .sh-push { display: none; }
+}

@@ -1,10 +1,12 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { useDueLink } from './dueLink';
 import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { Check, Plus, X, ChevronDown, MapPin, Keyboard, Lock, Settings } from 'lucide-react';
+import { Check, Plus, X, ChevronDown, MapPin, Keyboard, Lock, Search, Settings } from 'lucide-react';
 import { formatDateDMY } from '../../utils/crm';
 import { formatScheduled } from './formatScheduled';
+import type { ActivityCounts } from '../../services/lead-activity.service';
 
 // Department-agnostic Activities UI. Sales (ActivitiesPage) and Documentation
 // (DocActivitiesPanel) each supply an ActivitiesAdapter; all markup lives here.
@@ -25,6 +27,14 @@ export interface ActivityVM {
   identity: { company: string | null; person: string | null; code: string | null } | null;
   openTask?: boolean;                // false = a follow-up row with no open task: nothing to complete/select
   overdue?: boolean;                 // server-computed (business day); falls back to the local calc when absent
+}
+
+/** Set when the list sits under a DepartmentHeader. */
+export interface CompactHeader {
+  counts?: ActivityCounts;            // undefined = not known: no numbers
+  assignee?: React.ReactNode;         // the department's own assignee filter
+  buttonSlot: HTMLElement | null;     // where the Schedule button goes
+  openOn?: string;                    // the list to open on, not remembered; undefined = the remembered one
 }
 
 /** A row the user can complete or select: anything but a task-less follow-up row. */
@@ -640,12 +650,13 @@ function ActivityRow({ vm, adapter, focused, checked, expanded, locked, canEdit,
 
 // ─── Main View ────────────────────────────────────────────────────────────────
 
-export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys }: {
+export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys, compact }: {
   adapter: ActivitiesAdapter;
   canEdit: boolean;
   onOpen: (entityId: string) => void;
   onEscape?: () => void;
   suspendKeys?: boolean;
+  compact?: CompactHeader;
 }) {
   const qc = useQueryClient();
   const { storage, entityNoun: noun, fullPage } = adapter;
@@ -662,7 +673,7 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
   // Saved values are validated against current filters so renamed/removed tabs
   // fall back to the default instead of breaking the page.
   const [filter, setFilterState] = useState<string>(() => {
-    if (linked) return linked;
+    if (linked ?? compact?.openOn) return (linked ?? compact?.openOn)!;
     try {
       const saved = localStorage.getItem(storage.tab);
       if (saved && adapter.filters.some(f => f.key === saved)) return saved;
@@ -718,6 +729,7 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
     queryFn: () => adapter.list(filter, adapter.extraParams),
     staleTime: 0,
     refetchOnWindowFocus: true,
+    refetchInterval: compact ? 60_000 : false, // on the same beat as the numbers above it
   });
 
   const items = useMemo(() => (data?.data ?? []).map(adapter.toVM), [data, adapter]);
@@ -844,10 +856,115 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
   const empty = adapter.emptyStates[filter];
   const stickyId = fullPage ? 'sticky-toggle' : 'doc-sticky-toggle';
 
+  const unlockPopover = showUnlockSettings && (
+    <UnlockSettingsPopover
+      noun={noun}
+      settings={unlockSettings}
+      onChange={s => setUnlockSettings(s)}
+      onClose={() => setShowUnlockSettings(false)}
+    />
+  );
+  const templateMenu = showTemplateMenu && (
+    <ul style={{ position: 'absolute', top: '100%', right: 0, zIndex: 100, background: 'var(--bg-app)', border: '1px solid var(--border-medium)', borderRadius: 8, marginTop: 4, padding: 4, listStyle: 'none', minWidth: 180, boxShadow: '0 4px 16px rgba(0,0,0,.12)' }}>
+      {compact && (
+        <li className="sh-phone" onClick={() => { setTemplateInit(null); setShowModal(true); setShowTemplateMenu(false); }}
+          style={{ padding: '8px 12px', fontSize: 13, cursor: 'pointer', borderRadius: 6, color: 'var(--text-primary)', fontWeight: 600 }}>Schedule</li>
+      )}
+      {adapter.templates.map(t => (
+        <li key={t.label} onClick={() => { setTemplateInit(t); setShowModal(true); setShowTemplateMenu(false); }}
+          style={{ padding: '8px 12px', fontSize: 13, cursor: 'pointer', borderRadius: 6, color: 'var(--text-primary)' }}
+          onMouseEnter={e => (e.currentTarget.style.background = 'var(--bg-muted)')}
+          onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}>
+          {t.label}
+        </li>
+      ))}
+    </ul>
+  );
+  const unlockedNote = unlockSettings.enabled && (
+    <span style={{ alignSelf: 'center', fontSize: 12, color: 'var(--text-tertiary)', marginLeft: 4 }}>
+      <Lock size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} />
+      {unlockSettings.count} {noun}{unlockSettings.count !== 1 ? 's' : ''} unlocked
+    </span>
+  );
+  const stickySwitch = (
+    <>
+      <label htmlFor={stickyId} style={{ fontSize: 12, color: 'var(--text-tertiary)', cursor: 'pointer', userSelect: 'none' }}>
+        Sticky
+      </label>
+      <button
+        id={stickyId}
+        type="button"
+        role="switch"
+        aria-checked={stickyHeader}
+        onClick={toggleStickyHeader}
+        style={{
+          position: 'relative', width: 32, height: 18, borderRadius: 999,
+          border: 'none', cursor: 'pointer', flexShrink: 0,
+          background: stickyHeader ? 'var(--text-primary, #0f172a)' : 'var(--border-medium, #cbd5e1)',
+          transition: 'background 0.15s',
+        }}
+      >
+        <span style={{
+          position: 'absolute', top: 2, left: stickyHeader ? 16 : 2,
+          width: 14, height: 14, borderRadius: '50%', background: '#fff',
+          transition: 'left 0.15s', boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
+        }} />
+      </button>
+    </>
+  );
+
+  // The number on a pill is the total of its list. Due Today is plain, late work is red, Upcoming only says there is some.
+  const pillMark = (key: string) => {
+    const c = compact?.counts;
+    if (!c) return null;
+    if (key === 'UPCOMING') return c.upcoming ? <span className="stage-pill-up" role="img" aria-label="has work" /> : null;
+    const [n, late] = key === 'OVERDUE' ? [c.overdue, true] : key === 'DUE_TODAY' ? [c.dueToday, false] : key === 'MINE' ? [c.mine, c.mineOverdue] : [0, false];
+    return n ? <span className={`stage-pill-count${late ? ' sh-late' : ''}`}>{n}</span> : null;
+  };
+
+  const compactHeader = compact && (
+    <div className={stickyHeader ? 'sh-pin' : undefined}>
+      {canEdit && compact.buttonSlot && createPortal(
+        <div style={{ position: 'relative', display: 'flex' }} ref={templateMenuRef}>
+          <button type="button" className="btn btn-primary sh-first" onClick={() => { setTemplateInit(null); setShowModal(true); }}><Plus size={14} /> Schedule</button>
+          {/* On a phone this one button is the "+": its menu starts with an empty Schedule. */}
+          <button type="button" className="btn btn-primary sh-more" aria-label="Schedule from a template" aria-expanded={showTemplateMenu} onClick={() => setShowTemplateMenu(v => !v)}>
+            <ChevronDown className="sh-wide" size={12} /><Plus className="sh-phone" size={14} />
+          </button>
+          {templateMenu}
+        </div>, compact.buttonSlot)}
+      <div className="sh-tools">
+        <div className="sh-search">
+          <Search size={14} />
+          <input ref={searchRef} className="input" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search activities…" aria-label="Search activities" />
+        </div>
+        {compact.assignee}
+        <span className="sh-push" />
+        <button type="button" className="btn-ghost" title="Keyboard shortcuts (?)" onClick={() => setShowShortcuts(v => !v)}><Keyboard size={14} /> <span className="sh-label">Shortcuts</span></button>
+        <div style={{ position: 'relative' }} ref={unlockSettingsRef}>
+          <button type="button" className="btn-ghost" title={`${cap(noun)} unlock settings`} onClick={() => setShowUnlockSettings(v => !v)}
+            style={unlockSettings.enabled ? { color: 'var(--text-primary)', fontWeight: 600 } : undefined}><Settings size={14} /> <span className="sh-label">Unlock</span></button>
+          {unlockPopover}
+        </div>
+        <span className="sh-wide" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 6 }}>{stickySwitch}</span>
+      </div>
+      <div className="sh-pills">
+        {adapter.filters.map(f => (
+          <button key={f.key} type="button" aria-pressed={filter === f.key} onClick={() => { setFilter(f.key); setFocusedIndex(-1); }}
+            className={`stage-pill${filter === f.key ? ' stage-pill--active' : ''}`}
+            style={filter === f.key ? { color: 'var(--text-primary)', background: 'var(--bg-muted)', borderColor: 'var(--border-strong)' } : undefined}>
+            {f.label}{pillMark(f.key)}
+          </button>
+        ))}
+        {unlockedNote}
+      </div>
+    </div>
+  );
+
   const body = (
     <>
       {/* Header + tabs — always rendered first; sticky when pref is ON */}
-      <div style={fullPage ? {
+      {compactHeader || <div style={fullPage ? {
         padding: '24px 32px 16px',
         background: 'var(--bg-app)',
         ...(stickyHeader ? { position: 'sticky', top: -32, zIndex: 10 } : {}),
@@ -894,14 +1011,7 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
                   }} />
                 )}
               </button>
-              {showUnlockSettings && (
-                <UnlockSettingsPopover
-                  noun={noun}
-                  settings={unlockSettings}
-                  onChange={s => setUnlockSettings(s)}
-                  onClose={() => setShowUnlockSettings(false)}
-                />
-              )}
+              {unlockPopover}
             </div>
 
             {/* Template split button */}
@@ -915,18 +1025,7 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
                     <ChevronDown size={13} />
                   </button>
                 </div>
-                {showTemplateMenu && (
-                  <ul style={{ position: 'absolute', top: '100%', right: 0, zIndex: 100, background: 'var(--bg-app)', border: '1px solid var(--border-medium)', borderRadius: 8, marginTop: 4, padding: 4, listStyle: 'none', minWidth: 180, boxShadow: '0 4px 16px rgba(0,0,0,.12)' }}>
-                    {adapter.templates.map(t => (
-                      <li key={t.label} onClick={() => { setTemplateInit(t); setShowModal(true); setShowTemplateMenu(false); }}
-                        style={{ padding: '8px 12px', fontSize: 13, cursor: 'pointer', borderRadius: 6, color: 'var(--text-primary)' }}
-                        onMouseEnter={e => (e.currentTarget.style.background = 'var(--bg-muted)')}
-                        onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}>
-                        {t.label}
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                {templateMenu}
               </div>
             )}
           </div>
@@ -941,41 +1040,15 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
               {f.label}
             </button>
           ))}
-          {unlockSettings.enabled && (
-            <span style={{ alignSelf: 'center', fontSize: 12, color: 'var(--text-tertiary)', marginLeft: 4 }}>
-              <Lock size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} />
-              {unlockSettings.count} {noun}{unlockSettings.count !== 1 ? 's' : ''} unlocked
-            </span>
-          )}
+          {unlockedNote}
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <label htmlFor={stickyId} style={{ fontSize: 12, color: 'var(--text-tertiary)', cursor: 'pointer', userSelect: 'none' }}>
-              Sticky
-            </label>
-            <button
-              id={stickyId}
-              type="button"
-              role="switch"
-              aria-checked={stickyHeader}
-              onClick={toggleStickyHeader}
-              style={{
-                position: 'relative', width: 32, height: 18, borderRadius: 999,
-                border: 'none', cursor: 'pointer', flexShrink: 0,
-                background: stickyHeader ? 'var(--text-primary, #0f172a)' : 'var(--border-medium, #cbd5e1)',
-                transition: 'background 0.15s',
-              }}
-            >
-              <span style={{
-                position: 'absolute', top: 2, left: stickyHeader ? 16 : 2,
-                width: 14, height: 14, borderRadius: '50%', background: '#fff',
-                transition: 'left 0.15s', boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
-              }} />
-            </button>
+            {stickySwitch}
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Content region — min-height prevents layout shift between populated/empty */}
-      <div style={fullPage ? { padding: '0 32px 24px', minHeight: 'calc(100vh - 160px)' } : undefined}>
+      <div style={fullPage ? { padding: '0 32px 24px', minHeight: 'calc(100vh - 160px)' } : undefined} className={compact ? 'sh-list' : undefined}>
         {/* Activity list */}
         {isLoading ? (
           <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 14 }}>Loading…</div>

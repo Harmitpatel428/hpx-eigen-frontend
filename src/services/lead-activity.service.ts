@@ -31,7 +31,15 @@ export interface LeadActivityPage {
   pageSize: number;
 }
 
+/** What is in each list. `upcoming`: whether there is any. `mine`: not on Documentation, which has no such list. */
+export interface ActivityCounts { overdue: number; dueToday: number; upcoming: boolean; mine?: number; mineOverdue?: boolean }
+
 export const leadActivityService = {
+  async counts(assignee?: { ownerId?: string; roleId?: string }): Promise<ActivityCounts | undefined> {
+    const { data } = await api.get<{ data: ActivityCounts }>('/api/v1/lead-activities/counts', { params: assignee });
+    return data.data;
+  },
+
   async findAll(
     filter: GlobalFilter = 'DUE_TODAY', page = 1, pageSize = 50,
     assignee?: { ownerId?: string; roleId?: string },

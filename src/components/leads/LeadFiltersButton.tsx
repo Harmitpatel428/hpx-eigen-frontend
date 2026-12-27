@@ -37,7 +37,7 @@ export function LeadFiltersButton({ source, priority, count, onChange, className
   return (
     <div style={{ position: 'relative' }} onKeyDown={e => { if (e.key === 'Escape') setOpen(false); }}>
       <button type="button" className={className} style={style} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(v => !v)}>
-        <ListFilter size={14} style={{ marginRight: 4 }} /> Filters{count > 0 ? ` · ${count}` : ''}
+        <ListFilter size={14} style={{ marginRight: 4 }} /> <span className="sh-label">Filters{count > 0 ? ` · ${count}` : ''}</span>
       </button>
       {open && (
         <>

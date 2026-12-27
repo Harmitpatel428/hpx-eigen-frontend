@@ -23,7 +23,7 @@ function openPage(address = '/leads') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[address]}><LeadsPage /></MemoryRouter></QueryClientProvider>);
 }
-const headline = () => screen.getByRole('heading', { level: 1 }).nextElementSibling?.textContent?.trim();
+const headline = () => screen.getByTestId('department-summary').textContent;
 const tryAgain = () => fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
 beforeEach(() => {
@@ -40,6 +40,7 @@ beforeEach(() => {
       if (countsFail) throw new Error('Network Error');
       return { data: { data: { NEW: total } } };
     }
+    if (url === '/api/v1/lead-activities/counts') throw new Error('Network Error');
     return { data: { data: [] } };
   }) as any);
 });
@@ -50,7 +51,7 @@ describe('Leads that did not load', () => {
     openPage();
     expect((await screen.findByRole('alert')).textContent).toContain('Could not load your leads');
     expect(screen.queryByText('No leads found')).toBeNull();
-    expect(headline()).toBe('3 total · 3 new');
+    expect(headline()).toBe('3 leads');
     listFails = () => false;
     tryAgain();
     expect(await screen.findByText(/Lead 3/)).toBeTruthy();
@@ -64,7 +65,7 @@ describe('Leads that did not load', () => {
     expect(headline()).toBe('Not loaded');
     listFails = () => false; countsFail = false;
     tryAgain();
-    await vi.waitFor(() => expect(headline()).toBe('3 total · 3 new'));
+    await vi.waitFor(() => expect(headline()).toBe('3 leads'));
   });
 
   it('after the first 100 are named under the list, which stays', async () => {
@@ -84,6 +85,6 @@ describe('Leads that did not load', () => {
     openPage();
     expect(await screen.findByText('No leads found')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(headline()).toBe('0 total · 0 new');
+    expect(headline()).toBe('0 leads');
   });
 });

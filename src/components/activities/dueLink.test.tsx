@@ -19,8 +19,8 @@ const open = (address: string, Page: () => React.ReactNode, path: string) => ren
   </QueryClientProvider>,
 );
 /** The filters this list was asked for, in order. */
-const asked = (list: string) => get.mock.calls.filter(([url]) => String(url).includes(list)).map(([url, config]) => new URLSearchParams(String(url).split('?')[1] ?? '').get('filter') ?? (config?.params instanceof URLSearchParams ? config.params.get('filter') : config?.params?.filter));
-const chosen = (name: string) => screen.getByRole('button', { name }).className.includes('btn-primary');
+const asked = (list: string) => get.mock.calls.filter(([url]) => String(url).includes(list) && !String(url).includes('/counts')).map(([url, config]) => new URLSearchParams(String(url).split('?')[1] ?? '').get('filter') ?? (config?.params instanceof URLSearchParams ? config.params.get('filter') : config?.params?.filter));
+const chosen = (name: string) => /btn-primary|stage-pill--active/.test(screen.getByRole('button', { name }).className);
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.clearAllMocks(); get.mockResolvedValue({ data: { data: [], total: 0 } } as never); });
 afterEach(cleanup);

@@ -30,6 +30,9 @@ import { DeleteConfirm } from '../components/leads/DeleteConfirm';
 import { LeadFiltersButton } from '../components/leads/LeadFiltersButton';
 import { StageFilterPills, STAGE_COLORS } from '../components/leads/StageFilterPills';
 import { ActivitiesPage } from './ActivitiesPage';
+import { useActivityCounts } from '../components/activities/useActivityCounts';
+import { DepartmentHeader } from '../components/layout/DepartmentHeader';
+import { leadActivityService } from '../services/lead-activity.service';
 import { WaitingAuthorityBadge } from '../components/leads/WaitingAuthorityBadge';
 import { exportCSV } from '../utils/csv';
 import { mergeLeadOwner, displayName, formatDateDMY } from '../utils/crm';
@@ -70,12 +73,14 @@ function LeadSearchInput({ onDebouncedChange }: { onDebouncedChange: (v: string)
     <input
       className="input"
       placeholder="Search leads…"
+      aria-label="Search leads"
       value={value}
       onChange={e => setValue(e.target.value)}
-      style={{ paddingLeft: 30, width: '100%', height: 28, fontSize: 13, backgroundColor: 'transparent', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)' }}
     />
   );
 }
+
+const SALES_TABS = [['leads', 'Leads'], ['activities', 'Activities']] as const;
 
 export function LeadsPage() {
   const queryClient = useQueryClient();
@@ -182,7 +187,7 @@ export function LeadsPage() {
     search: debouncedSearch || undefined,
     deal: dealFilter,
   }), [assigneeParams, sourceFilter, priorityFilter, debouncedSearch, dealFilter]);
-  const { data: stageCounts = {}, isSuccess: counted, refetch: loadCounts } = useQuery<Record<string, number>>({
+  const { data: stageCounts = {}, isSuccess: counted, isPending: counting, refetch: loadCounts } = useQuery<Record<string, number>>({
     queryKey: ['lead-stage-counts', stageCountFilters],
     queryFn: () => leadService.stageCounts(stageCountFilters),
     staleTime: 30_000,
@@ -196,7 +201,7 @@ export function LeadsPage() {
   });
 
   const assigneeLabel = (() => {
-    if (!assigneeFilter) return 'Role / Assignee';
+    if (!assigneeFilter) return 'Assignee';
     if (assigneeFilter === 'UNASSIGNED') return 'Unassigned';
     for (const g of assignmentSummary?.roleGroups ?? []) {
       if (assigneeFilter === `role:${g.roleId}`) return `All ${g.roleName}`;
@@ -204,7 +209,7 @@ export function LeadsPage() {
         if (assigneeFilter === `user:${u.userId}`) return displayName({ ...u, id: u.userId });
       }
     }
-    return 'Role / Assignee';
+    return 'Assignee';
   })();
 
   const { data: crmSettings } = useQuery({
@@ -247,19 +252,21 @@ export function LeadsPage() {
   }, [allLeads, assignmentFilter]);
   const totalCount = leadsResponse?.total ?? allLeads.length;
   const hasMore    = allLeads.length > 0 && allLeads.length < totalCount;
-  // Header summary reads the dataset, not the active filter (audit S-04):
-  // "total" = every lead the user can see (sum of stage counts), "new" = leads
-  // in the NEW *stage* (not the NEW lifecycle status, which is almost always all).
-  // stageCounts is scope-filtered but tab/search-independent, so both stay stable.
+  // The header counts every stage, whichever pill is chosen (audit S-04), so it reads the same on Leads and on Activities.
   const stageCountTotal = Object.values(stageCounts).reduce((s, n) => s + n, 0);
-  const hasActiveFilters = !!(assigneeFilter || sourceFilter || priorityFilter || debouncedSearch || dealFilter);
-  const datasetTotal = hasActiveFilters ? totalCount : (stageCountTotal || totalCount);
-  const newStageCount = stageCounts['NEW'] ?? 0;
+  // Search, source, priority and deal narrow the leads but not the follow-ups, so the two are then not put in one sentence.
+  const narrowed = !!(sourceFilter || priorityFilter || debouncedSearch || dealFilter);
+  const work = useActivityCounts('lead-activities', () => leadActivityService.counts(assigneeParams), !isLoading, assigneeParams); // after the list, so the list never waits for them
   // A number is shown only when it arrived: a list or count that failed to load is never written as 0.
-  const headline = isLoading && allLeads.length === 0 ? 'Loading…'
-    : failed && (hasActiveFilters || !counted) ? (allLeads.length ? `${allLeads.length} loaded` : 'Not loaded')
-    : hasActiveFilters || !counted ? `${totalCount} result${totalCount !== 1 ? 's' : ''}`
-    : `${datasetTotal} total · ${newStageCount} new`;
+  const leadsText = (() => {
+    if (!counted) {
+      if (failed) return allLeads.length ? `${allLeads.length} loaded` : 'Not loaded';
+      return isLoading || counting ? 'Loading…' : `${totalCount} result${totalCount !== 1 ? 's' : ''}`;
+    }
+    const n = stageCountTotal || totalCount;
+    const what = `${n} ${assigneeFilter === 'UNASSIGNED' ? 'unassigned ' : ''}lead${n !== 1 ? 's' : ''}`;
+    return narrowed ? `${what} match${n !== 1 ? '' : 'es'}` : what;
+  })();
   const tryAgain = (
     <button type="button" className="btn btn-secondary" onClick={() => { void loadList(); if (!counted) void loadCounts(); }}>Try again</button>
   );
@@ -434,147 +441,139 @@ export function LeadsPage() {
 
   const [view, setView] = useState<'leads' | 'activities'>('leads');
   // The menu counted everybody's follow-ups, so the list it opens is not narrowed to one assignee either.
-  useDueLink(() => { setView('activities'); setFilters(prev => ({ ...prev, assignee: '' })); }); // not setAssigneeFilter: that writes the address too
+  const [openOn, setOpenOn] = useState<string>(); // the list the Activities tab opens on; undefined = the remembered one
+  const [buttonSlot, setButtonSlot] = useState<HTMLElement | null>(null); // Activities puts its Schedule button here
+  useDueLink(() => { setOpenOn(undefined); setView('activities'); setFilters(prev => ({ ...prev, assignee: '' })); }); // not setAssigneeFilter: that writes the address too
+
+  // Role / assignee: one control for both tabs.
+  const assigneeControl = canAssign && (
+    <div style={{ position: 'relative' }}>
+      <button
+        className="btn-ghost"
+        aria-expanded={showAssigneeDropdown}
+        aria-haspopup="listbox"
+        onClick={() => setShowAssigneeDropdown(v => !v)}
+        style={{ color: assigneeFilter ? 'var(--color-primary)' : 'var(--text-secondary)' }}
+      >
+        <Users size={14} /> <span className="sh-label">{assigneeLabel}{assigneeFilter ? '' : ' · All'}</span> <ChevronDown className="sh-wide" size={12} style={{ opacity: 0.5 }} />
+      </button>
+      {showAssigneeDropdown && (
+        <>
+          <div onClick={() => setShowAssigneeDropdown(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
+          <div role="listbox" aria-label="Filter by role or assignee" style={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 50, minWidth: 220, maxWidth: 280, maxHeight: 360, overflowY: 'auto', background: 'var(--bg-app)', border: '1px solid var(--border-medium)', borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,0.12)', padding: '6px 0' }}>
+            {/* All */}
+            <button role="option" aria-selected={!assigneeFilter} onClick={() => { setAssigneeFilter(''); setShowAssigneeDropdown(false); }}
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '7px 12px', fontSize: 13, background: !assigneeFilter ? 'var(--bg-subtle)' : 'transparent', color: 'var(--text-primary)', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+              onMouseEnter={e => { if (assigneeFilter) (e.currentTarget.style.background = 'var(--bg-subtle)'); }}
+              onMouseLeave={e => { if (assigneeFilter) (e.currentTarget.style.background = 'transparent'); }}
+            >
+              <span style={{ fontWeight: !assigneeFilter ? 600 : 400 }}>All</span>
+              {!assigneeFilter && <Check size={14} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />}
+            </button>
+            {/* Unassigned */}
+            {assignmentSummary && assignmentSummary.unassigned > 0 && (
+              <button role="option" aria-selected={assigneeFilter === 'UNASSIGNED'} onClick={() => { setAssigneeFilter('UNASSIGNED'); setShowAssigneeDropdown(false); }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '7px 12px', fontSize: 13, background: assigneeFilter === 'UNASSIGNED' ? 'var(--bg-subtle)' : 'transparent', color: 'var(--text-primary)', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+                onMouseEnter={e => { if (assigneeFilter !== 'UNASSIGNED') (e.currentTarget.style.background = 'var(--bg-subtle)'); }}
+                onMouseLeave={e => { if (assigneeFilter !== 'UNASSIGNED') (e.currentTarget.style.background = 'transparent'); }}
+              >
+                <span style={{ fontWeight: assigneeFilter === 'UNASSIGNED' ? 600 : 400 }}>Unassigned</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{assignmentSummary.unassigned}</span>
+                  {assigneeFilter === 'UNASSIGNED' && <Check size={14} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />}
+                </span>
+              </button>
+            )}
+            {/* Role groups */}
+            {(assignmentSummary?.roleGroups ?? []).map(g => {
+              const roleTotal = g.users.reduce((s, u) => s + u.count, 0);
+              const roleVal = `role:${g.roleId}`;
+              return (
+                <div key={g.roleId}>
+                  <div style={{ height: 1, background: 'var(--border-medium)', margin: '4px 12px' }} />
+                  <div style={{ padding: '6px 12px 2px', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-tertiary)' }}>{g.roleName}</div>
+                  <button role="option" aria-selected={assigneeFilter === roleVal} onClick={() => { setAssigneeFilter(roleVal); setShowAssigneeDropdown(false); }}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '7px 12px', fontSize: 13, background: assigneeFilter === roleVal ? 'var(--bg-subtle)' : 'transparent', color: 'var(--text-primary)', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+                    onMouseEnter={e => { if (assigneeFilter !== roleVal) (e.currentTarget.style.background = 'var(--bg-subtle)'); }}
+                    onMouseLeave={e => { if (assigneeFilter !== roleVal) (e.currentTarget.style.background = 'transparent'); }}
+                  >
+                    <span style={{ fontWeight: assigneeFilter === roleVal ? 600 : 400 }}>All {g.roleName}</span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{roleTotal}</span>
+                      {assigneeFilter === roleVal && <Check size={14} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />}
+                    </span>
+                  </button>
+                  {g.users.map(u => {
+                    const uVal = `user:${u.userId}`;
+                    const name = displayName({ ...u, id: u.userId });
+                    return (
+                      <button key={u.userId} role="option" aria-selected={assigneeFilter === uVal} onClick={() => { setAssigneeFilter(uVal); setShowAssigneeDropdown(false); }}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '7px 12px 7px 24px', fontSize: 13, background: assigneeFilter === uVal ? 'var(--bg-subtle)' : 'transparent', color: 'var(--text-primary)', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+                        onMouseEnter={e => { if (assigneeFilter !== uVal) (e.currentTarget.style.background = 'var(--bg-subtle)'); }}
+                        onMouseLeave={e => { if (assigneeFilter !== uVal) (e.currentTarget.style.background = 'transparent'); }}
+                      >
+                        <span style={{ fontWeight: assigneeFilter === uVal ? 600 : 400 }}>{name}</span>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{u.count}</span>
+                          {assigneeFilter === uVal && <Check size={14} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
 
   return (
-    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      {/* HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4" style={{ padding: '4px 12px' }}>
-        <div>
-          <h1 className="type-title">{view === 'activities' ? 'Activities' : 'Leads'}</h1>
-          {view === 'leads' && (
-          <p className="type-body">
-            {headline}
-          </p>
-          )}
-        </div>
-        {/* Lead-only toolbar — hidden on the Activities tab (it carries its own controls) */}
+    <div className="dept-page" style={{ width: '100%', display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+      <DepartmentHeader title="Sales" tabs={SALES_TABS} view={view} onView={(v, list) => { setOpenOn(list); setView(v); }} slotRef={setButtonSlot}
+        work={work} hideWork={narrowed && view === 'leads'}
+        facts={[(!narrowed || view === 'leads') && <span key="leads">{leadsText}{assigneeFilter && assigneeFilter !== 'UNASSIGNED' && counted ? ` for ${assigneeLabel}` : ''}</span>]}>
         {view === 'leads' && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {selectedStage === 'QUALIFIED' && (
-              <div style={{ position: 'relative', width: 190 }}>
-                <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
-                <input
-                  className="input case-id-input"
-                  aria-label="Search by Case ID"
-                  value={caseIdInput}
-                  onChange={e => setCaseIdInput(normaliseCaseIdInput(e.target.value, user?.firm?.casePrefix))}
-                  placeholder={caseIdSample(user?.firm?.casePrefix)}
-                  style={{ paddingLeft: 30, width: '100%', height: 28, fontSize: 13, backgroundColor: 'transparent', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)' }}
-                />
-              </div>
-            )}
+          <button className="btn btn-primary" aria-label="New Lead" onClick={() => setModal({ mode: 'create' })}><Plus size={14} /><span className="sh-wide">New Lead</span></button>
+        )}
+      </DepartmentHeader>
+
+      {view === 'leads' && (
+        <div className="sh-tools">
+          <div className="sh-search"><Search size={14} /><LeadSearchInput onDebouncedChange={setDebouncedSearch} /></div>
+          {selectedStage === 'QUALIFIED' && (
             <div style={{ position: 'relative', width: 190 }}>
               <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
-              <LeadSearchInput onDebouncedChange={setDebouncedSearch} />
+              <input
+                className="input case-id-input"
+                aria-label="Search by Case ID"
+                value={caseIdInput}
+                onChange={e => setCaseIdInput(normaliseCaseIdInput(e.target.value, user?.firm?.casePrefix))}
+                placeholder={caseIdSample(user?.firm?.casePrefix)}
+                style={{ paddingLeft: 30, width: '100%', height: 28, fontSize: 13, backgroundColor: 'transparent', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)' }}
+              />
             </div>
-          </div>
+          )}
           {selectedStage === 'QUALIFIED' && isCaseIdValid && (
             <>
               <button onClick={() => { setCaseIdInput(''); navigate(`/documentation?caseId=${encodeURIComponent(caseIdInput)}`); }} style={{ fontSize: 12, padding: '4px 10px', height: 28, borderRadius: 7, border: '1px solid var(--border-medium)', background: 'var(--bg-subtle)', color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 500 }}>Open case</button>
               <button onClick={() => { setCaseIdInput(''); navigate(`/portal-preview/${encodeURIComponent(caseIdInput)}`); }} style={{ fontSize: 12, padding: '4px 10px', height: 28, borderRadius: 7, border: 'none', background: '#475569', color: '#fff', cursor: 'pointer', fontWeight: 500 }}>Portal preview</button>
             </>
           )}
-          {/* ROLE / ASSIGNEE FILTER — custom popover dropdown */}
-          {canAssign && (
-            <div style={{ position: 'relative' }}>
-              <button
-                className="btn-ghost"
-                aria-expanded={showAssigneeDropdown}
-                aria-haspopup="listbox"
-                onClick={() => setShowAssigneeDropdown(v => !v)}
-                style={{ height: 28, padding: '0 8px', fontSize: 13, gap: 4, color: assigneeFilter ? 'var(--color-primary)' : 'var(--text-secondary)' }}
-              >
-                <Users size={14} /> {assigneeLabel}{assigneeFilter ? '' : ' · All'} <ChevronDown size={12} style={{ opacity: 0.5 }} />
-              </button>
-              {showAssigneeDropdown && (
-                <>
-                  <div onClick={() => setShowAssigneeDropdown(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
-                  <div role="listbox" aria-label="Filter by role or assignee" style={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 50, minWidth: 220, maxWidth: 280, maxHeight: 360, overflowY: 'auto', background: 'var(--bg-app)', border: '1px solid var(--border-medium)', borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,0.12)', padding: '6px 0' }}>
-                    {/* All */}
-                    <button role="option" aria-selected={!assigneeFilter} onClick={() => { setAssigneeFilter(''); setShowAssigneeDropdown(false); }}
-                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '7px 12px', fontSize: 13, background: !assigneeFilter ? 'var(--bg-subtle)' : 'transparent', color: 'var(--text-primary)', border: 'none', cursor: 'pointer', textAlign: 'left' }}
-                      onMouseEnter={e => { if (assigneeFilter) (e.currentTarget.style.background = 'var(--bg-subtle)'); }}
-                      onMouseLeave={e => { if (assigneeFilter) (e.currentTarget.style.background = 'transparent'); }}
-                    >
-                      <span style={{ fontWeight: !assigneeFilter ? 600 : 400 }}>All</span>
-                      {!assigneeFilter && <Check size={14} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />}
-                    </button>
-                    {/* Unassigned */}
-                    {assignmentSummary && assignmentSummary.unassigned > 0 && (
-                      <button role="option" aria-selected={assigneeFilter === 'UNASSIGNED'} onClick={() => { setAssigneeFilter('UNASSIGNED'); setShowAssigneeDropdown(false); }}
-                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '7px 12px', fontSize: 13, background: assigneeFilter === 'UNASSIGNED' ? 'var(--bg-subtle)' : 'transparent', color: 'var(--text-primary)', border: 'none', cursor: 'pointer', textAlign: 'left' }}
-                        onMouseEnter={e => { if (assigneeFilter !== 'UNASSIGNED') (e.currentTarget.style.background = 'var(--bg-subtle)'); }}
-                        onMouseLeave={e => { if (assigneeFilter !== 'UNASSIGNED') (e.currentTarget.style.background = 'transparent'); }}
-                      >
-                        <span style={{ fontWeight: assigneeFilter === 'UNASSIGNED' ? 600 : 400 }}>Unassigned</span>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{assignmentSummary.unassigned}</span>
-                          {assigneeFilter === 'UNASSIGNED' && <Check size={14} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />}
-                        </span>
-                      </button>
-                    )}
-                    {/* Role groups */}
-                    {(assignmentSummary?.roleGroups ?? []).map(g => {
-                      const roleTotal = g.users.reduce((s, u) => s + u.count, 0);
-                      const roleVal = `role:${g.roleId}`;
-                      return (
-                        <div key={g.roleId}>
-                          <div style={{ height: 1, background: 'var(--border-medium)', margin: '4px 12px' }} />
-                          <div style={{ padding: '6px 12px 2px', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-tertiary)' }}>{g.roleName}</div>
-                          <button role="option" aria-selected={assigneeFilter === roleVal} onClick={() => { setAssigneeFilter(roleVal); setShowAssigneeDropdown(false); }}
-                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '7px 12px', fontSize: 13, background: assigneeFilter === roleVal ? 'var(--bg-subtle)' : 'transparent', color: 'var(--text-primary)', border: 'none', cursor: 'pointer', textAlign: 'left' }}
-                            onMouseEnter={e => { if (assigneeFilter !== roleVal) (e.currentTarget.style.background = 'var(--bg-subtle)'); }}
-                            onMouseLeave={e => { if (assigneeFilter !== roleVal) (e.currentTarget.style.background = 'transparent'); }}
-                          >
-                            <span style={{ fontWeight: assigneeFilter === roleVal ? 600 : 400 }}>All {g.roleName}</span>
-                            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{roleTotal}</span>
-                              {assigneeFilter === roleVal && <Check size={14} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />}
-                            </span>
-                          </button>
-                          {g.users.map(u => {
-                            const uVal = `user:${u.userId}`;
-                            const name = displayName({ ...u, id: u.userId });
-                            return (
-                              <button key={u.userId} role="option" aria-selected={assigneeFilter === uVal} onClick={() => { setAssigneeFilter(uVal); setShowAssigneeDropdown(false); }}
-                                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '7px 12px 7px 24px', fontSize: 13, background: assigneeFilter === uVal ? 'var(--bg-subtle)' : 'transparent', color: 'var(--text-primary)', border: 'none', cursor: 'pointer', textAlign: 'left' }}
-                                onMouseEnter={e => { if (assigneeFilter !== uVal) (e.currentTarget.style.background = 'var(--bg-subtle)'); }}
-                                onMouseLeave={e => { if (assigneeFilter !== uVal) (e.currentTarget.style.background = 'transparent'); }}
-                              >
-                                <span style={{ fontWeight: assigneeFilter === uVal ? 600 : 400 }}>{name}</span>
-                                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                  <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{u.count}</span>
-                                  {assigneeFilter === uVal && <Check size={14} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
+          {assigneeControl}
           {/* FILTERS — real popover wired to the list query (Source + Priority,
               both server-supported). Previously an inert button (audit S-03). */}
           <LeadFiltersButton source={sourceFilter} priority={priorityFilter} count={activeFilterCount} onChange={changeFilters}
-            className="btn-ghost" style={{ height: 28, padding: '0 8px', fontSize: 13, color: activeFilterCount > 0 ? 'var(--color-primary)' : 'var(--text-secondary)' }} />
+            className="btn-ghost" style={{ color: activeFilterCount > 0 ? 'var(--color-primary)' : 'var(--text-secondary)' }} />
+          <span className="sh-push" />
           {/* Import creates leads — the server requires lead:create, so don't offer it to roles without it. */}
           {permissions.can('lead:create') && (
-            <button className="btn-ghost" style={{ height: 28, padding: '0 8px', fontSize: 13, color: 'var(--text-secondary)' }} onClick={() => setShowImportWizard(true)}><ArrowDownToLine size={14} style={{ marginRight: 4 }} /> Import</button>
+            <button className="btn-ghost" style={{ color: 'var(--text-secondary)' }} onClick={() => setShowImportWizard(true)}><ArrowDownToLine size={14} /> <span className="sh-label">Import</span></button>
           )}
-          <button className="btn-ghost" style={{ height: 28, padding: '0 8px', fontSize: 13, color: 'var(--text-secondary)' }} disabled={exporting} onClick={handleExport}><ArrowUpFromLine size={14} style={{ marginRight: 4 }} /> {exporting ? 'Exporting…' : 'Export'}</button>
-          <div style={{ width: 1, height: 16, backgroundColor: 'var(--border-medium)', margin: '0 4px' }} />
-          <button className="btn btn-primary" style={{ height: 28, padding: '0 12px', fontSize: 13, borderRadius: 'var(--radius-sm)' }} onClick={() => setModal({ mode: 'create' })}>
-            <Plus size={14} style={{ marginRight: 4 }} /> New Lead
-          </button>
+          <button className="btn-ghost" style={{ color: 'var(--text-secondary)' }} disabled={exporting} onClick={handleExport}><ArrowUpFromLine size={14} /> <span className="sh-label">{exporting ? 'Exporting…' : 'Export'}</span></button>
         </div>
-        )}
-      </div>
+      )}
 
       {dealFilter && view === 'leads' && (
         <button type="button" className="btn btn-secondary" onClick={() => dropParam('deal')} aria-label={`Remove filter: ${DEAL_FILTER_LABELS[dealFilter]}`}
@@ -583,22 +582,7 @@ export function LeadsPage() {
         </button>
       )}
 
-      {/* Leads vs Activities view toggle — parity with Documentation's Cases/Activities */}
-      <div role="tablist" aria-label="Sales view" style={{ display: 'flex', gap: 4, margin: '0 12px var(--space-3)' }}>
-        {(['leads', 'activities'] as const).map(v => (
-          <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
-            style={{
-              height: 28, padding: '0 14px', fontSize: 13, fontWeight: view === v ? 600 : 450,
-              background: view === v ? 'var(--bg-muted)' : 'transparent',
-              color: view === v ? 'var(--text-primary)' : 'var(--text-tertiary)',
-              border: '1px solid var(--border-medium)', borderRadius: 6, cursor: 'pointer',
-            }}>
-            {v === 'leads' ? 'Leads' : 'Activities'}
-          </button>
-        ))}
-      </div>
-
-      {view === 'activities' ? <ActivitiesPage embedded assigneeParams={assigneeParams} /> : (
+      {view === 'activities' ? <ActivitiesPage embedded assigneeParams={assigneeParams} compact={{ counts: work, assignee: assigneeControl, buttonSlot, openOn }} /> : (
       <>
       <StageFilterPills
         selectedStage={selectedStage}

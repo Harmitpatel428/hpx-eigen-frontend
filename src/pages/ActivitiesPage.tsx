@@ -10,7 +10,7 @@ import { ContextPanel } from '../components/layout/ContextPanel';
 import { LeadDetailPanel } from '../components/leads/LeadDetailPanel';
 import { LeadModal } from '../components/leads/LeadModal';
 import { DeleteConfirm } from '../components/leads/DeleteConfirm';
-import { ActivitiesView, type ActivitiesAdapter, type ActivityVM } from '../components/activities/ActivitiesView';
+import { ActivitiesView, type ActivitiesAdapter, type ActivityVM, type CompactHeader } from '../components/activities/ActivitiesView';
 import type { Lead } from '../types';
 
 // ─── Lead Combobox (Sales entity picker) ──────────────────────────────────────
@@ -177,8 +177,9 @@ const salesActivitiesAdapter: ActivitiesAdapter = {
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-export function ActivitiesPage({ embedded = false, assigneeParams }: {
+export function ActivitiesPage({ embedded = false, assigneeParams, compact }: {
   embedded?: boolean;
+  compact?: CompactHeader; // under the Sales header
   // Mirrors LeadsPage's `assigneeParams` (Role/Assignee filter) — forwarded
   // through unchanged so the two tabs share one filter instead of drifting.
   assigneeParams?: { ownerId?: string; roleId?: string };
@@ -241,6 +242,7 @@ export function ActivitiesPage({ embedded = false, assigneeParams }: {
         // panel out from under them.
         onEscape={() => setSelectedLeadId(null)}
         suspendKeys={!!(editModal || deleteTarget)}
+        compact={compact}
       />
 
       {/* Lead Detail Panel — always opens company-first for Activities context.
