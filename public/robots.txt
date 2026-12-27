@@ -1,2 +1,11 @@
+User-agent: WhatsApp
+User-agent: facebookexternalhit
+User-agent: Twitterbot
+User-agent: TelegramBot
+User-agent: LinkedInBot
+User-agent: Slackbot-LinkExpanding
+User-agent: Discordbot
+Allow: /
+
 User-agent: *
 Disallow: /

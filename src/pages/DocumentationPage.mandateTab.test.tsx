@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { DocumentationPage } from './DocumentationPage';
@@ -12,12 +12,12 @@ import type { DocCase, DocCasePolicyAssignment } from '../types';
 
 // Mandate as the 3rd tab + Overview policies & components summary.
 
-const h = vi.hoisted(() => ({ canEdit: true, canView: true }));
+const h = vi.hoisted(() => ({ canEdit: true, canView: true, canPreview: true }));
 
 vi.mock('../components/notifications/notify', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../auth/context/AuthContext', () => ({
   // doc:edit (canConfigurePolicies) and doc:view (summary block) are toggled; everything else granted.
-  useAuth: () => ({ permissions: { can: (p: string) => (p === 'doc:edit' ? h.canEdit : p === 'doc:view' ? h.canView : true) } }),
+  useAuth: () => ({ permissions: { can: (p: string) => (p === 'doc:edit' ? h.canEdit : p === 'doc:view' ? h.canView : p === 'portal:preview' ? h.canPreview : true) } }),
 }));
 // Stub MandateSection so we can assert WHERE it renders without its own queries.
 vi.mock('../components/mandate/MandateSection', () => ({ MandateSection: () => <div>MANDATE_MARKER</div> }));
@@ -58,8 +58,8 @@ function buildDocCase(policyAssignments: DocCasePolicyAssignment[]): DocCase {
   } as unknown as DocCase;
 }
 
-function setup(policyAssignments: DocCasePolicyAssignment[] = onePolicy) {
-  vi.mocked(documentationService.getCase).mockResolvedValue(buildDocCase(policyAssignments));
+function setup(policyAssignments: DocCasePolicyAssignment[] = onePolicy, over: Partial<DocCase> = {}) {
+  vi.mocked(documentationService.getCase).mockResolvedValue({ ...buildDocCase(policyAssignments), ...over });
   vi.mocked(documentationService.listCases).mockResolvedValue({ data: [], total: 0, page: 1, pageSize: 50 } as any);
   vi.mocked(documentationService.getDashboardKPIs).mockResolvedValue({
     totalCases: 0, activeCases: 0, readyCases: 0, transferredCases: 0,
@@ -81,7 +81,7 @@ function setup(policyAssignments: DocCasePolicyAssignment[] = onePolicy) {
 }
 
 describe('CaseDetailPanel — Mandate tab + Overview policies summary', () => {
-  beforeEach(() => { vi.clearAllMocks(); h.canEdit = true; h.canView = true; });
+  beforeEach(() => { vi.clearAllMocks(); h.canEdit = true; h.canView = true; h.canPreview = true; });
 
   it('tab order is exactly Overview, Contacts, Mandate, Documents, History, Notes', async () => {
     setup();
@@ -115,6 +115,15 @@ describe('CaseDetailPanel — Mandate tab + Overview policies summary', () => {
     await screen.findByRole('tab', { name: 'Mandate' });
     expect(screen.queryByText('Policies & components')).toBeNull();
     expect(screen.getByText('Assign policies to populate the documents list')).toBeTruthy();
+  });
+
+  it('leads to the client’s page beside the Case ID, only with the right to preview it and once there is an ID', async () => {
+    const link = () => screen.queryByRole('link', { name: 'Portal preview' })?.getAttribute('href') ?? null;
+    const show = async (over: Partial<DocCase>) => { cleanup(); setup(onePolicy, over); await screen.findByRole('tab', { name: 'Mandate' }); return link(); };
+    expect(await show({ caseNumber: 'V4UB-7K3M-92QD' })).toBe('/portal-preview/V4UB-7K3M-92QD');
+    expect(await show({ caseNumber: null })).toBeNull();
+    h.canPreview = false;
+    expect(await show({ caseNumber: 'V4UB-7K3M-92QD' })).toBeNull();
   });
 
   it('summary hidden without doc:view', async () => {

@@ -14,7 +14,6 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { AcceptInvitePage } from './pages/AcceptInvitePage';
-import { MandateUploadPage } from './pages/MandateUploadPage';
 import { DocumentPreviewPage } from './pages/DocumentPreviewPage';
 
 // ─── Dev-only: agentation visual feedback (lives in parent node_modules) ──
@@ -68,6 +67,8 @@ function DevAgentation() {
 
 // ─── Protected App Shell (lazy loaded) ─────────────────────────────
 const ProtectedApp = React.lazy(() => import('./ProtectedApp'));
+// For a firm's clients only, so nobody who signs in downloads it.
+const MandateUploadPage = React.lazy(() => import('./pages/MandateUploadPage').then((m) => ({ default: m.MandateUploadPage })));
 
 export const App: React.FC = () => {
   return (
@@ -87,7 +88,7 @@ export const App: React.FC = () => {
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/accept-invite" element={<AcceptInvitePage />} />
-              <Route path="/mandate/upload" element={<MandateUploadPage />} />
+              <Route path="/mandate/upload" element={<React.Suspense fallback={null}><MandateUploadPage /></React.Suspense>} />
               {/* Document viewer: NOT behind ProtectedRoute, so the content request starts at once
                   instead of after the app boots and /users/me returns. Not public either: the page
                   sends the stored Bearer token, redirects to /login without one or on a 401, and the

@@ -10,6 +10,13 @@ const waiting: Send[] = [];
 let sentry: typeof Sentry | undefined, coming = false, stop = () => {};
 const address = () => import.meta.env.VITE_SENTRY_DSN as string | undefined;
 
+/** The links in our letters carry a secret (`?token=…`): a report says which page it was, never the secret. */
+function clean<E extends Sentry.Event>(event: E): E {
+  for (const part of ['request', 'breadcrumbs', 'contexts', 'spans'] as const)
+    if (event[part]) event[part] = JSON.parse(JSON.stringify(event[part]).replace(/([?&]token=)[^&#"\\\s]+/g, '$1'));
+  return event;
+}
+
 function load() {
   if (sentry || coming || !address()) return;
   coming = true;
@@ -29,6 +36,8 @@ function load() {
       ],
       tracesSampleRate: 1.0, // Set to 100% for now to catch everything
       environment: import.meta.env.MODE,
+      beforeSend: clean,
+      beforeSendTransaction: clean,
     });
     sentry = S;
     waiting.splice(0).forEach((send) => send(S));

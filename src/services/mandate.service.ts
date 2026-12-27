@@ -9,6 +9,7 @@
  */
 import { api } from './api';
 import { publicApi } from './http';
+import type { PortalFirm } from '../portal/FileView';
 
 function unwrap<T>(res: { data: { data: T } }): T {
   return res.data.data;
@@ -37,6 +38,13 @@ export interface SendMandateResponse {
   expiresAt: string;
 }
 
+/** What the page behind an upload link shows. */
+export interface UploadPageResponse {
+  firm: PortalFirm;
+  document: string;
+  state: 'OPEN' | 'RECEIVED' | 'EXPIRED' | 'OVER';
+  until: string;
+}
 export interface RequestUploadUrlRequest {
   token: string;
   fileName: string;
@@ -207,6 +215,10 @@ export const mandateService = {
     unwrap(await api.post(`/api/v1/cases/${caseId}/mandate/firm-confirm-upload`, body)),
 
   // Public (token in body is the credential)
+  /** The token goes in the body: an address would be written to the server's log. */
+  uploadPage: async (token: string): Promise<UploadPageResponse> =>
+    unwrap(await publicApi.post('/api/v1/mandate/upload-page', { token })),
+
   requestUploadUrl: async (body: RequestUploadUrlRequest): Promise<RequestUploadUrlResponse> =>
     unwrap(await publicApi.post('/api/v1/mandate/upload-url', body)),
 

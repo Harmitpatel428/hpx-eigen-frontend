@@ -76,6 +76,43 @@
       "destination": "https://hpx-eigen-backend.onrender.com/api/:path*"
     },
     {
+      "source": "/p/:at",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "^(WhatsApp/.*|.*(facebookexternalhit|Twitterbot|TelegramBot|LinkedInBot|Slackbot-LinkExpanding|Discordbot).*)$"
+        }
+      ],
+      "destination": "https://hpx-eigen-backend.onrender.com/api/v1/portal/card?at=:at"
+    },
+    {
+      "source": "/file",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "^(WhatsApp/.*|.*(facebookexternalhit|Twitterbot|TelegramBot|LinkedInBot|Slackbot-LinkExpanding|Discordbot).*)$"
+        },
+        {
+          "type": "host",
+          "value": "^(?<at>portal\\..+)$"
+        }
+      ],
+      "destination": "https://hpx-eigen-backend.onrender.com/api/v1/portal/card?at=:at"
+    },
+    {
+      "source": "/mandate/upload",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "^(WhatsApp/.*|.*(facebookexternalhit|Twitterbot|TelegramBot|LinkedInBot|Slackbot-LinkExpanding|Discordbot).*)$"
+        }
+      ],
+      "destination": "/brand/upload-card.html"
+    },
+    {
       "source": "/(p/.*|client-portal/?|file)",
       "destination": "/portal.html"
     },

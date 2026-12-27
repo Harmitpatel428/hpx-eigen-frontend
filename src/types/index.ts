@@ -482,40 +482,6 @@ export const PROCESS_RETURN_REASON_LABELS: Record<ProcessReturnReason, string> =
 // PORTAL DOMAIN
 // ============================================================================
 
-export interface PortalCaseView {
-  caseId: string;
-  clientName: string;
-  company: string | null;
-  status: DocCaseStatus;
-  mandateStatus: 'UPLOADED' | 'PENDING';
-  portalActive: boolean;
-  portalActivatedAt: string;
-  documents: PortalDocument[];
-  notes: PortalNote[];
-  progressStages: PortalProgressStage[];
-}
-
-export interface PortalDocument {
-  id: string;
-  name: string;
-  // 3-category client abstraction delivered by the backend (see domain/portal DocCategory).
-  status: 'ACTION_REQUIRED' | 'AWAITING_REVIEW' | 'APPROVED';
-  receivedAt: string | null;
-}
-
-export interface PortalNote {
-  id: string;
-  content: string;
-  createdAt: string;
-}
-
-export interface PortalProgressStage {
-  key: string;
-  label: string;
-  completedAt: string | null;
-  isCurrent: boolean;
-}
-
 export interface PortalContactChangeRequest {
   id: string;
   caseId: string;

@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
  */
 type Rule = { source: string; headers: Array<{ key: string; value: string }> };
 const vercel = JSON.parse(readFileSync(resolve(__dirname, '../../vercel.json'), 'utf8')) as {
-  headers: Rule[]; rewrites: Array<{ source: string; destination: string }>;
+  headers: Rule[]; rewrites: Array<{ source: string; destination: string; has?: unknown }>;
 };
 const indexHtml = readFileSync(resolve(__dirname, '../../index.html'), 'utf8');
 const portalHtml = readFileSync(resolve(__dirname, '../../portal.html'), 'utf8');
@@ -70,7 +70,9 @@ describe('frontend security headers (vercel.json)', () => {
   });
 
   it('keep the server first, the client portal before the app, and asset caching unchanged', () => {
-    expect(vercel.rewrites).toEqual([
+    // The rules for the robots of message apps stand between the server and the pages: src/portal/page/entry.test.ts.
+    expect(vercel.rewrites.map((r) => (r.has ? 'robots' : r.source))).toEqual(['/api/:path*', 'robots', 'robots', 'robots', '/(p/.*|client-portal/?|file)', '/(.*)']);
+    expect(vercel.rewrites.filter((r) => !r.has)).toEqual([
       { source: '/api/:path*', destination: 'https://hpx-eigen-backend.onrender.com/api/:path*' },
       { source: '/(p/.*|client-portal/?|file)', destination: '/portal.html' },
       { source: '/(.*)', destination: '/index.html' },

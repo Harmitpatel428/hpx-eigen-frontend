@@ -17,7 +17,7 @@ const PAGES = {
   settings: () => import('./pages/SettingsPage').then(m => ({ default: m.SettingsPage })),
   documentation: () => import('./pages/DocumentationPage').then(m => ({ default: m.DocumentationPage })),
   'recycle-bin': () => import('./pages/RecycleBinPage').then(m => ({ default: m.RecycleBinPage })),
-  'portal-preview': () => import('./pages/ClientPortalPage').then(m => ({ default: m.PortalPreviewPage })),
+  'portal-preview': () => import('./pages/PortalPreviewPage').then(m => ({ default: m.PortalPreviewPage })),
   configuration: () => import('./pages/ConfigurationPage').then(m => ({ default: m.ConfigurationPage })),
   reports: () => import('./pages/ReportsPage').then(m => ({ default: m.ReportsPage })),
   process: () => import('./pages/ProcessQueuePage').then(m => ({ default: m.ProcessQueuePage })),
@@ -65,8 +65,9 @@ export default function ProtectedApp() {
             <Route path="/process" element={<ProtectedRoute requirePermission="process:view" fallback={<Navigate to="/overview" replace />}><React.Suspense fallback={<PageFallback />}><ProcessQueuePage /></React.Suspense></ProtectedRoute>} />
             <Route path="/documentation"element={<React.Suspense fallback={<PageFallback />}><DocumentationPage /></React.Suspense>} />
             <Route path="/recycle-bin" element={<React.Suspense fallback={<PageFallback />}><RecycleBinPage /></React.Suspense>} />
-            <Route path="/portal-preview/:caseId" element={<React.Suspense fallback={<PageFallback />}><PortalPreviewPage /></React.Suspense>} />
           </Route>
+          {/* Not inside the CRM's frame: it shows the client's page. Someone without portal:preview gets the server's no, in words. */}
+          <Route path="/portal-preview/:caseId" element={<ProtectedRoute><React.Suspense fallback={<PageFallback />}><PortalPreviewPage /></React.Suspense></ProtectedRoute>} />
           <Route path="/" element={<Navigate to="/overview" replace />} />
           <Route path="*" element={<Navigate to="/overview" replace />} />
         </Routes>

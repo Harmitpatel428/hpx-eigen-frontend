@@ -72,11 +72,12 @@ describe('the question for the firm, asked before the program loads', () => {
   });
 });
 
-interface Rule { source: string; destination: string; permanent?: boolean; has?: { type: string; value: string }[]; headers: { key: string; value: string }[] }
+interface Rule { source: string; destination: string; permanent?: boolean; has?: { type: string; key?: string; value: string }[]; headers: { key: string; value: string }[] }
 const vercel = JSON.parse(read('vercel.json')) as Record<'headers' | 'redirects' | 'rewrites', Rule[]>;
 
-/** Vercel's patterns (path-to-regexp 6, strict), as far as vercel.json uses them: at most one group in brackets, which is a regular expression; "/:name*" is any number of parts; every other character is itself. */
+/** Vercel's patterns (path-to-regexp 6, strict), as far as vercel.json uses them: at most one group in brackets, which is a regular expression; "/:name*" is any number of parts and "/:name" at the end is one; every other character is itself. */
 function pattern(source: string) {
+  if (/^(\/\w+)+\/:\w+$/.test(source)) return new RegExp(`^${source.replace(/:\w+$/, '[^/]+')}$`);
   const parts = /^([^()]*)(\(.*\))?([^()]*)$/.exec(source);
   if (!parts || /[*:]/.test((parts[1] + parts[3]).replace(/\/:\w+\*/g, ''))) throw new Error(`This test cannot read ${source}`);
   const plain = (text: string) => text.split(/\/:\w+\*/).map((t) => t.replace(/[.+?^${}|[\]\\]/g, '\\$&')).join('(?:/[^/]+)*');
@@ -85,12 +86,18 @@ function pattern(source: string) {
 const files = new Set(['/index.html', '/portal.html', '/assets/x.js', ...readdirSync(resolve(root, 'public'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
   .map((f) => resolve(f.parentPath, f.name).slice(resolve(root, 'public').length).replaceAll('\\', '/'))]);
 
+const PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
 /** Vercel's order: redirects, then files, then rewrites. */
-function show(host: string, path: string) {
-  const fits = (rule: Rule) => pattern(rule.source).test(path) && (rule.has ?? []).every((h) => h.type === 'host' && new RegExp(h.value).test(host));
+function show(host: string, path: string, visitor = PHONE) {
+  let named = {};
+  const fits = (rule: Rule) => {
+    const found = pattern(rule.source).exec(path) && (rule.has ?? []).map((h) => new RegExp(h.value).exec(h.type === 'host' ? host : h.key === 'user-agent' ? visitor : ''));
+    named = Object.assign({ at: path.split('/')[2] }, ...(found || []).map((f) => f?.groups));
+    return !!found && found.every(Boolean);
+  };
   const away = vercel.redirects.find(fits);
   if (away) return `${away.permanent === false ? 307 : 308} ${away.destination}`;
-  return files.has(path) ? path : vercel.rewrites.find(fits)!.destination;
+  return files.has(path) ? path : vercel.rewrites.find(fits)!.destination.replace(/=:at$/, `=${(named as { at?: string }).at}`);
 }
 
 const PORTAL = '/portal.html', CRM = '/index.html', AWAY = '307 /file';
@@ -128,6 +135,55 @@ describe('the hosting rules', () => {
       expect(rules, path).toEqual([ours === PORTAL ? portal : crm]);
     }
     expect(vercel.headers.filter((rule) => pattern(rule.source).test('/api/v1/portal/firm'))).toEqual([]);
+  });
+});
+
+describe('what a message app draws under a link', () => {
+  const CARD = 'https://hpx-eigen-backend.onrender.com/api/v1/portal/card?at=', UPLOAD = '/brand/upload-card.html';
+  const APPS = [
+    'WhatsApp/2.23.20.0', 'WhatsApp/2.24.6.77 A', 'WhatsApp/2.2587.9 W', 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0', // iMessage
+    'TelegramBot (like TwitterBot)', 'LinkedInBot/1.0 (compatible; Mozilla/5.0; Apache-HttpClient +http://www.linkedin.com)', 'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)', 'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)',
+  ];
+  const PEOPLE = [PHONE, `${PHONE} WhatsApp/2.24.6.77`, `${PHONE} [FBAN/FBIOS;FBAV/443.0]`, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 [LinkedInApp]/9.30', ''];
+
+  it('the app’s robot gets the firm’s card or the one for uploads, on a firm’s own address too', () => {
+    for (const app of APPS) {
+      expect([show('hpxeigen.com', '/p/v4ub', app), show('portal.v4ub.com', '/p/v4ub', app), show('portal.v4ub.com', '/file', app)], app).toEqual([`${CARD}v4ub`, `${CARD}v4ub`, `${CARD}portal.v4ub.com`]);
+      expect([show('hpxeigen.com', '/mandate/upload', app), show('portal.v4ub.com', '/mandate/upload', app)], app).toEqual([UPLOAD, UPLOAD]);
+      // Without a firm in the address, and on the pages for staff, the page's own words are enough.
+      expect(['/client-portal', '/file', '/p/a/b', '/accept-invite', '/login'].map((path) => show('hpxeigen.com', path, app)), app).toEqual([PORTAL, PORTAL, PORTAL, CRM, CRM]);
+    }
+  });
+
+  it('robots.txt lets exactly these apps in, and nobody else', () => {
+    const groups = read('public/robots.txt').trim().split(/\r?\n\r?\n/).map((group) => { const lines = group.split(/\r?\n/); return [lines.pop()!, lines.map((line) => line.replace('User-agent: ', ''))] as const; });
+    expect(groups).toEqual([['Allow: /', expect.any(Array)], ['Disallow: /', ['*']]]);
+    const known = vercel.rewrites.flatMap((rule) => rule.has ?? []).filter((h) => h.key === 'user-agent').map((h) => h.value.match(/WhatsApp|\w*(?:bot|hit)\b(?:-LinkExpanding)?|\w*Bot\b/g)!);
+    expect(known).toHaveLength(3);
+    for (const apps of known) expect([...groups[0][1]].sort()).toEqual([...apps].sort());
+  });
+
+  it('a person always gets the page itself, also inside such an app', () => {
+    for (const person of PEOPLE) expect([show('hpxeigen.com', '/p/v4ub', person), show('portal.v4ub.com', '/file', person), show('hpxeigen.com', '/mandate/upload', person)], person).toEqual([PORTAL, PORTAL, CRM]);
+  });
+
+  const ICON = 'https://hpxeigen.com/icon-512.png';
+  it.each([
+    ['portal.html', 'HPX EIGEN CRM', 'Where is your file? See what happens next and what is needed from you.'],
+    ['index.html', 'HPX EIGEN CRM', 'Relationship intelligence for the modern enterprise.'],
+    ['public/brand/upload-card.html', 'Upload your document', 'This link is meant for one person. Please do not pass it on.'],
+  ])('%s says "%s"', (page, title, description) => {
+    const tags = [...read(page).matchAll(/<meta property="og:(\w+)" content="([^"]*)" ?\/?>/g)].map(([, name, value]) => [name, value]);
+    // No og:url: some apps open that one instead of the link that was sent, and an invitation would lose its token.
+    expect(tags).toEqual([['type', 'website'], ['title', title], ['description', description], ['image', ICON]]);
+    expect(files.has(new URL(ICON).pathname)).toBe(true);
+  });
+
+  it('the card for uploads loads nothing and is not for search engines', () => {
+    const card = read('public/brand/upload-card.html');
+    expect(card).not.toMatch(/<script|<link|src=/);
+    expect(card).toContain('<meta name="robots" content="noindex">');
   });
 });
 

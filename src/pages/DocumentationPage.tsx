@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { ProgressBar } from '../components/ui/ProgressBar';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useDueLink } from '../components/activities/dueLink';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '../components/notifications/notify';
@@ -1398,6 +1398,9 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
                 {generateIdMutation.isPending ? 'Generating…' : 'Generate Case ID'}
               </button>
             )
+          )}
+          {docCase.caseNumber && permissions.can('portal:preview') && (
+            <Link className="btn btn-ghost" style={{ height: 22, paddingInline: 'var(--space-2)', fontSize: 'var(--text-micro)', whiteSpace: 'nowrap' }} to={`/portal-preview/${encodeURIComponent(docCase.caseNumber)}`}>Portal preview</Link>
           )}
           <DocFollowUpControl caseId={caseId} canEdit={canEditActivities} activities={docCase.docActivities ?? []} />
         </div>

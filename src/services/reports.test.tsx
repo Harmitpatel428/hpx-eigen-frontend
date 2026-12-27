@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.setConfig({ testTimeout: 15_000 });
 
 /** The real error reporting, with its network replaced: `sent` holds what would have left the browser. */
-const box = { sent: [] as { message?: string; exception?: { values: { value: string }[] }; tags?: object }[], loads: 0, close: () => {} };
+const box = { sent: [] as { message?: string; exception?: { values: { value: string }[] }; tags?: object }[], everything: '', loads: 0, close: () => {} };
 const network = (up: boolean) => vi.doMock('@sentry/react', async (original) => {
   box.loads++;
   if (!up) throw new Error('Failed to fetch dynamically imported module');
@@ -12,7 +12,7 @@ const network = (up: boolean) => vi.doMock('@sentry/react', async (original) => 
   box.close = () => S.getCurrentScope().setClient(undefined); // the next test starts like a browser just opened
   return {
     ...S,
-    init: (o: object) => S.init({ ...o, transport: () => ({ send: async (envelope) => { for (const [head, body] of envelope[1]) if ((head as { type: string }).type === 'event') box.sent.push(body as never); return {}; }, flush: async () => true }) }),
+    init: (o: object) => S.init({ ...o, transport: () => ({ send: async (envelope) => { box.everything += JSON.stringify(envelope); for (const [head, body] of envelope[1]) if ((head as { type: string }).type === 'event') box.sent.push(body as never); return {}; }, flush: async () => true }) }),
   };
 });
 
@@ -22,7 +22,7 @@ const soon = (check: () => void) => vi.waitFor(check, { timeout: 8000 }); // the
 const fresh = async (dsn = 'https://key@reports.test/1') => { vi.stubEnv('VITE_SENTRY_DSN', dsn); vi.resetModules(); network(true); return import('./reports'); };
 console.error = () => {}; // once: Sentry hooks into it once, too
 
-beforeEach(() => { Object.assign(box, { sent: [], loads: 0 }); });
+beforeEach(() => { Object.assign(box, { sent: [], everything: '', loads: 0 }); });
 afterEach(() => { box.close(); vi.unstubAllEnvs(); });
 
 it('waits until the page stands, then watches for errors', async () => {
@@ -80,4 +80,19 @@ it('stays away without an address to report to', async () => {
   watch(); report(new Error('nowhere to send it'));
   await new Promise((r) => setTimeout(r, 30));
   expect(box.loads).toBe(0);
+});
+
+it('never sends the secret of a link, whatever page it opened', async () => {
+  history.replaceState({}, '', '/mandate/upload?token=c0ffee77&from=letter');
+  const { watch, report } = await fresh();
+  watch();
+  report(new Error('the page did not load'));
+  await soon(() => expect(said('the page did not load')).toBe(1));
+  history.pushState({}, '', '/reset-password?a=1&token=c0ffee88#top'); // kept as a trace of what happened before the next error
+  report(new Error('and then this'));
+  await soon(() => expect(said('and then this')).toBe(1));
+  await soon(() => expect(box.everything).toContain('"type":"transaction"')); // how long the page took is sent too
+  history.replaceState({}, '', '/');
+  expect(box.everything).toContain('/mandate/upload?token=');
+  expect(box.everything).not.toMatch(/c0ffee/);
 });
