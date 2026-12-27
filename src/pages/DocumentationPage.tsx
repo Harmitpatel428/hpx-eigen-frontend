@@ -35,6 +35,8 @@ import type {
   CaseDocument, DocFileStatus, DocSourceChannel,
 } from '../types';
 import { DocActivitiesPanel } from '../components/documentation/DocActivitiesPanel';
+import { DepartmentHeader } from '../components/layout/DepartmentHeader';
+import { useActivityCounts } from '../components/activities/useActivityCounts';
 import { DocFollowUpControl } from '../components/documentation/DocFollowUpControl';
 import { HANDOFF_RETURN_REASON_LABELS, PROCESS_RETURN_REASON_LABELS } from '../types';
 import { FileDropzone } from '../components/documents/FileDropzone';
@@ -2237,6 +2239,8 @@ const PILL_DEFS: { key: string; label: string; color: string; bg: string }[] = [
   { key: 'CLOSED_NO_DOCS',        label: 'Closed No Docs', color: '#6b7280', bg: 'rgba(107,114,128,0.1)' },
 ];
 
+const DOC_TABS = [['cases', 'Cases'], ['activities', 'Activities']] as const;
+
 export function DocumentationPage() {
   const qc = useQueryClient();
   const { permissions, user } = useAuth();
@@ -2253,7 +2257,9 @@ export function DocumentationPage() {
   const [selectedIds, setSelectedIds]     = useState<Set<string>>(new Set()); // doc-case ids (main table only)
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [view, setView] = useState<'cases' | 'activities'>('cases');
-  useDueLink(() => setView('activities'));
+  const [openOn, setOpenOn] = useState<string>(); // the list the Activities tab opens on; undefined = the remembered one
+  const [buttonSlot, setButtonSlot] = useState<HTMLElement | null>(null); // Activities puts its Schedule button here
+  useDueLink(() => { setOpenOn(undefined); setView('activities'); });
 
   // 400ms debounce — matches Leads page
   useEffect(() => {
@@ -2322,14 +2328,14 @@ export function DocumentationPage() {
   }, [cases]);
 
   // Incoming handoffs — always fetched so the pill badge count is live
-  const { data: incomingCases = [], isLoading: incomingLoading } = useQuery({
+  const { data: incomingCases = [], isLoading: incomingLoading, isSuccess: incomingKnown } = useQuery({
     queryKey:  ['incoming-handoffs'],
     queryFn:   () => handoffService.getIncoming(),
     staleTime: 15_000,
   });
 
   // KPIs — pill counts + subtitle
-  const { data: kpis } = useQuery({
+  const { data: kpis, isError: kpisFailed } = useQuery({
     queryKey:  ['doc-dashboard'],
     queryFn:   () => documentationService.getDashboardKPIs(),
     staleTime: 60_000,
@@ -2398,52 +2404,29 @@ export function DocumentationPage() {
 
   const totalCases    = kpis?.totalCases ?? 0;
   const incomingCount = incomingCases.length;
+  const work = useActivityCounts('doc-activities', documentationService.activityCounts, !casesLoading && !incomingLoading); // after the list, so the list never waits for them
 
   return (
-    <div>
-      {/* Page header */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 'var(--space-5)' }}>
-        <div>
-          <h1 className="type-title" style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em' }}>
-            {view === 'activities' ? 'Activities' : 'Documentation'}
-          </h1>
-          {view !== 'activities' && (
-          <p className="type-body" style={{ fontSize: 13, color: 'var(--text-tertiary)', marginTop: 3 }}>
-            {totalCases} total · {incomingCount} incoming
-          </p>
-          )}
-        </div>
-        {view !== 'activities' && (
-        <button className="btn btn-primary" onClick={() => setShowCreate(true)}
-          style={{ display: 'flex', alignItems: 'center', gap: 6, height: 28, paddingInline: 12, fontSize: 13, borderRadius: 6 }}>
-          <Plus size={14} />
-          New Case
-        </button>
+    <div className="dept-page sh-two">
+      <DepartmentHeader title="Documentation" tabs={DOC_TABS} view={view} onView={(v, list) => { setOpenOn(list); setView(v); }} slotRef={setButtonSlot} work={work}
+        facts={[
+          <span key="cases">{kpis ? `${totalCases} case${totalCases !== 1 ? 's' : ''}` : kpisFailed ? 'Not loaded' : 'Loading…'}</span>,
+          incomingKnown && <span key="incoming" className={incomingCount ? 'sh-late' : undefined}>{incomingCount} incoming</span>,
+        ]}>
+        {view === 'cases' && (
+          <button className="btn btn-primary" aria-label="New Case" onClick={() => setShowCreate(true)}><Plus size={14} /><span className="sh-wide">New Case</span></button>
         )}
-      </div>
+      </DepartmentHeader>
 
-      {/* Cases vs Activities view toggle */}
-      <div role="tablist" aria-label="Documentation view" style={{ display: 'flex', gap: 4, marginBottom: 'var(--space-3)' }}>
-        {(['cases', 'activities'] as const).map(v => (
-          <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
-            style={{
-              height: 28, padding: '0 14px', fontSize: 13, fontWeight: view === v ? 600 : 450,
-              background: view === v ? 'var(--bg-muted)' : 'transparent',
-              color: view === v ? 'var(--text-primary)' : 'var(--text-tertiary)',
-              border: '1px solid var(--border-medium)', borderRadius: 6, cursor: 'pointer',
-            }}>
-            {v === 'cases' ? 'Cases' : 'Activities'}
-          </button>
-        ))}
-      </div>
-
-      {view === 'activities' ? <DocActivitiesPanel onOpenCase={setSelectedCaseId} /> : (
+      {view === 'activities' ? <DocActivitiesPanel onOpenCase={setSelectedCaseId} compact={{ counts: work, buttonSlot, openOn }} /> : (
       <>
-      {/* Filter pills — replaces KPI strip + tab view toggle */}
-      <div style={{
-        display: 'flex', gap: 6, padding: '6px', marginBottom: 'var(--space-4)',
-        overflowX: 'auto', scrollbarWidth: 'none', flexShrink: 0,
-      }}>
+      <div className="sh-tools">
+        <div className="sh-search">
+          <Search size={14} />
+          <input className="input" placeholder="Search cases…" value={rawSearch} onChange={e => setRawSearch(e.target.value)} aria-label="Search documentation cases" />
+        </div>
+      </div>
+      <div className="sh-pills">
         {PILL_DEFS.map(pill => {
           const active = statusPill === pill.key;
           const count  = pillCounts[pill.key];
@@ -2474,21 +2457,6 @@ export function DocumentationPage() {
             </button>
           );
         })}
-      </div>
-
-      {/* Search toolbar */}
-      <div style={{ display: 'flex', gap: 'var(--space-3)', marginBottom: 'var(--space-3)', alignItems: 'center' }}>
-        <div style={{ position: 'relative' }}>
-          <Search size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)', pointerEvents: 'none' }} />
-          <input
-            className="input"
-            style={{ width: 190, paddingLeft: 30, height: 28, fontSize: 13 }}
-            placeholder="Search cases…"
-            value={rawSearch}
-            onChange={e => setRawSearch(e.target.value)}
-            aria-label="Search documentation cases"
-          />
-        </div>
       </div>
 
       {/* BULK ACTIONS TOOLBAR (cases table only) */}

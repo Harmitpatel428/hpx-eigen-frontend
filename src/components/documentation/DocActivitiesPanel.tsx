@@ -3,7 +3,7 @@ import { Calendar, Clock, X, FileText } from 'lucide-react';
 import { documentationService, DocActivityFilter, CreateDocActivityPayload } from '../../services/documentation.service';
 import { useAuth } from '../../auth/context/AuthContext';
 import { toast } from '../notifications/notify';
-import { ActivitiesView, type ActivitiesAdapter, type ActivityVM } from '../activities/ActivitiesView';
+import { ActivitiesView, type ActivitiesAdapter, type ActivityVM, type CompactHeader } from '../activities/ActivitiesView';
 import type { DocActivity } from '../../types';
 
 // Documentation adapter for the shared ActivitiesView (same UI as Sales, bound to
@@ -174,8 +174,8 @@ const docActivitiesAdapter: ActivitiesAdapter = {
   onCreateSuccess: (qc, caseId) => { qc.invalidateQueries({ queryKey: ['doc-case', caseId] }); },
 };
 
-export function DocActivitiesPanel({ onOpenCase }: { onOpenCase?: (caseId: string) => void }) {
+export function DocActivitiesPanel({ onOpenCase, compact }: { onOpenCase?: (caseId: string) => void; compact?: CompactHeader }) {
   const { permissions } = useAuth();
   const canEdit = permissions.can('doc:edit');
-  return <ActivitiesView adapter={docActivitiesAdapter} canEdit={canEdit} onOpen={(id) => onOpenCase?.(id)} />;
+  return <ActivitiesView adapter={docActivitiesAdapter} canEdit={canEdit} onOpen={(id) => onOpenCase?.(id)} compact={compact} />;
 }

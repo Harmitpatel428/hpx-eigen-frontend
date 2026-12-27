@@ -1,4 +1,5 @@
 import { api } from './api';
+import type { ActivityCounts } from './lead-activity.service';
 import type {
   DocCase, DocPreset, DocDashboardKPIs, DocDocumentStatus,
   DocNoteType, DocStorageType, DocPresetCategory,
@@ -252,6 +253,9 @@ export const documentationService = {
     const res = await api.get(`/api/v1/documentation/activities?filter=${filter}&page=${page}&pageSize=${pageSize}`);
     return unwrapList<DocActivity>(res);
   },
+
+  activityCounts: async (): Promise<ActivityCounts> =>
+    unwrap(await api.get('/api/v1/documentation/activities/counts')),
 
   createActivity: async (caseId: string, payload: CreateDocActivityPayload): Promise<DocActivity> => {
     const res = await api.post(`/api/v1/documentation/cases/${caseId}/activities`, payload);

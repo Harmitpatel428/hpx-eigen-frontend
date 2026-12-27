@@ -3,7 +3,7 @@ import { Calendar, Clock, X, FileText, Phone } from 'lucide-react';
 import { processService, type ProcessActivityRow } from '../../services/process.service';
 import { useAuth } from '../../auth/context/AuthContext';
 import { toast } from '../notifications/notify';
-import { ActivitiesView, type ActivitiesAdapter, type ActivityVM } from '../activities/ActivitiesView';
+import { ActivitiesView, type ActivitiesAdapter, type ActivityVM, type CompactHeader } from '../activities/ActivitiesView';
 
 // Process adapter for the shared ActivitiesView — bound to ProcessActivity + DocCase. Mirrors
 // docActivitiesAdapter; the only real backend piece is GET /process/activities (listGlobal).
@@ -176,9 +176,9 @@ function buildAdapter(canViewAll: boolean): ActivitiesAdapter {
   };
 }
 
-export function ProcessActivitiesPanel({ onOpenCase }: { onOpenCase?: (caseId: string) => void }) {
+export function ProcessActivitiesPanel({ onOpenCase, compact }: { onOpenCase?: (caseId: string) => void; compact?: CompactHeader }) {
   const { permissions } = useAuth();
   const adapter = buildAdapter(permissions.can('process:case:view-all'));
   const canEdit = permissions.can('process:activity:write');
-  return <ActivitiesView adapter={adapter} canEdit={canEdit} onOpen={(id) => onOpenCase?.(id)} />;
+  return <ActivitiesView adapter={adapter} canEdit={canEdit} onOpen={(id) => onOpenCase?.(id)} compact={compact} />;
 }

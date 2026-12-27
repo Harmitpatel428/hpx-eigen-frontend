@@ -12,7 +12,8 @@ import { Modal } from '../components/Modal';
 import { ContextPanel } from '../components/layout/ContextPanel';
 import { AssigneeSelectModal } from '../components/process/AssigneeSelectModal';
 import { PolicyComponentList, ComponentStatusChip } from '../components/process/PolicyComponentList';
-import { KpiCard } from '../components/dashboard/KpiCard';
+import { DepartmentHeader } from '../components/layout/DepartmentHeader';
+import { useActivityCounts } from '../components/activities/useActivityCounts';
 import { CaseDocumentsList, DocStatusChip, FileActions } from '../components/process/CaseDocumentsList';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { EmptyState, LoadingRows } from '../components/EmptyState';
@@ -890,30 +891,24 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
     (filter === '' || (filter === 'BLOCKED' ? isBlocked(r) : r.processStatus === filter)) &&
     (!q || [r.case.company, r.case.caseNumber, r.policyName, r.componentName].some(v => v?.toLowerCase().includes(q))));
 
-  if (isLoading) return <LoadingRows rows={5} />;
-  if (isError) return <p role="alert" style={{ fontSize: 13, color: 'var(--color-danger)', padding: '20px 12px' }}>Could not load your components: {extractApiError(error).message}</p>;
-  if (all.length === 0) {
-    if (caseId === null) return <EmptyState title="Nothing assigned to you yet" />;
-    if (isFetching && UUID_RE.test(caseId)) return <LoadingRows rows={5} />;
-    return <Unavailable actionLabel="Show all my components" onAction={onClearCase} />;
-  }
-  const caseLabel = all[0].case.caseNumber ?? all[0].case.company ?? 'one case';
+  // Shown in place of the rows; the search box and the pills stay where they are.
+  const instead = isLoading ? <LoadingRows rows={5} />
+    : isError ? <p role="alert" style={{ fontSize: 13, color: 'var(--color-danger)', padding: '20px 12px' }}>Could not load your components: {extractApiError(error).message}</p>
+    : all.length > 0 ? null
+    : caseId === null ? <EmptyState title="Nothing assigned to you yet" />
+    : isFetching && UUID_RE.test(caseId) ? <LoadingRows rows={5} />
+    : <Unavailable actionLabel="Show all my components" onAction={onClearCase} />;
+  const caseLabel = all[0]?.case.caseNumber ?? all[0]?.case.company ?? 'one case';
 
   return (
     <>
-      {caseId !== null && (
-        <button type="button" className="btn btn-secondary" onClick={onClearCase} aria-label={`Show all cases (now: ${caseLabel})`}
-          style={{ height: 24, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 'var(--space-4)' }}>
-          Case {caseLabel} <X size={12} aria-hidden="true" />
-        </button>
-      )}
-      <div style={TILES}>
-        <Tile label="Not started" value={count('NOT_STARTED')} />
-        <Tile label="In progress" value={count('IN_PROGRESS')} />
-        <Tile label="Completed" value={count('COMPLETED')} />
-        <Tile label="Blocked" value={count('BLOCKED')} />
+      <div className="sh-tools">
+        <div className="sh-search">
+          <Search size={14} />
+          <input className="input" placeholder="Search components…" value={search} onChange={e => setSearch(e.target.value)} aria-label="Search components" />
+        </div>
       </div>
-      <div style={{ display: 'flex', gap: 6, padding: 6, marginBottom: 'var(--space-4)', overflowX: 'auto', scrollbarWidth: 'none' }}>
+      <div className="sh-pills">
         {COMP_PILLS.map(p => {
           const active = filter === p.key;
           const n = count(p.key);
@@ -923,16 +918,18 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
               style={active ? { color: p.color, background: p.bg, borderColor: p.color } : undefined}>
               <span className="stage-pill-dot" style={active ? { background: p.color, opacity: 1 } : undefined} />
               {p.label}
-              {n > 0 && <span className="stage-pill-count">{n}</span>}
+              {data && <span className="stage-pill-count">{n}</span>}
             </button>
           );
         })}
       </div>
-      <div style={{ marginBottom: 'var(--space-3)', position: 'relative', width: 190 }}>
-        <Search size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)', pointerEvents: 'none' }} />
-        <input className="input" style={{ width: '100%', paddingLeft: 30, height: 28, fontSize: 13 }}
-          placeholder="Search components…" value={search} onChange={e => setSearch(e.target.value)} aria-label="Search components" />
-      </div>
+      {instead ?? <>
+      {caseId !== null && (
+        <button type="button" className="btn btn-secondary" onClick={onClearCase} aria-label={`Show all cases (now: ${caseLabel})`}
+          style={{ height: 24, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6, margin: '4px 12px 8px' }}>
+          Case {caseLabel} <X size={12} aria-hidden="true" />
+        </button>
+      )}
       <div className="sm-hide" style={{ display: 'grid', gridTemplateColumns: COMP_GRID, ...LIST_HEADER }}>
         {['Case', 'Policy · Component', 'Status', 'Received', '', ''].map((h, i) => (
           <div key={i} style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.02em', color: 'var(--text-tertiary)' }}>{h}</div>
@@ -968,16 +965,10 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
           </div>
         );
       })}
+      </>}
     </>
   );
 }
-
-const TILES: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 'var(--space-4)', marginBottom: 'var(--space-6)' };
-
-// ─── KPI tile ─────────────────────────────────────────────────────────────────
-const Tile: React.FC<{ label: string; value: number | string }> = ({ label, value }) => (
-  <div data-testid={`kpi-${label.toLowerCase()}`}><KpiCard title={label} value={value} /></div>
-);
 
 // ─── Dense case row ───────────────────────────────────────────────────────────
 const CASE_GRID = 'minmax(200px,1.8fr) minmax(130px,1fr) minmax(120px,1fr) 160px';
@@ -1022,6 +1013,8 @@ const PILL_DEFS: { key: string; label: string; color: string; bg: string; countK
   { key: 'overdue',    label: 'Overdue',    color: '#dc2626', bg: 'rgba(220,38,38,0.1)',  countKey: 'overdue' },
 ];
 
+const PROCESS_TABS = [['cases', 'Cases'], ['components', 'My components'], ['activities', 'Activities']] as const;
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export const ProcessQueuePage: React.FC = () => {
   const { permissions } = useAuth();
@@ -1029,20 +1022,10 @@ export const ProcessQueuePage: React.FC = () => {
   const [returning, setReturning] = useState<DocCase | null>(null);
   const viewAll = permissions.can('process:case:view-all');
   const [chosenView, setView] = useState<'cases' | 'components' | 'activities'>('cases');
-  useDueLink(() => setView('activities'));
+  const [openOn, setOpenOn] = useState<string>(); // the list the Activities tab opens on; undefined = the remembered one
+  const [buttonSlot, setButtonSlot] = useState<HTMLElement | null>(null); // Activities puts its Schedule button here
+  useDueLink(() => { setOpenOn(undefined); setView('activities'); });
   const view = viewAll ? chosenView : 'components';
-  const viewTabs = useRef<Array<HTMLButtonElement | null>>([]);
-  const VIEWS = ['cases', 'components', 'activities'] as const;
-  const VIEW_LABEL = { cases: 'Cases', components: 'My components', activities: 'Activities' };
-  const onViewKeyDown = (e: React.KeyboardEvent) => {
-    const i = VIEWS.indexOf(view as typeof VIEWS[number]);
-    const ni = e.key === 'ArrowRight' ? (i + 1) % VIEWS.length : e.key === 'ArrowLeft' ? (i - 1 + VIEWS.length) % VIEWS.length
-      : e.key === 'Home' ? 0 : e.key === 'End' ? VIEWS.length - 1 : -1;
-    if (ni < 0) return;
-    e.preventDefault();
-    setView(VIEWS[ni]);
-    viewTabs.current[ni]?.focus();
-  };
   const engineQ = useCaseEngineSettings();
   const engineOff = !engineQ.isLoading && !engineQ.data?.caseOperationsEngineEnabled;
   const [params, setParams] = useSearchParams();
@@ -1088,7 +1071,15 @@ export const ProcessQueuePage: React.FC = () => {
     staleTime: 30_000,
     enabled: viewAll,
   });
-  const counts = dash;
+  const counts = dashError ? undefined : dash;
+  const total = counts && counts.incoming + counts.processing + counts.completed + counts.returned;
+  const work = useActivityCounts('process-activities-global', processService.activityCounts, viewAll && !isLoading); // after the list, so the list never waits for them
+  // Staff without the full queue: the sentence is about their own components (the same question the list below asks).
+  const { data: own, isError: ownFailed } = useQuery({
+    queryKey: processKeys.myComponents(), queryFn: () => processService.listMyComponents(), staleTime: 15_000, enabled: !viewAll && !engineOff,
+  });
+  const ownBlocked = own?.filter(isBlocked).length ?? 0;
+  const known = (n: number | undefined, failed: boolean, what: string) => n !== undefined ? `${n} ${what}${n !== 1 ? 's' : ''}` : failed ? 'Not loaded' : 'Loading…';
 
   // Phase 2b — operational metrics (last 30 days), same view-all/self scope as the queue.
   const { data: report } = useQuery({
@@ -1169,71 +1160,34 @@ export const ProcessQueuePage: React.FC = () => {
   };
 
   return (
-    <div>
-      <div style={{ marginBottom: 'var(--space-5)' }}>
-        <h1 className="type-title" style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em' }}>
-          {view === 'activities' ? 'Activities' : 'Process'}
-        </h1>
-        {view === 'cases' && counts && (
-          <p className="type-body" style={{ fontSize: 13, color: 'var(--text-tertiary)', marginTop: 3 }}>
-            {counts.incoming + counts.processing + counts.completed + counts.returned} total · {counts.incoming} incoming
-          </p>
-        )}
-      </div>
+    <div className="dept-page sh-two">
+      <DepartmentHeader title="Process" tabs={viewAll ? PROCESS_TABS : []} view={view} onView={(v, list) => { setOpenOn(list); setView(v); }}
+        slotRef={setButtonSlot} work={work} taskWord="task"
+        facts={viewAll ? [
+          <span key="cases">{known(total, dashError, 'case')}</span>,
+          counts && <span key="incoming">{counts.incoming} incoming</span>,
+        ] : engineOff ? [] : [
+          <span key="own">{known(own?.length, ownFailed, 'component')}</span>,
+          own && <span key="blocked" className={ownBlocked ? 'sh-late' : undefined}>{ownBlocked} blocked</span>,
+        ]} />
 
-      {viewAll ? (
-        <div role="tablist" aria-label="Process view" onKeyDown={onViewKeyDown} style={{ display: 'flex', gap: 4, marginBottom: 'var(--space-3)' }}>
-          {VIEWS.map((v, i) => (
-            <button key={v} ref={el => { viewTabs.current[i] = el; }} type="button" role="tab" aria-selected={view === v}
-              tabIndex={view === v ? 0 : -1} onClick={() => setView(v)}
-              style={{
-                height: 28, padding: '0 14px', fontSize: 13, fontWeight: view === v ? 600 : 450,
-                background: view === v ? 'var(--bg-muted)' : 'transparent',
-                color: view === v ? 'var(--text-primary)' : 'var(--text-tertiary)',
-                border: '1px solid var(--border-medium)', borderRadius: 6, cursor: 'pointer',
-              }}>
-              {VIEW_LABEL[v]}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <h2 className="type-ui" style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 'var(--space-4)' }}>My components</h2>
-      )}
-
-      {view === 'activities' ? <ProcessActivitiesPanel onOpenCase={setSelectedCaseId} />
+      {view === 'activities' ? <ProcessActivitiesPanel onOpenCase={setSelectedCaseId} compact={{ counts: work, buttonSlot, openOn }} />
       : view === 'components' ? (
         engineOff
           ? <EmptyState title="Component work isn't enabled for this organization" />
           : <MyComponentsView caseId={viewAll ? null : linkedCaseId} onClearCase={() => dropParam('caseId')} onOpen={openComponent} />
       ) : (
       <>
-      {/* KPI tiles */}
-      <div style={TILES}>
-        <Tile label="Incoming"   value={dashError ? '—' : counts?.incoming ?? 0} />
-        <Tile label="Processing" value={dashError ? '—' : counts?.processing ?? 0} />
-        <Tile label="Completed"  value={dashError ? '—' : counts?.completed ?? 0} />
-        <Tile label="Returned"   value={dashError ? '—' : counts?.returned ?? 0} />
-        <Tile label="Overdue"    value={dashError ? '—' : counts?.overdue ?? 0} />
+      <div className="sh-tools">
+        <div className="sh-search">
+          <Search size={14} />
+          <input className="input" placeholder="Search cases…" value={rawSearch} onChange={e => setRawSearch(e.target.value)} aria-label="Search process cases" />
+        </div>
       </div>
-
-      {/* Operational metrics — last 30 days (Phase 2b) */}
-      {report && (
-        <>
-          <h2 style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-tertiary)', marginBottom: 'var(--space-2)' }}>Last 30 days</h2>
-          <div style={TILES}>
-            <Tile label="Median time in process" value={report.timeInProcess.sampleCount ? `${report.timeInProcess.medianDays}d` : '—'} />
-            <Tile label="Completed"        value={report.completedInWindow} />
-            <Tile label="Blocked requirements"   value={report.blockedRequirements} />
-            <Tile label="Blocked cases"          value={report.blockedCases} />
-          </div>
-        </>
-      )}
-
-      {/* Filter pills */}
-      <div style={{ display: 'flex', gap: 6, padding: 6, marginBottom: 'var(--space-4)', overflowX: 'auto', scrollbarWidth: 'none' }}>
+      <div className="sh-pills">
         {PILL_DEFS.map(pill => {
           const active = statusBucket === pill.key;
-          const count = pill.countKey ? counts?.[pill.countKey] ?? 0 : undefined;
+          const count = pill.countKey ? counts?.[pill.countKey] : undefined;
           return (
             <button key={pill.key} type="button" aria-pressed={active}
               onClick={() => setStatusBucket(active ? '' : pill.key)}
@@ -1241,18 +1195,16 @@ export const ProcessQueuePage: React.FC = () => {
               style={active ? { color: pill.color, background: pill.bg, borderColor: pill.color } : undefined}>
               <span className="stage-pill-dot" style={active ? { background: pill.color, opacity: 1 } : undefined} />
               {pill.label}
-              {count !== undefined && count > 0 && <span className="stage-pill-count">{count}</span>}
+              {count !== undefined && <span className="stage-pill-count">{count}</span>}
             </button>
           );
         })}
       </div>
 
-      {/* Search */}
-      <div style={{ marginBottom: 'var(--space-3)', position: 'relative', width: 190 }}>
-        <Search size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)', pointerEvents: 'none' }} />
-        <input className="input" style={{ width: '100%', paddingLeft: 30, height: 28, fontSize: 13 }}
-          placeholder="Search cases…" value={rawSearch} onChange={e => setRawSearch(e.target.value)} aria-label="Search process cases" />
-      </div>
+      {/* Operational metrics (Phase 2b) */}
+      {report && (
+        <p className="sh-fig">Last 30 days: <b>{report.timeInProcess.sampleCount ? `${report.timeInProcess.medianDays} day${report.timeInProcess.medianDays !== 1 ? 's' : ''}` : '—'}</b> typical time · <b>{report.completedInWindow}</b> completed · <b>{report.blockedCases}</b> blocked cases · <b>{report.blockedRequirements}</b> blocked requirements</p>
+      )}
 
       {/* List header */}
       <div className="sm-hide" style={{ display: 'grid', gridTemplateColumns: CASE_GRID, ...LIST_HEADER }}>

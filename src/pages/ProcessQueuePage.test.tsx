@@ -35,6 +35,7 @@ vi.mock('../services/process.service', async (importOriginal) => ({
     complete: vi.fn().mockResolvedValue({}),
     assignCase: vi.fn().mockResolvedValue({}),
     returnToDocumentation: vi.fn().mockResolvedValue({}),
+    activityCounts: vi.fn().mockResolvedValue({ overdue: 0, dueToday: 0, upcoming: false, mine: 0, mineOverdue: false }),
     listGlobalActivities: vi.fn().mockResolvedValue({ data: [], total: 0 }),
     completeActivity: vi.fn().mockResolvedValue({}),
     createCaseActivity: vi.fn().mockResolvedValue({}),
@@ -86,12 +87,12 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 describe('ProcessQueuePage', () => {
-  it('shows KPI tiles and the queue row', async () => {
+  it('shows the counts on the pills and the queue row', async () => {
     renderPage();
     expect(await screen.findByText('Rao Exports')).toBeTruthy();
     expect(screen.getByText(/HPX-0001-0001/)).toBeTruthy();
-    for (const [label, n] of [['incoming', '4'], ['processing', '7'], ['returned', '2'], ['overdue', '1']]) {
-      await waitFor(() => expect(screen.getByTestId(`kpi-${label}`).textContent).toContain(n));
+    for (const [label, n] of [['Incoming', '4'], ['Processing', '7'], ['Returned', '2'], ['Overdue', '1']]) {
+      await waitFor(() => expect(screen.getByRole('button', { name: new RegExp(`^${label}`) }).textContent).toBe(label + n));
     }
   });
 
@@ -99,11 +100,11 @@ describe('ProcessQueuePage', () => {
     granted = ['process:view', 'process:accept', 'process:return', 'process:assign'];
     renderPage();
     expect(await screen.findByText('Nothing assigned to you yet')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'My components' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Process');
     expect(screen.queryByRole('tablist', { name: 'Process view' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Activities' })).toBeNull();
-    expect(screen.queryByTestId('kpi-incoming')).toBeNull();
-    expect(screen.queryByText('Last 30 days')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Incoming/ })).toBeNull();
+    expect(screen.queryByText(/^Last 30 days/)).toBeNull();
     expect(processService.listCases).not.toHaveBeenCalled();
     expect(processService.listGlobalActivities).not.toHaveBeenCalled();
   });
@@ -134,7 +135,7 @@ describe('ProcessQueuePage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Cases' }));
     fireEvent.click(screen.getByRole('link', { name: 'open due' }));
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Activities' }).getAttribute('aria-selected')).toBe('true'));
-    expect(screen.getByRole('button', { name: 'Overdue' }).className).toContain('btn-primary');
+    expect(screen.getByRole('button', { name: /^Overdue/ }).className).toContain('stage-pill--active');
   });
 
   describe('row actions follow permissions', () => {
@@ -182,11 +183,12 @@ describe('ProcessQueuePage', () => {
       expect(screen.queryByText('Cases handed over by Documentation appear here')).toBeNull();
     });
 
-    it('shows "—" tiles when the dashboard counts fail to load', async () => {
+    it('shows no number, never 0, when the dashboard counts fail to load', async () => {
       vi.mocked(processService.getDashboard).mockRejectedValue({ response: { status: 403, data: { message: 'Nope' } } });
       renderPage();
       await screen.findByText('Rao Exports');
-      await waitFor(() => expect(screen.getByTestId('kpi-incoming').textContent).toContain('—'));
+      await waitFor(() => expect(screen.getByTestId('department-summary').textContent).toContain('Not loaded'));
+      expect(screen.getByRole('button', { name: /^Incoming/ }).textContent).toBe('Incoming');
     });
   });
 
@@ -481,8 +483,8 @@ describe('ProcessQueuePage', () => {
       expect(screen.getByText('Power Connection Charges')).toBeTruthy();
       expect(screen.getByText('3/5')).toBeTruthy();
       expect(screen.getByLabelText('1 blocked')).toBeTruthy();
-      expect(screen.getByTestId('kpi-not started').textContent).toContain('1');
-      expect(screen.getByTestId('kpi-blocked').textContent).toContain('1');
+      expect(screen.getByRole('button', { name: /^Not started/ }).textContent).toBe('Not started1');
+      expect(screen.getByRole('button', { name: /^Blocked/ }).textContent).toBe('Blocked1');
       expect(screen.getByText('Case complete')).toBeTruthy();
       expect(screen.getByText('1/1')).toBeTruthy(); // frozen row keeps its fraction alongside "Case complete"
       const order = screen.getAllByText(/^(GreenVolt Pvt Ltd|GrantWise Foods|Frozen Co)$/).map(e => e.textContent);
@@ -516,7 +518,7 @@ describe('ProcessQueuePage', () => {
         renderPage(`/process?caseId=${CASE_ID}`);
         expect((await screen.findAllByText('GreenVolt Pvt Ltd')).length).toBe(2);
         expect(screen.queryByText('GrantWise Foods')).toBeNull();
-        expect(screen.getByTestId('kpi-in progress').textContent).toContain('1');
+        expect(screen.getByRole('button', { name: /^In progress/ }).textContent).toBe('In progress1');
         fireEvent.click(screen.getByRole('button', { name: 'Show all cases (now: HPX-7K2Q-91XA)' }));
         expect(await screen.findByText('GrantWise Foods')).toBeTruthy();
         expect(url()).toBe('/process');
