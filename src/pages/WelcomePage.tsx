@@ -54,9 +54,7 @@ export function WelcomePage() {
     return (
       <HpxPage {...page} title={`${firm.name} is open`}>
         {strip}
-        {firm.portalUrl
-          ? <><p className="account-lead">Your clients follow their files here:</p><PortalLink url={firm.portalUrl} /></>
-          : <p className="account-lead">We are checking the firm’s name, because it reads like a bank, a public office or HPX. Your client portal and emails to clients start after that. Everything else works now.</p>}
+        {firm.portalUrl && <><p className="account-lead">Your clients follow their files here:</p><PortalLink url={firm.portalUrl} /></>}
         <div className="account-actions">
           <a className="action" href="/leads?new=1">Add your first client</a>
           <a className="action action-quiet" href="/overview">Go to the overview</a>

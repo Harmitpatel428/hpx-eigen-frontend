@@ -9,8 +9,6 @@ export interface Firm {
   logoUrl: string | null;
   casePrefix: string;
   portalUrl: string | null;
-  held: boolean;
-  pendingName: string | null;
 }
 
 /** What the server answers when a session starts. */

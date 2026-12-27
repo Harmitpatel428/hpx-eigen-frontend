@@ -6,7 +6,6 @@
 .settings-note { max-width: 44em; }
 .settings-tab > .settings-note { margin-top: var(--space-6); }
 /* A name that is not live yet: must be seen, so it has a frame, unlike a note. */
-.settings-waits { display: grid; gap: var(--space-1); max-width: 44em; padding: var(--space-3) var(--space-4); border: 1px solid var(--color-warning); border-radius: var(--radius-md); font-size: var(--text-sm); }
 .settings-wait { color: var(--text-secondary); font-size: var(--text-sm); }
 .settings-wait.is-late { animation: settings-wait 0s 1s both; }
 @keyframes settings-wait { from { visibility: hidden; } }

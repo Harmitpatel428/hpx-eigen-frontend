@@ -100,7 +100,7 @@ it('downloads a list once, offers no empty one, and says when a download stopped
 });
 
 const FIRM = {
-  id: 'f', name: 'V4UB Solutions', color: '#1F4E5F', logoUrl: null, casePrefix: 'V4UB', portalUrl: '/p/v4ub-solutions', pendingName: null, held: false,
+  id: 'f', name: 'V4UB Solutions', color: '#1F4E5F', logoUrl: null, casePrefix: 'V4UB', portalUrl: '/p/v4ub-solutions',
   contact: { phone: null, email: 'desk@v4ub.test', address: null }, portal: { open: true, showExpected: true, showDocuments: true, showUpdates: true, welcome: null, language: 'en' },
 };
 /** The server keeps what it is sent, like the real one. */
@@ -125,17 +125,15 @@ it('saves only what was changed in the firm, and the name in the corner follows'
   expect(refreshUser).toHaveBeenCalledOnce();
 });
 
-it('never says "Saved" for a name that waits for approval, and says what happens instead', async () => {
+it('saves a bank’s or HPX Eigen’s name like any other, with no approval step', async () => {
   server();
   show(<FirmSettings />);
   const name = await screen.findByLabelText('Firm’s name');
-  await userEvent.clear(name); await userEvent.type(name, 'HPX Eigen');
-  request.mockResolvedValueOnce({ data: { ...FIRM, pendingName: 'HPX Eigen' } }); // the old name stays until someone has looked
+  await userEvent.clear(name); await userEvent.type(name, 'HPX Eigen Technologies');
+  request.mockResolvedValueOnce({ data: { ...FIRM, name: 'HPX Eigen Technologies', pendingName: 'HPX Eigen Technologies' } }); // even with what an older server sends
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-  expect(await screen.findByText('“HPX Eigen” is waiting for approval')).toBeInTheDocument();
-  expect(screen.getByText(/everyone still sees V4UB Solutions/)).toBeInTheDocument();
-  expect(screen.getByText('The new name is not live yet. It waits for approval.')).toBeInTheDocument();
-  expect(screen.queryByText('Saved')).toBeNull();
+  expect(await screen.findByText('Saved')).toBeInTheDocument();
+  expect(screen.queryByText(/approval/i)).toBeNull();
 });
 
 it('is done as soon as the server has answered, without waiting for the name in the corner', async () => {

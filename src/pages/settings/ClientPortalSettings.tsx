@@ -29,7 +29,7 @@ function Editor({ firm, keep }: { firm: FirmRecord; keep: (firm: FirmRecord) => 
       <form ref={form.form} className="settings-form" noValidate onSubmit={save}>
         <Problem>{form.problem}</Problem>
         <section>
-          {firm.portalUrl ? <PortalLink url={firm.portalUrl} /> : <p className="settings-note">Your client page gets its address once the firm’s name is approved.</p>}
+          {firm.portalUrl && <PortalLink url={firm.portalUrl} />}
           {values.address !== '' || !firm.portalUrl?.includes('.') ? <Field label="Address" className="settings-address" maxLength={40} autoCapitalize="none" spellCheck={false} hint="Links you already sent keep working after a change." {...form.bind('address')} /> : null}
         </section>
         <section className="switches">

@@ -10,7 +10,7 @@ import { api } from '../../services/api';
 import { queryClient } from '../../utils/queryClient';
 
 let granted: string[], due: object[] | null;
-const logout = vi.fn(), firm = { name: 'V4UB Solutions', color: null, logoUrl: null, portalUrl: '/p/v4ub-solutions' as string | null, held: false };
+const logout = vi.fn(), firm = { name: 'V4UB Solutions', color: null, logoUrl: null, portalUrl: '/p/v4ub-solutions' as string | null };
 vi.mock('../../services/api', () => ({ api: { get: vi.fn() } }));
 vi.mock('../../auth/public', () => ({
   useAuth: () => ({ user: { name: 'Asha Rao', email: 'asha@v4ub.test', roles: ['Sales Manager'], firm }, logout, permissions: { can: (slug: string) => granted.includes(slug) } }),
@@ -31,7 +31,7 @@ beforeEach(() => {
   queryClient.clear(); queryClient.setDefaultOptions({ queries: { ...queryClient.getDefaultOptions().queries, retry: false } });
   granted = ['lead:view', 'doc:view', 'process:view', 'process:case:view-all'];
   due = [{ department: 'Sales', late: 3, today: 2 }, { department: 'Documentation', late: 0, today: 0 }, { department: 'Process', late: 0, today: 1 }];
-  Object.assign(firm, { portalUrl: '/p/v4ub-solutions', held: false });
+  Object.assign(firm, { portalUrl: '/p/v4ub-solutions' });
   vi.mocked(api.get).mockImplementation((async (url: string) => {
     if (url === '/api/v1/sessions') return { data: [{ id: 'a' }, { id: 'b' }] };
     if (!due) throw new Error('Network Error');
@@ -92,13 +92,6 @@ it('copies the address of the client page', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Copy the link' }));
   expect(written).toHaveBeenCalledWith(`${location.origin}/p/v4ub-solutions`);
   expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
-});
-
-it('gives no address while the name of the firm is being checked', async () => {
-  firm.held = true;
-  await open();
-  expect(screen.getByText(/opens once the firm’s name is approved/)).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Copy the link' })).toBeNull();
 });
 
 it('leads to the pages of the account and signs out', async () => {

@@ -31,7 +31,7 @@ function OtherLetters({ prefix }: { prefix: string }) {
 
 function Editor({ firm, keep }: { firm: FirmRecord; keep: (firm: FirmRecord) => void }) {
   const [start, setStart] = useState(firm), form = useForm(typed(start)), { values, setValues } = form; // start: the record this form was filled from
-  const [saved, setSaved] = useState<boolean | string>(false), [logoProblem, setLogoProblem] = useState('');
+  const [saved, setSaved] = useState(false), [logoProblem, setLogoProblem] = useState('');
   const changed = changes(typed(start), values), waiting = Object.keys(changed).length > 0;
   useEffect(() => { if (waiting) setSaved(false); }, [waiting]);
   const fill = (record: FirmRecord) => { setStart(record); setValues(typed(record)); };
@@ -40,7 +40,7 @@ function Editor({ firm, keep }: { firm: FirmRecord; keep: (firm: FirmRecord) => 
   const save = form.run(async () => {
     const next = await ask<FirmRecord>('patch', 'firm', checked(changed));
     keep(next); fill(next);
-    setSaved(changed.name !== undefined && next.pendingName ? 'The new name is not live yet. It waits for approval.' : true);
+    setSaved(true);
   });
   const logo = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]; event.target.value = '';
@@ -60,12 +60,6 @@ function Editor({ firm, keep }: { firm: FirmRecord; keep: (firm: FirmRecord) => 
         <Problem>{form.problem}</Problem>
         <section>
           <Field label="Firm’s name" maxLength={100} hint="Your staff, clients and new invoices show it at once. Invoices you already sent keep their name." {...form.bind('name')} />
-          {firm.pendingName && (
-            <div className="settings-waits" role="status">
-              <strong>“{firm.pendingName}” is waiting for approval</strong>
-              <p>Names of banks, public offices and HPX Eigen itself are checked first, so that nobody can pretend to be them. Until HPX Eigen has approved it, everyone still sees {firm.name}.</p>
-            </div>
-          )}
           <div className="settings-logo">
             <FirmMark name={seen.name} color={values.color} logoUrl={firm.logoUrl} size={56} />
             <div>

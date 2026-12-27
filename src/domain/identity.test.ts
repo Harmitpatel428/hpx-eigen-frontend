@@ -5,6 +5,14 @@ import { showPhone } from '../forms/phone';
 import cases from './identity.cases.json';
 
 /** The same table runs against the backend's copy of these rules, so the page and the server agree. */
+describe('a firm may take any name', () => {
+  it('accepts a bank’s or HPX Eigen’s name, and an address made from it', () => {
+    expect(parse.companyName('HPX Eigen Technologies')).toBe('HPX Eigen Technologies');
+    expect(parse.slug('hpx-eigen-technologies')).toBe('hpx-eigen-technologies');
+    expect(parse.slug('state-bank-of-india')).toBe('state-bank-of-india');
+  });
+});
+
 describe('what a form accepts', () => {
   for (const [field, rows] of Object.entries(cases) as [keyof typeof parse, unknown[][]][]) {
     if (field in parse) it.each(rows)(`${field}: %j becomes %j`, (typed, kept) => expect(parse[field](typed)).toBe(kept));

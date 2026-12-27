@@ -9,7 +9,7 @@ import { tokenStorage } from '../auth/storage/tokenStorage';
 vi.hoisted(() => { document.head.innerHTML = '<link rel="icon" type="image/svg+xml" href="/favicon.svg">'; }); // as index.html says
 
 const link = () => [200, { companyName: 'V4UB Solutions', name: 'Meera Nair', email: 'meera@v4ub.test', color: '#7F1D3A' }] as [number, unknown];
-const firm = { name: 'V4UB Solutions', color: '#7F1D3A', logoUrl: null, portalUrl: '/p/v4ub-solutions', held: false };
+const firm = { name: 'V4UB Solutions', color: '#7F1D3A', logoUrl: null, portalUrl: '/p/v4ub-solutions' };
 const opened = (more = {}) => [201, { success: true, data: { accessToken: 'a', refreshToken: 'r', sessionId: 's', user: { id: 'u' }, firm: { ...firm, ...more } } }] as [number, unknown];
 const show = (at = '/welcome?token=abc') => render(<MemoryRouter initialEntries={[at]}><WelcomePage /></MemoryRouter>);
 async function choose(password = 'Rain-over-Pune-7') {
@@ -53,14 +53,6 @@ it('ends with the portal address and one useful action, not a tour', async () =>
   await choose();
   expect((await screen.findByRole('link', { name: /p\/v4ub-solutions/ })).getAttribute('href')).toMatch(/\/p\/v4ub-solutions$/);
   expect(screen.getByRole('link', { name: 'Add your first client' }).getAttribute('href')).toBe('/leads?new=1');
-});
-
-it('says so when the name waits for a check, and offers no portal address', async () => {
-  serve({ 'signup/link': link, 'signup/finish': () => opened({ held: true, portalUrl: null }) });
-  show();
-  await choose();
-  expect(await screen.findByText(/We are checking the firm.s name/)).toBeTruthy();
-  expect(screen.queryByRole('link', { name: /\/p\// })).toBeNull();
 });
 
 it('copies the portal address', async () => {

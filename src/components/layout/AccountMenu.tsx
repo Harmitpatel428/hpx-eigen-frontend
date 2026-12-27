@@ -42,15 +42,13 @@ function ClientPage() {
   const firm = useAuth().user?.firm;
   const [copied, setCopied] = useState(false);
   if (!firm) return null;
-  const url = firm.portalUrl && !firm.held ? new URL(firm.portalUrl, location.origin).href : null;
+  const url = firm.portalUrl ? new URL(firm.portalUrl, location.origin).href : null;
   return (
     <section className="menu-part menu-firm" aria-label="Client page">
       <FirmMark name={firm.name} color={firm.color} logoUrl={firm.logoUrl} size={44} />
       <div>
         <h3>{firm.name}</h3>
-        {url
-          ? <a href={url} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, '')}&#8288;<ArrowUpRight size={14} aria-hidden="true" /></a>
-          : <p>Your client page opens once the firm’s name is approved.</p>}
+        {url && <a href={url} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, '')}&#8288;<ArrowUpRight size={14} aria-hidden="true" /></a>}
       </div>
       {url && <button type="button" className="btn btn-secondary" aria-label={copied ? undefined : 'Copy the link'} onClick={() => void navigator.clipboard?.writeText(url).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy'}</button>}
     </section>
