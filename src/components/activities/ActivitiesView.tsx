@@ -23,7 +23,12 @@ export interface ActivityVM {
   actorName: string;                 // '' when no actor, else 'First Last'
   entityId?: string;                 // leadId (Sales) | caseId (Doc) — nav + unlock keying
   identity: { company: string | null; person: string | null; code: string | null } | null;
+  openTask?: boolean;                // false = a follow-up row with no open task: nothing to complete/select
+  overdue?: boolean;                 // server-computed (business day); falls back to the local calc when absent
 }
+
+/** A row the user can complete or select: anything but a task-less follow-up row. */
+const hasTask = (vm: ActivityVM) => vm.openTask !== false;
 
 export type ActivityTemplate = { label: string; type: string; duration: string | null; location: string; subject: string };
 
@@ -495,12 +500,12 @@ interface ActivityRowProps {
 }
 
 function ActivityRow({ vm, adapter, focused, checked, expanded, locked, canEdit, onOpen, onExpand, onCheck }: ActivityRowProps) {
-  const isOverdue = vm.state === 'PENDING' && vm.scheduledAt && (() => {
+  const isOverdue = vm.state === 'PENDING' && (vm.overdue ?? (vm.scheduledAt && (() => {
     const s = new Date(vm.scheduledAt!);
     const now = new Date();
     const todayUTC = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
     return s.getTime() < todayUTC;
-  })();
+  })()));
   // Pending rows show their due date; completed/cancelled history shows when it actually happened
   const rowTime = vm.state === 'PENDING'
     ? formatScheduled(vm.scheduledAt, vm.createdAt)
@@ -510,7 +515,7 @@ function ActivityRow({ vm, adapter, focused, checked, expanded, locked, canEdit,
   const personName = vm.identity?.person || null;
   const code       = vm.identity?.code || null;
   const noun       = adapter.entityNoun;
-  const canComplete = canEdit && vm.state === 'PENDING';
+  const canComplete = canEdit && vm.state === 'PENDING' && hasTask(vm);
 
   return (
     <div style={{ position: 'relative', opacity: locked ? 0.5 : 1 }}>
@@ -535,7 +540,7 @@ function ActivityRow({ vm, adapter, focused, checked, expanded, locked, canEdit,
               <div className="activity-icon" style={{ width: 28, height: 28, borderRadius: '50%', background: isOverdue ? 'rgba(239,68,68,.12)' : 'var(--bg-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: isOverdue ? '#ef4444' : 'var(--text-tertiary)' }}>
                 {adapter.activityIcon(vm.type)}
               </div>
-              {canEdit && adapter.isSelectable(vm) && (
+              {canEdit && hasTask(vm) && adapter.isSelectable(vm) && (
                 <input type="checkbox" className="activity-check-input" checked={false} onChange={() => {}} onClick={e => onCheck(vm.id, e.shiftKey)} style={{ display: 'none', cursor: 'pointer', accentColor: 'var(--color-accent)' }} />
               )}
             </>
@@ -789,7 +794,7 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
       }
       if (e.key === '/') { e.preventDefault(); searchRef.current?.focus(); return; }
       if (e.key === 'a' && !e.metaKey && !e.ctrlKey && canEdit) {
-        setSelectedIds(new Set(filteredItems.filter(adapter.isSelectable).map(i => i.id)));
+        setSelectedIds(new Set(filteredItems.filter(i => hasTask(i) && adapter.isSelectable(i)).map(i => i.id)));
         return;
       }
       if (e.key === 'Escape') {
@@ -827,7 +832,7 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
       if (shiftKey && lastSelectedIndex.current >= 0) {
         const lo = Math.min(idx, lastSelectedIndex.current);
         const hi = Math.max(idx, lastSelectedIndex.current);
-        for (let i = lo; i <= hi; i++) if (adapter.isSelectable(filteredItems[i])) next.add(filteredItems[i].id);
+        for (let i = lo; i <= hi; i++) if (hasTask(filteredItems[i]) && adapter.isSelectable(filteredItems[i])) next.add(filteredItems[i].id);
       } else {
         next.has(id) ? next.delete(id) : next.add(id);
       }

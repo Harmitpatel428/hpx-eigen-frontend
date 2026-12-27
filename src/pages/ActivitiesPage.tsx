@@ -158,6 +158,8 @@ const salesActivitiesAdapter: ActivitiesAdapter = {
     identity: a.lead
       ? { company: a.lead.company?.trim() || null, person: `${a.lead.firstName} ${a.lead.lastName}`.trim(), code: null }
       : null,
+    openTask: a.openTask,
+    overdue: a.overdue,
   }),
   complete: (id, opts) => leadActivityService.markComplete(id, opts),
   bulkComplete: (ids) => leadActivityService.bulkComplete(ids),

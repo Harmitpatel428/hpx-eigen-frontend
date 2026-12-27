@@ -17,6 +17,11 @@ export interface LeadActivityItem {
   updatedAt: string;
   lead: { id: string; firstName: string; lastName: string; stage: string; company: string | null } | null;
   actor: { id: string; firstName: string; lastName: string } | null;
+  // Bucket lists (DUE_TODAY / UPCOMING / OVERDUE): a FOLLOW_UP row per lead, which is task-less
+  // (openTask false, id `followup:<leadId>`) when the lead has no open follow-up task.
+  kind?: 'FOLLOW_UP' | 'TASK';
+  openTask?: boolean;
+  overdue?: boolean;
 }
 
 export interface LeadActivityPage {
