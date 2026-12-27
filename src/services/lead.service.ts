@@ -202,7 +202,8 @@ export const leadService = {
     /** Rows skipped as already existing; inFile = repeats an earlier row of the same file. Row = position in `rows` (1-based). */
     duplicates: { row: number; inFile?: boolean }[];
   }> {
-    const { data } = await api.post<any>('/api/v1/leads/import', { rows, onDuplicates });
+    // Every row goes in one request, and the server puts no limit on it.
+    const { data } = await api.post<any>('/api/v1/leads/import', { rows, onDuplicates }, { timeout: 120_000 });
     const result = data?.data ?? data;
     onProgress?.(rows.length, rows.length);
     return {

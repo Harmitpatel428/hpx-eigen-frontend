@@ -18,6 +18,10 @@ export const API_BASE_URL = import.meta.env.VITE_API_URL ?? '';
  *  changed). AuthContext refetches /users/me so gates follow the server; the server stays authoritative. */
 export const PERMISSIONS_STALE_EVENT = 'hpx:permissions-stale';
 
+// The server may take 30 s over a save: giving up sooner calls a save failed while it is still saving.
+const READ_LIMIT = 15_000;
+const SAVE_LIMIT = 35_000;
+
 // Fail fast in dev/test if the API base URL is missing — a silent '' there means
 // requests hit the vitest/dev origin and fail confusingly. In prod we must NOT
 // throw: vercel.json rewrites /api/* same-origin, so '' is correct and a boot
@@ -54,7 +58,7 @@ function createApiClient(withAuth: boolean): AxiosInstance {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     },
-    timeout: 15000,
+    timeout: READ_LIMIT,
   });
 
   // --- Request interceptor ---
@@ -67,6 +71,9 @@ function createApiClient(withAuth: boolean): AxiosInstance {
             : `cid-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
         config.headers.set('X-Correlation-ID', correlationId);
       }
+
+      // A limit a request asked for itself stays.
+      if (config.timeout === READ_LIMIT && config.method !== 'get') config.timeout = SAVE_LIMIT;
 
       // /auth/login and /auth/refresh are public endpoints — a stale Bearer/tenant/
       // department header there is meaningless and only bloats the CORS preflight.
@@ -163,7 +170,7 @@ function createApiClient(withAuth: boolean): AxiosInstance {
             // G1 returns FLAT { accessToken } and does NOT rotate the refresh token.
             const res = await axios.post(`${API_BASE_URL}/api/v1/auth/refresh`, {
               refreshToken: currentTokens.refreshToken,
-            });
+            }, { timeout: READ_LIMIT }); // other requests wait behind this one
 
             if (left()) throw error;
             const accessToken = res.data.accessToken;

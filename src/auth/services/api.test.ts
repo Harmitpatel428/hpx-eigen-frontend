@@ -70,7 +70,7 @@ describe('Auth API Service', () => {
     
     // Assert exactly ONE refresh call was made
     expect(postSpy).toHaveBeenCalledTimes(1);
-    expect(postSpy).toHaveBeenCalledWith(expect.stringContaining('/api/v1/auth/refresh'), { refreshToken: 'valid-refresh' });
+    expect(postSpy).toHaveBeenCalledWith(expect.stringContaining('/api/v1/auth/refresh'), { refreshToken: 'valid-refresh' }, { timeout: 15_000 });
     
     // Assert event was fired
     expect(eventSpy).toHaveBeenCalledTimes(1);
