@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useDueLink } from '../components/activities/dueLink';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '../components/notifications/notify';
+import { deleteFailed } from '../utils/deleteFailed';
 import { useAuth } from '../auth/context/AuthContext';
 import { MandateSection } from '../components/mandate/MandateSection';
 import { Modal } from '../components/Modal';
@@ -1246,7 +1247,18 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
       qc.removeQueries({ queryKey: ['doc-case', caseId] });
       onClose();
     },
-    onError: () => toast.error('Failed to delete lead'),
+    onError: (err) => {
+      const outcome = deleteFailed(err);
+      if (outcome === 'refused') return;
+      setDeleteLead(false);
+      qc.invalidateQueries({ queryKey: ['leads'] });
+      qc.invalidateQueries({ queryKey: ['doc-cases'] });
+      if (outcome === 'gone') {
+        qc.removeQueries({ queryKey: ['lead', leadId] });
+        qc.removeQueries({ queryKey: ['doc-case', caseId] });
+        onClose();
+      }
+    },
   });
 
   // Only a failed first load is unavailable; a failed background refetch keeps the loaded case.

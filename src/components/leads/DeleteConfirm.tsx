@@ -28,7 +28,7 @@ export function DeleteConfirm({ lead, onConfirm, onCancel, isDeleting }: DeleteC
           <h3 style={{ fontSize: '0.9375rem', fontWeight: 700, color: '#0f172a' }}>Delete Lead</h3>
         </div>
         <p style={{ fontSize: '0.8125rem', color: '#475569', marginBottom: '1.25rem', lineHeight: 1.5 }}>
-          Delete <strong>{lead.firstName} {lead.lastName}</strong>? This soft-deletes the record.
+          Move <strong>{lead.firstName} {lead.lastName}</strong> to the Recycle Bin? You can restore the lead from there.
         </p>
         <div style={{ display: 'flex', gap: '0.625rem', justifyContent: 'flex-end' }}>
           <button onClick={onCancel} style={{ padding: '0.4375rem 1rem', borderRadius: '0.5rem', border: '1px solid #e2e8f0', background: '#fff', color: '#475569', fontSize: '0.8125rem', fontWeight: 500, cursor: 'pointer' }}>Cancel</button>

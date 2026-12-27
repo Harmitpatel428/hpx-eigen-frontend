@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Trash2, RotateCcw, AlertTriangle, X, Search } from 'lucide-react';
 import { toast } from '../components/notifications/notify';
+import { NetworkError, ServerError } from '../auth/errors';
 import type { Lead } from '../types';
 import { leadService } from '../services/lead.service';
 import { formatDateDMY } from '../utils/crm';
@@ -25,7 +26,7 @@ export function RecycleBinPage() {
   const [confirmAction, setConfirmAction] = useState<'restore' | 'permanent-delete' | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const { data: response, isLoading } = useQuery({
+  const { data: response, isLoading, isError, refetch } = useQuery({
     queryKey: ['leads-deleted'],
     queryFn: () => leadService.listDeleted(1, 200),
     staleTime: 15_000,
@@ -36,17 +37,34 @@ export function RecycleBinPage() {
     ? leads.filter(l => `${l.firstName} ${l.lastName} ${l.company ?? ''} ${l.email ?? ''}`.toLowerCase().includes(searchQuery.toLowerCase()))
     : leads;
 
+  // The list never arrived. That is not the same as an empty bin.
+  const notLoaded = isError && leads.length === 0;
+
+  // Restore and permanent delete write their log after the change, so even a server error may have changed something.
+  const binFailed = (nothing: string, action: string) => (err: any) => {
+    const noAnswer = err instanceof NetworkError || err instanceof ServerError;
+    const gone = err?.response?.status === 404;
+    toast.error(
+      noAnswer ? 'Check this list before trying again.'
+        : gone ? 'This lead is no longer in the Recycle Bin.'
+        : err?.response?.data?.message ?? 'Please try again.',
+      { title: noAnswer ? `We couldn't confirm the ${action}` : `Nothing was ${nothing}` },
+    );
+    invalidateAfterBinChange(queryClient);
+    if (noAnswer || gone) { setSelectedIds(new Set()); setConfirmAction(null); }
+  };
+
   const restoreMutation = useMutation({
     mutationFn: (ids: string[]) => ids.length === 1 ? leadService.restoreLead(ids[0]).then(() => ({ count: 1 })) : leadService.bulkRestore(ids),
-    onSuccess: (_res, ids) => {
+    onSuccess: ({ count }, ids) => {
       invalidateAfterBinChange(queryClient);
-      toast.success(`${ids.length} lead${ids.length !== 1 ? 's' : ''} restored`);
+      if (count === 0) toast.error('These leads are no longer in the Recycle Bin.', { title: 'Nothing was restored' });
+      else if (count < ids.length) toast.warning('The others were no longer in the Recycle Bin.', { title: `${count} of ${ids.length} leads restored` });
+      else toast.success(`${count} lead${count !== 1 ? 's' : ''} restored`);
       setSelectedIds(new Set());
       setConfirmAction(null);
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.error?.message ?? 'Failed to restore lead.');
-    },
+    onError: binFailed('restored', 'restore'),
   });
 
   const permanentDeleteMutation = useMutation({
@@ -62,10 +80,7 @@ export function RecycleBinPage() {
       setSelectedIds(new Set());
       setConfirmAction(null);
     },
-    onError: (err: any) => {
-      // Keep the dialog open — the action did not succeed
-      toast.error(err?.response?.data?.message ?? 'Failed to delete lead permanently.');
-    },
+    onError: binFailed('deleted', 'permanent delete'),
   });
 
   const toggleSelect = useCallback((id: string) => {
@@ -98,7 +113,7 @@ export function RecycleBinPage() {
         <div>
           <h1 className="type-title">Recycle Bin</h1>
           <p className="type-body">
-            {isLoading ? 'Loading…' : `${leads.length} deleted lead${leads.length !== 1 ? 's' : ''}`}
+            {isLoading ? 'Loading…' : notLoaded ? 'Not loaded' : `${leads.length} deleted lead${leads.length !== 1 ? 's' : ''}`}
           </p>
         </div>
         <div style={{ position: 'relative', width: 240 }}>
@@ -129,6 +144,13 @@ export function RecycleBinPage() {
       <div style={{ flex: 1, overflow: 'auto' }}>
         {isLoading ? (
           <div className="type-ui" style={{ color: 'var(--text-tertiary)', padding: 'var(--space-4)' }}>Loading…</div>
+        ) : notLoaded ? (
+          <div role="alert" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
+            <AlertTriangle size={32} style={{ margin: '0 auto 1rem', opacity: 0.4 }} />
+            <p style={{ marginBottom: '0.5rem', fontWeight: 500 }}>Couldn’t load the Recycle Bin</p>
+            <p style={{ fontSize: 13, marginBottom: '1rem' }}>This does not mean it is empty.</p>
+            <button type="button" className="btn btn-secondary" onClick={() => void refetch()}>Try again</button>
+          </div>
         ) : filtered.length === 0 ? (
           <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
             <Trash2 size={32} style={{ margin: '0 auto 1rem', opacity: 0.3 }} />

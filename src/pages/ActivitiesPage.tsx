@@ -5,6 +5,7 @@ import { leadActivityService, GlobalFilter, LeadActivityItem } from '../services
 import { leadService } from '../services/lead.service';
 import { invalidateLeadNotes } from '../services/lead-notes.service';
 import { toast } from '../components/notifications/notify';
+import { deleteFailed } from '../utils/deleteFailed';
 import { ContextPanel } from '../components/layout/ContextPanel';
 import { LeadDetailPanel } from '../components/leads/LeadDetailPanel';
 import { LeadModal } from '../components/leads/LeadModal';
@@ -219,9 +220,12 @@ export function ActivitiesPage({ embedded = false, assigneeParams }: {
       qc.invalidateQueries({ queryKey: ['lead-stage-counts'] });
       toast.success('Lead moved to Recycle Bin');
     },
-    onError: (err: any) => {
-      // Keep the confirm open — the lead was not deleted
-      toast.error(err?.response?.data?.error?.message ?? 'Failed to delete lead.');
+    onError: (err) => {
+      const outcome = deleteFailed(err);
+      if (outcome === 'refused') return;
+      setDeleteTarget(null);
+      if (outcome === 'gone') handleLeadPanelClose();
+      else ['lead-activities', 'leads', 'lead-stage-counts'].forEach(key => qc.invalidateQueries({ queryKey: [key] }));
     },
   });
 

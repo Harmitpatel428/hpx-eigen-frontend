@@ -16,6 +16,7 @@ import { leadContactsService, LeadContact } from '../services/lead-contacts.serv
 import { customFieldService } from '../services/custom-field.service';
 import { crmSettingsService } from '../services/crm-settings.service';
 import { toast } from '../components/notifications/notify';
+import { deleteFailed } from '../utils/deleteFailed';
 import { useAuth } from '../auth/context/AuthContext';
 import { saveOriginalTokensForImpersonation } from '../components/layout/ImpersonationBanner';
 import { tokenStorage } from '../auth/storage/tokenStorage';
@@ -169,7 +170,8 @@ export function LeadsPage() {
     if (leadsResponse.page === 1) {
       setAllLeads(leadsResponse.data);
     } else {
-      setAllLeads(prev => [...prev, ...leadsResponse.data]);
+      // A later hundred read again (after a delete or an edit) replaces its rows; they are not listed twice.
+      setAllLeads(prev => [...prev.filter(p => !leadsResponse.data.some(l => l.id === p.id)), ...leadsResponse.data]);
     }
   }, [leadsResponse]);
 
@@ -262,23 +264,29 @@ export function LeadsPage() {
     <button type="button" className="btn btn-secondary" onClick={() => { void loadList(); if (!counted) void loadCounts(); }}>Try again</button>
   );
 
+  const refreshAfterDelete = () => ['leads', 'leads-deleted', 'lead-stage-counts', 'lead-assignment-summary', 'lead-activities']
+    .forEach(key => queryClient.invalidateQueries({ queryKey: [key] }));
+  // A lead that has gone leaves the list at once and does not stay ticked, or it would block the next bulk delete.
+  const forget = (ids: string[]) => {
+    setAllLeads(prev => prev.filter(l => !ids.includes(l.id)));
+    setSelectedIds(prev => new Set([...prev].filter(x => !ids.includes(x))));
+  };
+
   const deleteMutation = useMutation({
     mutationFn: (id: string) => leadService.softDelete(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['leads'] });
-      queryClient.invalidateQueries({ queryKey: ['leads-deleted'] });
-      queryClient.invalidateQueries({ queryKey: ['lead-stage-counts'] });
-      queryClient.invalidateQueries({ queryKey: ['lead-assignment-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['lead-activities'] });
+    onSuccess: (_res, id) => {
+      refreshAfterDelete();
       toast.success('Lead moved to Recycle Bin');
+      forget([id]);
       setDeleteTarget(null);
       setSelectedLead(null);
     },
-    onError: (err: any) => {
-      // Keep the confirm dialog open — the lead was not deleted.
-      // Surface HTTP status when the server sent no structured message, so
-      // 403/404/500 from prod are diagnosable from the toast alone.
-      toast.error(err?.response?.data?.error?.message ?? err?.response?.data?.message ?? `Failed to delete lead${err?.response?.status ? ` (HTTP ${err.response.status})` : ''}.`);
+    onError: (err, id) => {
+      const outcome = deleteFailed(err);
+      if (outcome === 'refused') return; // nothing changed: the dialog stays for another try
+      refreshAfterDelete();
+      setDeleteTarget(null);
+      if (outcome === 'gone') { forget([id]); setSelectedLead(null); }
     },
   });
 
@@ -389,20 +397,20 @@ export function LeadsPage() {
 
   const bulkDeleteMutation = useMutation({
     mutationFn: (ids: string[]) => leadService.bulkDelete(ids),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['leads'] });
-      queryClient.invalidateQueries({ queryKey: ['leads-deleted'] });
-      queryClient.invalidateQueries({ queryKey: ['lead-stage-counts'] });
-      queryClient.invalidateQueries({ queryKey: ['lead-assignment-summary'] });
-      toast.success('Leads moved to Recycle Bin');
+    onSuccess: ({ count }, ids) => {
+      refreshAfterDelete();
+      toast.success(`${count} lead${count !== 1 ? 's' : ''} moved to Recycle Bin`);
+      forget(ids);
       setSelectedIds(new Set());
       setBulkDeleteConfirm(false);
     },
-    onError: (err: any) => {
-      // Same diagnosability rule as single delete: bare status beats a generic
-      // message when prod returns 403 (permission not seeded), 404 (stale
-      // deploy) or 500 (audit write failure after a partial delete).
-      toast.error(err?.response?.data?.error?.message ?? err?.response?.data?.message ?? `Failed to delete leads${err?.response?.status ? ` (HTTP ${err.response.status})` : ''}.`);
+    onError: (err) => {
+      const outcome = deleteFailed(err);
+      if (outcome === 'refused') return;
+      refreshAfterDelete();
+      setBulkDeleteConfirm(false);
+      // Which of them is gone is not known, so the list is read again from the top.
+      if (outcome === 'gone') { setSelectedIds(new Set()); setPage(1); }
     },
   });
 
