@@ -558,12 +558,12 @@ function ActivityRow({ vm, adapter, focused, checked, expanded, locked, canEdit,
         </div>
 
         <div style={{ flex: 1, minWidth: 0 }}>
-          {/* Title row + right meta */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-primary)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {/* Title row + right meta. Where the title has no room (a phone), the meta moves to its own line. */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}>
+            <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-primary)', flex: '1 1 16ch', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {vm.subject}
             </span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, marginLeft: 'auto' }}>
               {/* by {actor} · {timestamp} */}
               <span style={{ fontSize: 12, color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
                 {vm.actorName && <>{`by ${vm.actorName}`}{' · '}</>}
