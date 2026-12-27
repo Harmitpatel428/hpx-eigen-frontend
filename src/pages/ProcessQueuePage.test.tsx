@@ -373,8 +373,8 @@ describe('ProcessQueuePage', () => {
         await open();
         fireEvent.click(within(screen.getByRole('tablist', { name: 'Case sections' })).getByRole('tab', { name: 'Activities' }));
         fireEvent.change(await screen.findByLabelText('Activity subject'), { target: { value: 'Call bank' } });
-        fireEvent.change(screen.getByLabelText('Schedule (optional)'), { target: { value: '2028-02-29T10:00' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+        fireEvent.change(screen.getByLabelText('Due date (only for a plan)'), { target: { value: '2028-02-29T10:00' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Plan it' }));
         await waitFor(() => expect(processService.createCaseActivity).toHaveBeenCalledWith('c1',
           { type: 'FOLLOW_UP', subject: 'Call bank', scheduledAt: new Date(2028, 1, 29, 10, 0).toISOString() }));
       });
@@ -383,17 +383,24 @@ describe('ProcessQueuePage', () => {
         vi.mocked(processService.listCaseActivities).mockRejectedValueOnce(new Error('boom'));
         await open();
         fireEvent.click(within(screen.getByRole('tablist', { name: 'Case sections' })).getByRole('tab', { name: 'Activities' }));
-        expect((await screen.findByRole('alert')).textContent).toContain('Could not load activities: boom');
-        expect(screen.queryByText('No Process activities on this case yet.')).toBeNull();
+        expect((await screen.findByRole('alert')).textContent).toContain('These activities did not load');
+        expect(screen.queryByText('Nothing logged yet')).toBeNull();
       });
     });
 
-    it('Requirements rows show component provenance and "Manually added"', async () => {
+    it('has no Stages or Requirements tab; papers added by hand are under Components, with their Process status', async () => {
+      granted = [...granted, 'process:requirement:annotate'];
       await open();
-      fireEvent.click(screen.getByRole('tab', { name: /^Requirements/ }));
+      const tabs = within(screen.getByRole('tablist', { name: 'Case sections' })).getAllByRole('tab').map(t => t.textContent);
+      expect(tabs).toEqual(['Overview', 'Components (2)', 'History', 'Documents (3)', 'Notes', 'Activities']);
+      fireEvent.click(screen.getByRole('tab', { name: 'Components (2)' }));
+      const byHand = within((await screen.findByRole('heading', { name: 'Papers added by hand' })).parentElement!);
+      expect(byHand.getByText('Board resolution')).toBeTruthy();
+      expect(byHand.queryByText('Meter photo')).toBeNull();
+      fireEvent.change(byHand.getByRole('combobox', { name: 'Process status' }), { target: { value: 'BLOCKED' } });
+      await waitFor(() => expect(processService.annotateRequirement).toHaveBeenCalledWith('c1', 'd3', 'BLOCKED'));
+      fireEvent.click(screen.getByRole('button', { name: 'Power Connection Charges' }));
       expect(await screen.findByText('↳ Power Connection Charges (Ravi Kumar) · Electric City Duty (Unassigned)')).toBeTruthy();
-      expect(screen.getByText('↳ Power Connection Charges (Ravi Kumar)')).toBeTruthy();
-      expect(screen.getByText('↳ Manually added')).toBeTruthy();
     });
 
     it('frozen case: Components tab banner, no actions, no View link', async () => {

@@ -1,0 +1,61 @@
+/* Notes and Activities of a Process case (LeadHistory.tsx). */
+.lh-form { margin-bottom: 32px; }
+.lh-area { display: block; height: auto; min-height: 84px; max-height: 40vh; padding: 12px 16px; line-height: 1.5; resize: vertical; field-sizing: content; }
+.lh-under { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.lh-under .lh-hint { flex: 1; min-width: 0; }
+.lh-under .lh-keys { flex: none; }
+.lh-hint { font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
+.lh-row { display: flex; gap: 8px; }
+.lh-row select { width: 128px; flex-shrink: 0; }
+.lh-subject { flex: 1; min-width: 0; }
+.lh-row .lh-when { width: 200px; flex-shrink: 0; }
+.lh-row .btn { height: 40px; flex-shrink: 0; min-width: 76px; }
+
+.lh-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 28px; }
+.lh-by { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
+.lh-by b { font-weight: 500; }
+.lh-text { margin: 2px 0 0; max-width: 76ch; font-size: 15px; line-height: 1.55; color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.lh-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+.lh-two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.lh-link { padding: 4px 0; font-size: 13px; font-weight: 500; color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
+.lh-time { font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
+.lh-client { font-weight: 500; color: var(--text-primary); }
+.lh-bad { color: var(--color-danger); }
+
+.lh-day { margin: 32px 0 16px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
+:is(.lh-form, .lh-last) + section .lh-day { margin-top: 0; }
+.lh-day span { margin-left: 4px; font-weight: 400; color: var(--text-secondary); }
+.lh-acts { gap: 20px; }
+.lh-last { display: none; font-size: 14px; line-height: 1.5; color: var(--text-primary); }
+.lh-last b { font-weight: 500; }
+.lh-act { display: flex; align-items: flex-start; gap: 12px; }
+.lh-icon { width: 28px; height: 28px; margin-top: 2px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--bg-muted); color: var(--text-secondary); }
+.lh-icon.lh-late { background: var(--color-danger-tint); color: var(--color-danger); }
+.lh-main { flex: 1; min-width: 0; }
+.lh-act .lh-by { display: block; }
+.lh-act .lh-text { font-size: 14px; font-weight: 500; }
+.lh-result { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
+.lh-side { flex-shrink: 0; display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--text-secondary); }
+.lh-done { height: 32px; font-size: 13px; }
+.lh-older { margin-top: 24px; }
+.lh-row + .lh-hint { margin-top: 8px; }
+
+.lh-in { animation: lh-in 200ms ease-out; }
+@keyframes lh-in { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .lh-in { animation: none; } }
+:is(.lh-link, .lh-time, .lh-done):focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; border-radius: 4px; }
+
+@media (max-width: 767px) {
+  .lh-keys { display: none; }
+  .lh-last { display: block; margin: -12px 0 24px; }
+  .lh-last + section .lh-day { margin-top: 0; }
+  .lh-row { flex-wrap: wrap; }
+  .lh-row select { width: 116px; padding: 0 8px; }
+  .lh-subject { flex: 1 1 130px; }
+  .lh-row .lh-when { flex: 1 1 150px; width: auto; min-width: 0; }
+  .lh-act { flex-wrap: wrap; }
+  .lh-main { flex-basis: calc(100% - 40px); }
+  .lh-side { flex-basis: 100%; padding-left: 40px; margin-top: -8px; justify-content: space-between; }
+  .lh-done { height: 40px; }
+  .lh-link, .lh-time { min-height: 28px; }
+}

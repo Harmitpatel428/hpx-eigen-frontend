@@ -22,7 +22,8 @@ import { caseDocumentRows } from '../utils/caseDocuments';
 import { buildPendingNames } from '../utils/pendingReminder';
 import { caseRollup, fractionFromStatuses } from '../utils/componentProgress';
 import { ProcessActivitiesPanel } from '../components/process/ProcessActivitiesPanel';
-import { processService, processKeys, invalidateComponentData, type ProcessActivity, type StageAction } from '../services/process.service';
+import { ProcessActivitiesTab, ProcessNotesTab } from '../components/process/LeadHistory';
+import { processService, processKeys, invalidateComponentData } from '../services/process.service';
 import { extractApiError } from '../utils/extractApiError';
 import { resolveDisplayContact, displayName, formatDateTime, formatDateDMY } from '../utils/crm';
 import { PROCESS_RETURN_REASON_LABELS } from '../types';
@@ -139,7 +140,7 @@ export function ReturnToDocumentationDialog({
 }
 
 // ─── Case detail panel (ContextPanel) ─────────────────────────────────────────
-type DetailTab = 'overview' | 'components' | 'timeline' | 'stages' | 'requirements' | 'documents' | 'notes' | 'activities';
+type DetailTab = 'overview' | 'components' | 'timeline' | 'documents' | 'notes' | 'activities';
 
 /** Toast a failed save. If the server refused it, our copy is stale (reassigned, completed, frozen): reload it. */
 const onSaveError = (refresh: () => void) => (e: unknown) => {
@@ -147,83 +148,6 @@ const onSaveError = (refresh: () => void) => (e: unknown) => {
   toast.error(message);
   if (status && status < 500) refresh();
 };
-
-const loadError = (what: string, error: unknown) => (
-  <p role="alert" style={{ fontSize: 13, color: 'var(--color-danger)' }}>Could not load {what}: {extractApiError(error).message}</p>
-);
-
-// ─── Per-case Process activity feed (Phase 1b) ────────────────────────────────
-// scheduledAt => PENDING follow-up; empty => COMPLETED log entry (mirrors Doc semantics).
-function ProcessActivitiesTab({ caseId }: { caseId: string }) {
-  const { permissions } = useAuth();
-  const canWrite = permissions.can('process:activity:write');
-  const qc = useQueryClient();
-  const [type, setType] = useState('FOLLOW_UP');
-  const [subject, setSubject] = useState('');
-  const [when, setWhen] = useState('');
-
-  const { data: acts = [], isLoading, error } = useQuery({
-    queryKey: processKeys.activities(caseId),
-    queryFn: () => processService.listCaseActivities(caseId),
-    staleTime: 10_000,
-  });
-  const invalidate = () => qc.invalidateQueries({ queryKey: processKeys.activities(caseId) });
-  const addMut = useMutation({
-    mutationFn: () => processService.createCaseActivity(caseId, { type, subject: subject.trim(), scheduledAt: when ? new Date(when).toISOString() : undefined }), // the input is local time without a zone
-    onSuccess: () => { setSubject(''); setWhen(''); invalidate(); },
-    onError: (e) => toast.error(extractApiError(e).message),
-  });
-  const doneMut = useMutation({
-    mutationFn: (id: string) => processService.completeActivity(id),
-    onSuccess: () => invalidate(),
-    onError: onSaveError(invalidate),
-  });
-
-  const actorName = (a: ProcessActivity) => a.actor ? `${a.actor.firstName ?? ''} ${a.actor.lastName ?? ''}`.trim() : '';
-  const fmt = (s: string | null) => s ? formatDateTime(s) : '';
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {canWrite && (
-        <form onSubmit={e => { e.preventDefault(); if (subject.trim()) addMut.mutate(); }}
-          style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <select className="input" value={type} onChange={e => setType(e.target.value)} style={{ width: 120 }} aria-label="Activity type">
-            {['FOLLOW_UP', 'CALL', 'MEETING', 'NOTE', 'OTHER'].map(t => <option key={t} value={t}>{readable(t)}</option>)}
-          </select>
-          <input className="input" style={{ flex: 1, minWidth: 160 }} placeholder="Subject…" value={subject} onChange={e => setSubject(e.target.value)} aria-label="Activity subject" />
-          <input className="input" type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} aria-label="Schedule (optional)" style={{ width: 190 }} />
-          <button type="submit" className="btn btn-primary" disabled={!subject.trim() || addMut.isPending}>{addMut.isPending ? 'Adding…' : 'Add'}</button>
-        </form>
-      )}
-      {isLoading ? (
-        <p style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>Loading activities…</p>
-      ) : error && acts.length === 0 ? loadError('activities', error) : acts.length === 0 ? (
-        <p style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>No Process activities on this case yet.</p>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {acts.map(a => (
-            <div key={a.id} className="surface" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 8 }}>
-              <Clock size={14} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)' }}>{a.subject}</div>
-                <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
-                  {readable(a.type)}
-                  {a.state === 'PENDING' && a.scheduledAt ? ` · due ${fmt(a.scheduledAt)}` : a.completedAt ? ` · done ${fmt(a.completedAt)}` : ''}
-                  {actorName(a) ? ` · ${actorName(a)}` : ''}
-                </div>
-              </div>
-              {a.state === 'PENDING'
-                ? (canWrite
-                  ? <button type="button" className="btn btn-ghost" disabled={doneMut.isPending} onClick={() => doneMut.mutate(a.id)}>Complete</button>
-                  : <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Pending</span>)
-                : <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Done</span>}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 // ─── Requirement Process-status control (Phase 1d) ────────────────────────────
 const PROC_REQ_LABELS: Record<string, string> = { PENDING_EXTERNAL: 'Pending External', BLOCKED: 'Blocked', RECEIVED_BY_PROCESS: 'Received' };
@@ -250,114 +174,6 @@ function RequirementProcessStatus({ caseId, req, readOnly }: { caseId: string; r
       <option value="BLOCKED">Blocked</option>
       <option value="RECEIVED_BY_PROCESS">Received</option>
     </select>
-  );
-}
-
-// ─── Stages tab (Case Operations Engine, Phase 1c) ────────────────────────────
-const STAGE_META: Record<string, { label: string; color: string }> = {
-  PENDING: { label: 'Pending', color: 'var(--text-tertiary)' },
-  READY: { label: 'Ready', color: '#475569' },
-  IN_PROGRESS: { label: 'In progress', color: '#2563eb' },
-  WAITING_EXTERNAL: { label: 'Waiting on external', color: '#d97706' },
-  BLOCKED: { label: 'Blocked', color: '#dc2626' },
-  COMPLETED: { label: 'Completed', color: '#059669' },
-  SKIPPED: { label: 'Skipped', color: 'var(--text-tertiary)' },
-};
-const SLA_COLOR: Record<string, string> = { ON_TRACK: '#059669', AT_RISK: '#d97706', OVERDUE: '#dc2626' };
-
-// Stage actions offered per status, gated by the Phase-1c perms (backend re-enforces).
-function stageActions(status: string, can: (p: string) => boolean): { action: StageAction; label: string }[] {
-  switch (status) {
-    case 'READY': return can('case-stage:start') ? [{ action: 'start', label: 'Start' }] : [];
-    case 'IN_PROGRESS': return [
-      ...(can('case-stage:complete') ? [{ action: 'complete' as const, label: 'Complete' }] : []),
-      ...(can('case-stage:pause') ? [{ action: 'pause' as const, label: 'Pause' }] : []),
-    ];
-    case 'WAITING_EXTERNAL': return can('case-stage:resume') ? [{ action: 'resume', label: 'Resume' }] : [];
-    case 'BLOCKED': return can('sla:unlock') ? [{ action: 'unlock', label: 'Unlock' }] : [];
-    case 'COMPLETED': case 'SKIPPED': return can('case-stage:reopen') ? [{ action: 'reopen', label: 'Reopen' }] : [];
-    default: return [];
-  }
-}
-
-function InitializeTimeline({ caseId }: { caseId: string }) {
-  const { permissions } = useAuth();
-  const canManage = permissions.can('case-timeline:manage');
-  const qc = useQueryClient();
-  const [typeId, setTypeId] = useState('');
-  const { data: types = [] } = useQuery({
-    queryKey: ['process-case-types'],
-    queryFn: () => processService.listCaseTypes(),
-    enabled: canManage,
-    retry: false,
-  });
-  const activeTypes = types.filter(t => t.status === 'ACTIVE');
-  const initMut = useMutation({
-    mutationFn: () => processService.initializeTimeline(caseId, typeId),
-    onSuccess: () => { toast.success('Timeline initialized'); qc.invalidateQueries({ queryKey: processKeys.timeline(caseId) }); },
-    onError: (e) => toast.error(extractApiError(e).message),
-  });
-  if (!canManage) return <div className="surface" style={{ padding: 16, fontSize: 13, color: 'var(--text-tertiary)', borderRadius: 8 }}>No timeline yet. A Process Manager can initialize one.</div>;
-  return (
-    <div className="surface" style={{ padding: 16, borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}>No timeline yet</div>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <select className="input" value={typeId} onChange={e => setTypeId(e.target.value)} style={{ minWidth: 200 }} aria-label="Case type">
-          <option value="">Select a case type…</option>
-          {activeTypes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-        <button type="button" className="btn btn-primary" disabled={!typeId || initMut.isPending} onClick={() => initMut.mutate()}>
-          {initMut.isPending ? 'Initializing…' : 'Initialize timeline'}
-        </button>
-      </div>
-      {activeTypes.length === 0 && <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>No active case types are configured for this tenant.</div>}
-    </div>
-  );
-}
-
-function StagesTab({ caseId }: { caseId: string }) {
-  const { permissions } = useAuth();
-  const qc = useQueryClient();
-  const { data, isLoading, error } = useQuery({
-    queryKey: processKeys.timeline(caseId),
-    queryFn: () => processService.getTimeline(caseId),
-    retry: false,
-  });
-  const httpStatus = (error as { response?: { status?: number } } | null)?.response?.status;
-  const actMut = useMutation({
-    mutationFn: ({ stageId, action }: { stageId: string; action: StageAction }) => processService.stageAction(caseId, stageId, action),
-    onSuccess: () => qc.invalidateQueries({ queryKey: processKeys.timeline(caseId) }),
-    onError: onSaveError(() => qc.invalidateQueries({ queryKey: processKeys.timeline(caseId) })),
-  });
-
-  if (isLoading) return <p style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>Loading stages…</p>;
-  // Engine disabled for the tenant → degrade gracefully (Q6).
-  if (httpStatus === 403) return <div className="surface" style={{ padding: 16, fontSize: 13, color: 'var(--text-tertiary)', borderRadius: 8 }}>Stage tracking isn’t enabled for this tenant.</div>;
-  if (error && httpStatus !== 404) return loadError('stages', error);
-  if (!data?.timeline) return <InitializeTimeline caseId={caseId} />;
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      {data.stages.map(s => {
-        const meta = STAGE_META[s.status] ?? STAGE_META.PENDING;
-        const actions = stageActions(s.status, (p) => permissions.can(p));
-        return (
-          <div key={s.id} className="surface" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 8 }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)' }}>{s.label || s.key}</div>
-              <div style={{ fontSize: 11, color: meta.color }}>
-                {meta.label}
-                {s.slaState && SLA_COLOR[s.slaState] ? <span style={{ color: SLA_COLOR[s.slaState], marginLeft: 6 }}>● {readable(s.slaState)}</span> : null}
-              </div>
-            </div>
-            {actions.map(a => (
-              <button key={a.action} type="button" className="btn btn-ghost" disabled={actMut.isPending}
-                onClick={() => actMut.mutate({ stageId: s.id, action: a.action })}>{a.label}</button>
-            ))}
-          </div>
-        );
-      })}
-    </div>
   );
 }
 
@@ -439,6 +255,8 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
   });
 
   const canAssign = permissions.can('process:assign');
+  const loaded = !!docCase;
+  useEffect(() => { document.getElementById(`process-tab-${tab}`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [tab, loaded]); // on a phone the tabs are wider than the screen
 
   if (!caseId || (isError && !docCase)) return <Unavailable actionLabel="Back to cases" onAction={onClose} />;
   if (isLoading || !docCase) {
@@ -455,7 +273,6 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
   const contact = resolveDisplayContact(docCase.lead, []);
   const requirements = docCase.documents ?? [];
   const documentRows = caseDocumentRows(requirements, docCase.uploadedDocuments ?? []);
-  const notes = docCase.caseNotes ?? [];
   const events = docCase.events ?? [];
 
   const assignments = docCase.policyAssignments ?? [];
@@ -469,12 +286,12 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
     sel.selectionId,
     sel.assignee ? displayName({ firstName: sel.assignee.firstName, lastName: sel.assignee.lastName, email: sel.assignee.emailHandle, id: sel.assignee.id }) : 'Unassigned',
   ]));
-  const provenance = (d: DocCaseDocument) => d.componentSources?.length
-    ? `↳ ${d.componentSources.map(s => `${s.componentName} (${assigneeBySel.get(s.policyComponentId) ?? 'Unassigned'})`).join(' · ')}`
-    : '↳ Manually added';
+  const provenance = (d: DocCaseDocument) =>
+    `↳ ${(d.componentSources ?? []).map(s => `${s.componentName} (${assigneeBySel.get(s.policyComponentId) ?? 'Unassigned'})`).join(' · ')}`;
+  const byHand = requirements.filter(d => !d.componentSources?.length); // no component lists these
 
   const TABS: DetailTab[] = [
-    'overview', ...(engineOn ? ['components' as const] : []), 'timeline', 'stages', 'requirements', 'documents', 'notes', 'activities',
+    'overview', ...(engineOn ? ['components' as const] : []), 'timeline', 'documents', 'notes', 'activities',
   ];
   const onTabKeyDown = (e: React.KeyboardEvent) => {
     const i = TABS.indexOf(tab);
@@ -492,8 +309,6 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
     t === 'overview' ? 'Overview'
     : t === 'components' ? `Components (${selections.length})`
     : t === 'timeline' ? 'History'
-    : t === 'stages' ? 'Stages'
-    : t === 'requirements' ? `Requirements (${requirements.length})`
     : t === 'documents' ? `Documents (${documentRows.length})`
     : t === 'notes' ? 'Notes'
     : 'Activities';
@@ -543,7 +358,7 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
         </div>
 
         {/* Tabs */}
-        <div role="tablist" aria-label="Case sections" onKeyDown={onTabKeyDown} style={{ display: 'flex', borderBottom: '1px solid var(--border-medium)', overflowX: 'auto' }}>
+        <div role="tablist" aria-label="Case sections" onKeyDown={onTabKeyDown} style={{ display: 'flex', borderBottom: '1px solid var(--border-medium)', overflowX: 'auto', overflowY: 'hidden' }}>
           {TABS.map((t, idx) => (
             <button key={t} role="tab" id={`process-tab-${t}`} ref={el => { tabRefs.current[idx] = el; }}
               aria-selected={tab === t} aria-controls={`process-panel-${t}`} tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)}
@@ -667,6 +482,12 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
                 }}
               />
             )}
+            {byHand.length > 0 && (
+              <section style={{ marginTop: 'var(--space-8)' }}>
+                <h3 className="type-ui" style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 'var(--space-3)' }}>Papers added by hand</h3>
+                {byHand.map(d => <RequirementRow key={d.id} caseId={caseId} d={d} readOnly={frozen} />)}
+              </section>
+            )}
           </div>
         )}
 
@@ -698,41 +519,11 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
           </div>
         )}
 
-        {tab === 'requirements' && (
-          <div>
-            <h3 className="type-ui" style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 'var(--space-3)' }}>Requirements</h3>
-            {requirements.length === 0 ? (
-              <div className="surface" style={{ textAlign: 'center', padding: 'var(--space-8) 0', borderRadius: 'var(--radius-md)', color: 'var(--text-tertiary)', fontSize: 'var(--text-xs)' }}>No requirements</div>
-            ) : requirements.map(d => (
-              <RequirementRow key={d.id} caseId={caseId} d={d} readOnly={frozen} micro={engineOn ? provenance(d) : undefined} />
-            ))}
-          </div>
-        )}
-
         {tab === 'documents' && (
           <CaseDocumentsList caseId={caseId} rows={documentRows} pendingCount={buildPendingNames(requirements).length} fileCount={docCase.uploadedDocuments?.length ?? 0} />
         )}
 
-        {tab === 'notes' && (
-          <div>
-            <h3 className="type-ui" style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 'var(--space-3)' }}>Notes</h3>
-            {notes.length === 0 ? (
-              <div className="surface" style={{ textAlign: 'center', padding: 'var(--space-8) 0', borderRadius: 'var(--radius-md)', color: 'var(--text-tertiary)', fontSize: 'var(--text-xs)' }}>No notes</div>
-            ) : notes.map(n => (
-              <div key={n.id} style={{ marginBottom: 12 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                  <span style={{ fontSize: 10, fontWeight: 600, color: n.noteType === 'CUSTOMER' ? '#111827' : '#475569' }}>
-                    {n.noteType === 'CUSTOMER' ? 'Client-visible' : 'Internal'}
-                  </span>
-                  <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{relativeTime(n.createdAt)}</span>
-                </div>
-                <div style={{ fontSize: 13, color: 'var(--text-primary)', lineHeight: 1.5, padding: '8px 12px', background: 'var(--bg-subtle)', borderRadius: 8 }}>{n.content}</div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {tab === 'stages' && <StagesTab caseId={caseId} />}
+        {tab === 'notes' && <ProcessNotesTab docCase={docCase} />}
 
         {tab === 'activities' && <ProcessActivitiesTab caseId={caseId} />}
       </div>
