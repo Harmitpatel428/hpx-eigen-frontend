@@ -1120,7 +1120,7 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
     staleTime: 30_000,
   });
 
-  const engineFlag = useCaseEngineSettings().data?.caseOperationsEngineEnabled ?? false;
+  const { caseOperationsEngineEnabled: engineFlag = false, deadlinesOn = false } = useCaseEngineSettings().data ?? {};
   const POLICY_TERMINAL_STATUSES = ['CLOSED', 'CANCELLED', 'CLOSED_NO_DOCS', 'TRANSFERRED_TO_PROCESS', 'PENDING_PROCESS_REVIEW'];
   const canConfigurePolicies = engineFlag && !!docCase && permissions.can('doc:edit') && !POLICY_TERMINAL_STATUSES.includes(docCase.status);
   const { data: caseTypes = [] } = useCaseTypes(false);
@@ -1470,7 +1470,7 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
                 <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                 {canConfigurePolicies && (
                   <button type="button" className={`btn ${policyAssignments.length > 0 ? 'btn-secondary' : 'btn-primary'}`} style={{ fontSize: 12 }}
-                    title={policyAssignments.length > 0 ? 'Configure components and dates' : 'Assign policies to populate the documents list'}
+                    title={policyAssignments.length > 0 ? (deadlinesOn ? 'Configure components' : 'Configure components and dates') : 'Assign policies to populate the documents list'}
                     onClick={() => setShowPolicyDialog(true)}>
                     {policyAssignments.length > 0 ? 'Edit policies' : 'Configure policies'}
                   </button>

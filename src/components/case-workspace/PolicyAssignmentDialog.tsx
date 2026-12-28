@@ -5,6 +5,8 @@ import { useQueries } from '@tanstack/react-query';
 import { Modal } from '../Modal';
 import { caseWorkspaceService, type AssignPoliciesPayload } from '../../services/case-workspace.service';
 import { useAssignPolicies } from '../../hooks/useCaseWorkspace';
+import { useCaseEngineSettings } from '../../hooks/useCaseFields';
+import { dmy } from '../../domain/deadline';
 import { extractApiError } from '../../utils/extractApiError';
 import type { CaseType } from '../../types/caseConfig';
 import type { DocCasePolicyAssignment } from '../../types';
@@ -29,6 +31,7 @@ interface Row {
   retainedComponentNames: string[]; // for archived read-only display
 }
 
+const OLD_DATE = { fontWeight: 600, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' } as const;
 const sameSet = (a: string[], b: string[]) => a.length === b.length && new Set(a).size === new Set([...a, ...b]).size;
 const toDateInput = (iso: string | null) => (iso ? iso.slice(0, 10) : '');
 
@@ -53,6 +56,7 @@ function rowsFromExisting(existing: DocCasePolicyAssignment[]): Row[] {
 export function PolicyAssignmentDialog({ caseId, isOpen, onClose, caseTypes, existing }: Props) {
   const [rows, setRows] = useState<Row[]>([]);
   const mutation = useAssignPolicies(caseId);
+  const deadlinesOn = useCaseEngineSettings().data?.deadlinesOn ?? false;
 
   // Reset from the read model each time the dialog opens.
   useEffect(() => {
@@ -183,17 +187,26 @@ export function PolicyAssignmentDialog({ caseId, isOpen, onClose, caseTypes, exi
                 <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>No components configured for this policy.</div>
               )}
 
-              {/* Dates */}
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  Proposal date
-                  <input className="input" type="date" value={r.proposalDate} onChange={(e) => patchRow(r.caseTypeId, { proposalDate: e.target.value })} />
-                </label>
-                <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  Actual date
-                  <input className="input" type="date" value={r.actualDate} onChange={(e) => patchRow(r.caseTypeId, { actualDate: e.target.value })} />
-                </label>
-              </div>
+              {/* Dates. Once the firm sets them on each component, the old ones are only shown; a save sends them back as they are. */}
+              {deadlinesOn ? (r.proposalDate || r.actualDate) && (
+                <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-light)', fontSize: 12, lineHeight: '18px', color: 'var(--text-secondary)' }}>
+                  Old dates. They are now set on each component, in Process.<br />
+                  {r.proposalDate && <>Proposal date <b style={OLD_DATE}>{dmy(r.proposalDate)}</b></>}
+                  {r.proposalDate && r.actualDate && ' · '}
+                  {r.actualDate && <>Actual date <b style={OLD_DATE}>{dmy(r.actualDate)}</b></>}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                  <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    Proposal date
+                    <input className="input" type="date" value={r.proposalDate} onChange={(e) => patchRow(r.caseTypeId, { proposalDate: e.target.value })} />
+                  </label>
+                  <label style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    Actual date
+                    <input className="input" type="date" value={r.actualDate} onChange={(e) => patchRow(r.caseTypeId, { actualDate: e.target.value })} />
+                  </label>
+                </div>
+              )}
             </div>
           );
         })}
