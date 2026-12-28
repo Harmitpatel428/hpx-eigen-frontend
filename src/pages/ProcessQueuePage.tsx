@@ -375,7 +375,7 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
       </div>
 
       {/* Tab content */}
-      <div role="tabpanel" id={`process-panel-${tab}`} aria-labelledby={`process-tab-${tab}`} tabIndex={0} style={{ flex: 1, overflowY: 'auto', padding: 'var(--space-6)' }}>
+      <div key={tab} role="tabpanel" id={`process-panel-${tab}`} aria-labelledby={`process-tab-${tab}`} tabIndex={0} style={{ flex: 1, overflowY: 'auto', padding: 'var(--space-6)' }}>
         {tab === 'overview' && (
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-3)' }}>

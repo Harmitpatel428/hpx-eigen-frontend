@@ -438,6 +438,13 @@ describe('ProcessQueuePage', () => {
       expect(screen.queryByText('Component requirements received')).toBeNull();
     });
 
+    it('a tab opens at its top, however far the one before was scrolled', async () => {
+      await open();
+      screen.getByRole('tabpanel').scrollTop = 900;
+      fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
+      expect(screen.getByRole('tabpanel').scrollTop).toBe(0);
+    });
+
     it('arrow keys move between case tabs', async () => {
       await open();
       const overview = screen.getByRole('tab', { name: 'Overview' });
