@@ -214,15 +214,14 @@ function QuickCompleteForm({ vm, adapter, onClose }: { vm: ActivityVM; adapter: 
 
   return (
     <div onClick={e => e.stopPropagation()} style={{ marginTop: 8, padding: '12px 14px', background: 'var(--bg-muted)', borderRadius: 8, border: '1px solid var(--border-light)' }}>
-      {hasTask(vm) && (
-        <textarea
-          value={note}
-          onChange={e => setNote(e.target.value)}
-          placeholder="Add completion note (optional)"
-          rows={2}
-          style={{ width: '100%', padding: '7px 10px', border: '1px solid var(--border-medium)', borderRadius: 8, fontSize: 13, background: 'var(--bg-app)', color: 'var(--text-primary)', outline: 'none', resize: 'none', boxSizing: 'border-box' }}
-        />
-      )}
+      <textarea
+        value={note}
+        onChange={e => setNote(e.target.value)}
+        placeholder="Add completion note (optional)"
+        rows={2}
+        maxLength={hasTask(vm) ? undefined : 500} // the limit of a lead's note
+        style={{ width: '100%', padding: '7px 10px', border: '1px solid var(--border-medium)', borderRadius: 8, fontSize: 13, background: 'var(--bg-app)', color: 'var(--text-primary)', outline: 'none', resize: 'none', boxSizing: 'border-box' }}
+      />
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 12, color: 'var(--text-tertiary)', alignSelf: 'center' }}>{vm.needsDate ? 'Next follow-up:' : 'Follow-up:'}</span>
         {choices.filter(opt => !(vm.needsDate && opt === 'none')).map(opt => (

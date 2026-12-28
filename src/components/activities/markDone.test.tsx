@@ -9,12 +9,17 @@ import { DocActivitiesPanel } from '../documentation/DocActivitiesPanel';
 import { leadActivityService } from '../../services/lead-activity.service';
 import { processService } from '../../services/process.service';
 import { documentationService } from '../../services/documentation.service';
+import { leadNotesService } from '../../services/lead-notes.service';
+import { toast } from '../notifications/notify';
 
 let may: (slug: string) => boolean = () => true;
 vi.mock('../../auth/context/AuthContext', () => ({ useAuth: () => ({ permissions: { can: (s: string) => may(s) }, user: { id: 'u' } }) }));
 vi.mock('../../services/lead-activity.service', () => ({ leadActivityService: { findAll: vi.fn(), markComplete: vi.fn(), create: vi.fn(), bulkComplete: vi.fn() } }));
 vi.mock('../../services/process.service', () => ({ processService: { listGlobalActivities: vi.fn(), completeActivity: vi.fn(), createCaseActivity: vi.fn(), listCases: vi.fn() } }));
 vi.mock('../../services/documentation.service', () => ({ documentationService: { listActivities: vi.fn(), completeActivity: vi.fn(), bulkCompleteActivities: vi.fn(), createActivity: vi.fn(), listCases: vi.fn() } }));
+
+vi.mock('../../services/lead-notes.service', async original => ({ ...await original<object>(), leadNotesService: { create: vi.fn(), list: vi.fn(), summary: vi.fn() } }));
+vi.mock('../notifications/notify', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 const lead = { id: 'lead-a', firstName: 'A', lastName: 'B', company: 'Acme', stage: 'FOLLOW_UP' };
 const row = (over: Record<string, unknown>) => ({ id: 't1', leadId: 'lead-a', lead, state: 'PENDING', type: 'MEETING_SCHEDULED', subject: 'Demo', scheduledAt: '2026-01-05T00:00:00.000Z', createdAt: '2026-01-01T06:00:00.000Z', completedAt: null, metadata: {}, actor: null, kind: 'TASK', openTask: true, overdue: true, ...over });
@@ -24,7 +29,7 @@ const sales = (...rows: unknown[]) => vi.mocked(leadActivityService.findAll).moc
 const markDone = (name: RegExp | string = /^Mark Done: /) => screen.findByRole('button', { name });
 const confirm = () => screen.getByRole('button', { name: 'Mark Done' });
 
-beforeEach(() => { may = () => true; vi.clearAllMocks(); vi.mocked(leadActivityService.markComplete).mockResolvedValue({} as never); vi.mocked(leadActivityService.create).mockResolvedValue({} as never); });
+beforeEach(() => { may = () => true; vi.clearAllMocks(); vi.mocked(leadActivityService.markComplete).mockResolvedValue({} as never); vi.mocked(leadActivityService.create).mockResolvedValue({} as never); vi.mocked(leadNotesService.create).mockResolvedValue({} as never); });
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 describe('Mark Done in the Sales list', () => {
@@ -35,12 +40,37 @@ describe('Mark Done in the Sales list', () => {
     expect(button.textContent).toBe('Mark Done');
     fireEvent.click(button);
     expect(screen.queryByRole('button', { name: 'None' })).toBeNull(); // a follow-up stage always has a next date
-    expect(screen.queryByPlaceholderText(/completion note/i)).toBeNull(); // nothing to hang a note on
+    fireEvent.change(screen.getByPlaceholderText(/completion note/i), { target: { value: ' spoke to the partner ' } });
     expect((confirm() as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Tomorrow' }));
     fireEvent.click(confirm());
     await waitFor(() => expect(leadActivityService.create).toHaveBeenCalledWith({ leadId: 'lead-a', type: 'FOLLOW_UP_SCHEDULED', subject: 'Follow-up scheduled', scheduledAt: expect.any(String) }));
     expect(leadActivityService.markComplete).not.toHaveBeenCalled();
+    await waitFor(() => expect(leadNotesService.create).toHaveBeenCalledWith('lead-a', { content: 'spoke to the partner' })); // the lead's own notes, as for a task
+  });
+
+  it('says so, with the text, when only the note was not saved, and saves only the note again', async () => {
+    vi.mocked(leadNotesService.create).mockRejectedValueOnce(new Error('no'));
+    sales(followUp);
+    show(<ActivitiesPage embedded />);
+    fireEvent.click(await markDone());
+    fireEvent.change(screen.getByPlaceholderText(/completion note/i), { target: { value: 'spoke to the partner' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Tomorrow' }));
+    fireEvent.click(confirm());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('spoke to the partner'), expect.anything()));
+    vi.mocked(toast.error).mock.calls[0][1]!.action!.onClick();
+    await waitFor(() => expect(leadNotesService.create).toHaveBeenCalledTimes(2));
+    expect(leadActivityService.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves no note when none was written', async () => {
+    sales(followUp);
+    show(<ActivitiesPage embedded />);
+    fireEvent.click(await markDone());
+    fireEvent.click(screen.getByRole('button', { name: 'Tomorrow' }));
+    fireEvent.click(confirm());
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(leadNotesService.create).not.toHaveBeenCalled();
   });
 
   it('completes the task itself on a follow-up that has one, with the next date', async () => {
