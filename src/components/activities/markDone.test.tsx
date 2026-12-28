@@ -32,21 +32,50 @@ const confirm = () => screen.getByRole('button', { name: 'Mark Done' });
 beforeEach(() => { may = () => true; vi.clearAllMocks(); vi.mocked(leadActivityService.markComplete).mockResolvedValue({} as never); vi.mocked(leadActivityService.create).mockResolvedValue({} as never); vi.mocked(leadNotesService.create).mockResolvedValue({} as never); });
 afterEach(() => { cleanup(); localStorage.clear(); });
 
+const done = () => screen.findByRole('group', { name: /is done/ });
+const note = (text: string) => fireEvent.change(screen.getByPlaceholderText(/note/i), { target: { value: text } });
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
 describe('Mark Done in the Sales list', () => {
-  it('is a written button on a follow-up with no open task, and plans the next one for that lead', async () => {
+  it.each([['a follow-up with no open task', followUp, 'followup:lead-a'], ['a follow-up task', row({ id: 't2', kind: 'FOLLOW_UP', type: 'FOLLOW_UP_SCHEDULED' }), 't2'], ['any other activity', row({}), 't1']])(
+    'one press finishes %s: no date and no note asked for', async (_, activity, id) => {
+      sales(activity);
+      show(<ActivitiesPage embedded />);
+      const button = await markDone();
+      expect(button.textContent).toBe('Mark Done');
+      sales(); // finished: the server lists it no more
+      fireEvent.click(button);
+      await done();
+      expect(leadActivityService.markComplete).toHaveBeenCalledExactlyOnceWith(id, undefined);
+      expect(screen.queryByRole('button', { name: /Mark Done/ })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(screen.queryByText('Acme')).toBeNull(); // and nothing more was saved
+      expect(leadNotesService.create).not.toHaveBeenCalled();
+      expect(leadActivityService.create).not.toHaveBeenCalled();
+    });
+
+  it('offers a note afterwards, kept in the lead', async () => {
     sales(followUp);
     show(<ActivitiesPage embedded />);
-    const button = await markDone('Mark Done: Follow-up scheduled, Acme');
-    expect(button.textContent).toBe('Mark Done');
-    fireEvent.click(button);
-    expect(screen.queryByRole('button', { name: 'None' })).toBeNull(); // a follow-up stage always has a next date
-    fireEvent.change(screen.getByPlaceholderText(/completion note/i), { target: { value: ' spoke to the partner ' } });
-    expect((confirm() as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await markDone());
+    await done();
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    note(' spoke to the partner ');
+    save();
+    await waitFor(() => expect(leadNotesService.create).toHaveBeenCalledExactlyOnceWith('lead-a', { content: 'spoke to the partner' }));
+    expect(leadActivityService.create).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('group', { name: /is done/ })).toBeNull());
+  });
+
+  it('offers a next follow-up afterwards', async () => {
+    sales(followUp);
+    show(<ActivitiesPage embedded />);
+    fireEvent.click(await markDone());
+    await done();
     fireEvent.click(screen.getByRole('button', { name: 'Tomorrow' }));
-    fireEvent.click(confirm());
-    await waitFor(() => expect(leadActivityService.create).toHaveBeenCalledWith({ leadId: 'lead-a', type: 'FOLLOW_UP_SCHEDULED', subject: 'Follow-up scheduled', scheduledAt: expect.any(String) }));
-    expect(leadActivityService.markComplete).not.toHaveBeenCalled();
-    await waitFor(() => expect(leadNotesService.create).toHaveBeenCalledWith('lead-a', { content: 'spoke to the partner' })); // the lead's own notes, as for a task
+    save();
+    await waitFor(() => expect(leadActivityService.create).toHaveBeenCalledExactlyOnceWith({ leadId: 'lead-a', type: 'FOLLOW_UP_SCHEDULED', subject: 'Follow-up scheduled', scheduledAt: expect.any(String) }));
+    expect(leadNotesService.create).not.toHaveBeenCalled();
   });
 
   it('says so, with the text, when only the note was not saved, and saves only the note again', async () => {
@@ -54,61 +83,59 @@ describe('Mark Done in the Sales list', () => {
     sales(followUp);
     show(<ActivitiesPage embedded />);
     fireEvent.click(await markDone());
-    fireEvent.change(screen.getByPlaceholderText(/completion note/i), { target: { value: 'spoke to the partner' } });
+    await done();
+    note('spoke to the partner');
     fireEvent.click(screen.getByRole('button', { name: 'Tomorrow' }));
-    fireEvent.click(confirm());
+    save();
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('spoke to the partner'), expect.anything()));
     vi.mocked(toast.error).mock.calls[0][1]!.action!.onClick();
     await waitFor(() => expect(leadNotesService.create).toHaveBeenCalledTimes(2));
     expect(leadActivityService.create).toHaveBeenCalledTimes(1);
   });
 
-  it('saves no note when none was written', async () => {
-    sales(followUp);
+  it('keeps a note that was not saved in its box, and offers to try again', async () => {
+    vi.mocked(leadNotesService.create).mockRejectedValueOnce(new Error('no'));
+    sales(row({}));
     show(<ActivitiesPage embedded />);
     fireEvent.click(await markDone());
-    fireEvent.click(screen.getByRole('button', { name: 'Tomorrow' }));
-    fireEvent.click(confirm());
-    await waitFor(() => expect(toast.success).toHaveBeenCalled());
-    expect(leadNotesService.create).not.toHaveBeenCalled();
+    await done();
+    note('spoke to them');
+    save();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect((screen.getByPlaceholderText(/note/i) as HTMLTextAreaElement).value).toBe('spoke to them');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(leadNotesService.create).toHaveBeenCalledTimes(2));
+    expect(leadActivityService.markComplete).toHaveBeenCalledTimes(1);
   });
 
-  it('completes the task itself on a follow-up that has one, with the next date', async () => {
-    sales(row({ id: 't2', kind: 'FOLLOW_UP', type: 'FOLLOW_UP_SCHEDULED', subject: 'Call back' }));
-    show(<ActivitiesPage embedded />);
-    fireEvent.click(await markDone());
-    fireEvent.click(screen.getByRole('button', { name: 'Next Week' }));
-    fireEvent.click(confirm());
-    await waitFor(() => expect(leadActivityService.markComplete).toHaveBeenCalledWith('t2', { note: undefined, nextFollowUp: expect.any(String) }));
-  });
-
-  it('completes an ordinary activity once, however often it is pressed', async () => {
+  it('completes once, however often it is pressed', async () => {
     sales(row({}));
     let answer!: () => void;
     vi.mocked(leadActivityService.markComplete).mockReturnValue(new Promise(r => { answer = r as () => void; }));
     show(<ActivitiesPage embedded />);
-    fireEvent.click(await markDone());
-    const press = confirm();
+    const press = await markDone();
     fireEvent.click(press);
     fireEvent.click(press); // a double click arrives before the button is drawn as disabled
-    const saving = await waitFor(() => document.querySelector<HTMLButtonElement>('[data-busy]')!.closest('button')!);
-    expect(saving.disabled).toBe(true);
-    fireEvent.click(saving);
+    await waitFor(() => expect((screen.getByRole('button', { name: /^Mark Done: / }) as HTMLButtonElement).disabled).toBe(true));
     expect(leadActivityService.markComplete).toHaveBeenCalledTimes(1);
     answer(); // every save ends; one left open would still count as running in the next test
+    await done();
   });
 
-  it('keeps the row and the note when saving fails, and offers to try again', async () => {
+  it('stays open when finishing fails, and says so', async () => {
     sales(row({}));
     vi.mocked(leadActivityService.markComplete).mockRejectedValueOnce(new Error('no'));
     show(<ActivitiesPage embedded />);
+    const button = await markDone();
+    vi.mocked(leadActivityService.findAll).mockReturnValue(new Promise(() => {}));
+    fireEvent.click(button);
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(screen.queryByRole('group', { name: /is done/ })).toBeNull();
+    // the button is ready again at once, though the list cannot be read again while the connection is down
+    await waitFor(() => expect((screen.getByRole('button', { name: /^Mark Done: / }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(await markDone());
-    fireEvent.change(screen.getByPlaceholderText(/completion note/i), { target: { value: 'spoke to them' } });
-    fireEvent.click(confirm());
-    expect(await screen.findByRole('alert')).toBeTruthy();
-    expect((screen.getByPlaceholderText(/completion note/i) as HTMLTextAreaElement).value).toBe('spoke to them');
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(leadActivityService.markComplete).toHaveBeenCalledTimes(2));
+    await done();
+    expect(leadActivityService.markComplete).toHaveBeenCalledTimes(2);
   });
 
   it('is not offered to someone who may only read', async () => {

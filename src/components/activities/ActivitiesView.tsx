@@ -32,7 +32,7 @@ export interface ActivityVM {
   identity: { company: string | null; person: string | null; code: string | null } | null;
   openTask?: boolean;                // false = a follow-up row with no open task: nothing to complete/select
   overdue?: boolean;                 // server-computed (business day); falls back to the local calc when absent
-  needsDate?: boolean;               // a Sales follow-up: it is finished by choosing the next date
+  followUp?: boolean;                // a Sales follow-up: the lead's own date
 }
 
 /** Set when the list sits under a DepartmentHeader. */
@@ -68,6 +68,8 @@ export interface ActivitiesAdapter {
   toVM: (raw: any) => ActivityVM;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   complete: (vm: ActivityVM, opts?: { note?: string; nextFollowUp?: string }) => Promise<any>;
+  /** Set = one press finishes the activity, and this saves the note and next follow-up offered after it (Sales). */
+  afterDone?: (vm: ActivityVM, extras: { note?: string; nextFollowUp?: string }) => Promise<unknown>;
   dateOnly?: boolean;                 // activities have a day and no time (Process)
   bulkComplete: (ids: string[]) => Promise<{ count: number }>;
   scheduleTitle: string;
@@ -195,10 +197,15 @@ function QuickCompleteForm({ vm, adapter, onClose }: { vm: ActivityVM; adapter: 
   const [customDate, setCustomDate] = useState('');
   const [customTime, setCustomTime] = useState('10:00');
 
+  // Where one press finishes an activity, this form comes after it: both parts are extras, and may be left empty.
+  const { afterDone } = adapter;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (afterDone) box.current?.focus({ preventScroll: true }); }, [afterDone]); // the pressed button is gone
+
   const mut = useMutation<unknown, Error, { note?: string; nextFollowUp?: string }>({
-    mutationFn: (opts) => adapter.complete(vm, opts),
+    mutationFn: (opts) => (afterDone ?? adapter.complete)(vm, opts),
     onSuccess: () => {
-      toast.success('Marked done.');
+      toast.success(afterDone ? 'Saved.' : 'Marked done.');
       adapter.onCompleteSuccess?.(qc, vm);
       void qc.invalidateQueries({ queryKey: ['dashboard'] }); // Needs attention
       onClose();
@@ -211,20 +218,23 @@ function QuickCompleteForm({ vm, adapter, onClose }: { vm: ActivityVM; adapter: 
     : followUp === 'custom' && customDate ? (adapter.dateOnly ? dayOnly(customDate) : new Date(`${customDate}T${customTime}`).toISOString())
     : undefined;
   const choices = ['none', 'tomorrow', 'next-week', 'custom'] as const;
+  const who = vm.identity?.company || vm.identity?.person;
 
   return (
-    <div onClick={e => e.stopPropagation()} style={{ marginTop: 8, padding: '12px 14px', background: 'var(--bg-muted)', borderRadius: 8, border: '1px solid var(--border-light)' }}>
+    <div ref={box} onClick={e => e.stopPropagation()} style={{ marginTop: 8, padding: '12px 14px', background: 'var(--bg-muted)', borderRadius: 8, border: '1px solid var(--border-light)', outline: 'none' }}
+      {...(afterDone && { role: 'group', tabIndex: -1, 'aria-label': `${[vm.subject, who].filter(Boolean).join(', ')} is done. Add a note or a next follow-up if you need one.` })}>
+      {afterDone && <p style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--text-primary)' }}><b style={{ fontWeight: 600 }}>Done.</b> Add a note or a next follow-up if you need one.</p>}
       <textarea
         value={note}
         onChange={e => setNote(e.target.value)}
-        placeholder="Add completion note (optional)"
+        placeholder={afterDone ? 'Note (optional)' : 'Add completion note (optional)'}
         rows={2}
-        maxLength={hasTask(vm) ? undefined : 500} // the limit of a lead's note
+        maxLength={afterDone ? 500 : undefined} // the limit of a lead's note
         style={{ width: '100%', padding: '7px 10px', border: '1px solid var(--border-medium)', borderRadius: 8, fontSize: 13, background: 'var(--bg-app)', color: 'var(--text-primary)', outline: 'none', resize: 'none', boxSizing: 'border-box' }}
       />
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 12, color: 'var(--text-tertiary)', alignSelf: 'center' }}>{vm.needsDate ? 'Next follow-up:' : 'Follow-up:'}</span>
-        {choices.filter(opt => !(vm.needsDate && opt === 'none')).map(opt => (
+        <span style={{ fontSize: 12, color: 'var(--text-tertiary)', alignSelf: 'center' }}>{afterDone ? 'Next follow-up:' : 'Follow-up:'}</span>
+        {choices.map(opt => (
           <button key={opt} type="button" aria-pressed={followUp === opt} onClick={() => setFollowUp(opt)}
             className={`btn ${followUp === opt ? 'btn-primary' : 'btn-secondary'}`}
             style={{ fontSize: 12, padding: '3px 10px' }}>
@@ -244,10 +254,10 @@ function QuickCompleteForm({ vm, adapter, onClose }: { vm: ActivityVM; adapter: 
       )}
       {mut.isError && <p role="alert" style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--color-error, #ef4444)' }}>{extractApiError(mut.error).message}</p>}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
-        <button type="button" onClick={onClose} className="btn btn-secondary" style={{ fontSize: 12 }}>Cancel</button>
+        <button type="button" onClick={onClose} className="btn btn-secondary" style={{ fontSize: 12 }}>{afterDone ? 'Close' : 'Cancel'}</button>
         <button type="button" onClick={() => mut.mutate({ note: note.trim() || undefined, nextFollowUp: next })}
-          disabled={mut.isPending || (vm.needsDate && !next)} className="btn btn-primary" style={{ fontSize: 12 }}>
-          <Busy on={mut.isPending} say="Saving">{mut.isError ? 'Try again' : 'Mark Done'}</Busy>
+          disabled={mut.isPending || (!!afterDone && !note.trim() && !next)} className="btn btn-primary" style={{ fontSize: 12 }}>
+          <Busy on={mut.isPending} say="Saving">{mut.isError ? 'Try again' : afterDone ? 'Save' : 'Mark Done'}</Busy>
         </button>
       </div>
     </div>
@@ -503,12 +513,14 @@ interface ActivityRowProps {
   expanded: boolean;
   locked: boolean;
   canEdit: boolean;
+  saving: boolean;
   onOpen: (entityId: string) => void;
+  onMarkDone: (vm: ActivityVM) => void;
   onExpand: (id: string | null) => void;
   onCheck: (id: string, shiftKey: boolean) => void;
 }
 
-function ActivityRow({ vm, adapter, focused, checked, expanded, locked, canEdit, onOpen, onExpand, onCheck }: ActivityRowProps) {
+function ActivityRow({ vm, adapter, focused, checked, expanded, locked, canEdit, saving, onOpen, onMarkDone, onExpand, onCheck }: ActivityRowProps) {
   const isOverdue = vm.state === 'PENDING' && (vm.overdue ?? (vm.scheduledAt && (() => {
     const s = new Date(vm.scheduledAt!);
     const now = new Date();
@@ -569,10 +581,10 @@ function ActivityRow({ vm, adapter, focused, checked, expanded, locked, canEdit,
                 <span style={{ color: isOverdue ? '#ef4444' : 'var(--text-tertiary)' }}>{rowTime}</span>
               </span>
               {!locked && canComplete && (
-                <button type="button" onClick={() => onExpand(expanded ? null : vm.id)} aria-expanded={expanded}
+                <button type="button" onClick={() => onMarkDone(vm)} aria-expanded={adapter.afterDone ? undefined : expanded} disabled={saving}
                   aria-label={`Mark Done: ${[vm.subject, company || personName].filter(Boolean).join(', ')}`}
                   className="btn btn-secondary" style={{ fontSize: 12, padding: '3px 10px', flexShrink: 0 }}>
-                  Mark Done
+                  <Busy on={saving} say="Saving">Mark Done</Busy>
                 </button>
               )}
               {vm.state === 'COMPLETED' && (
@@ -641,7 +653,7 @@ function ActivityRow({ vm, adapter, focused, checked, expanded, locked, canEdit,
         </div>
       </div>
 
-      {expanded && !locked && canComplete && (
+      {expanded && !locked && (canComplete || adapter.afterDone) && (
         <QuickCompleteForm vm={vm} adapter={adapter} onClose={() => onExpand(null)} />
       )}
     </div>
@@ -735,7 +747,20 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
   const items = useMemo(() => (data?.data ?? []).map(adapter.toVM), [data, adapter]);
   const total = data?.total ?? 0;
 
-  const filteredItems = useMemo(() => {
+  // ─── One press finishes it (adapter.afterDone) ───────────────────────────────
+  // The row stays in its place, ticked, with the box for a note, also when the list no longer has it.
+  const [justDone, setJustDone] = useState<{ vm: ActivityVM; at: number; filter: string } | null>(null);
+  const finish = useMutation<unknown, Error, { vm: ActivityVM; at: number; filter: string }>({
+    mutationFn: ({ vm }) => adapter.complete(vm),
+    onSuccess: (_, { vm, ...where }) => {
+      setJustDone({ ...where, vm: { ...vm, state: 'COMPLETED', completedAt: new Date().toISOString() } });
+      void qc.invalidateQueries({ queryKey: ['dashboard'] }); // Needs attention
+    },
+    onError: (e, row) => saveFailed(e, () => finish.mutate(row)),
+    onSettled: () => void qc.invalidateQueries({ queryKey: [adapter.queryKey] }), // not waited for: with no connection it would hold the button
+  });
+
+  const foundItems = useMemo(() => {
     if (!search.trim()) return items;
     const q = search.toLowerCase();
     return items.filter(a =>
@@ -745,6 +770,18 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
       (a.identity?.code ?? '').toLowerCase().includes(q)
     );
   }, [items, search]);
+  const filteredItems = useMemo(() => {
+    if (justDone?.filter !== filter) return foundItems;
+    const rest = foundItems.filter(i => i.id !== justDone.vm.id);
+    return [...rest.slice(0, justDone.at), justDone.vm, ...rest.slice(justDone.at)];
+  }, [foundItems, justDone, filter]);
+
+  const markDone = (vm: ActivityVM) => {
+    if (vm.state !== 'PENDING') return;
+    if (adapter.afterDone) finish.mutate({ vm, at: filteredItems.findIndex(i => i.id === vm.id), filter });
+    else setExpandedId(id => (id === vm.id ? null : vm.id));
+  };
+  const closeForm = (id: string | null) => { setExpandedId(id); setJustDone(null); };
 
   // Compute unlocked entity IDs for the current filtered list.
   // Tracks unique entityIds in list order; first N are unlocked.
@@ -797,7 +834,8 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
       }
       if (e.key === 'c' && focusedIndex >= 0) {
         const item = filteredItems[focusedIndex];
-        if (item && canEdit) setExpandedId(id => id === item.id ? null : item.id);
+        const isLocked = !!item?.entityId && unlockedEntityIds !== null && !unlockedEntityIds.has(item.entityId);
+        if (item && canEdit && !isLocked) markDone(item);
         return;
       }
       if (e.key === 'e' && canEdit && (!adapter.editNeedsFocus || focusedIndex >= 0)) {
@@ -815,7 +853,7 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
         if (suspendKeys) return;
         setShowShortcuts(false);
         setShowUnlockSettings(false);
-        setExpandedId(null);
+        closeForm(null);
         setSelectedIds(new Set());
         onEscape?.();
         return;
@@ -824,7 +862,7 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [filteredItems, focusedIndex, canEdit, onOpen, onEscape, suspendKeys, adapter]);
+  }, [filteredItems, focusedIndex, canEdit, onOpen, onEscape, suspendKeys, adapter, unlockedEntityIds, filter]);
 
   // Close template menu on outside click
   useEffect(() => {
@@ -1071,11 +1109,13 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
                   adapter={adapter}
                   focused={focusedIndex === i}
                   checked={selectedIds.has(item.id)}
-                  expanded={expandedId === item.id}
+                  expanded={expandedId === item.id || justDone?.vm === item}
+                  saving={finish.isPending && finish.variables.vm.id === item.id}
                   locked={locked}
                   canEdit={canEdit}
                   onOpen={onOpen}
-                  onExpand={setExpandedId}
+                  onMarkDone={markDone}
+                  onExpand={closeForm}
                   onCheck={handleCheck}
                 />
               );

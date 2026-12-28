@@ -1,4 +1,4 @@
-import { completeActivity } from '../services/completeActivity';
+import { addAfterDone, completeActivity } from '../services/completeActivity';
 import { useAuth } from '../auth/context/AuthContext';
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -166,9 +166,10 @@ const salesActivitiesAdapter: ActivitiesAdapter = {
       : null,
     openTask: a.openTask,
     overdue: a.overdue,
-    needsDate: a.kind === 'FOLLOW_UP' || (FOLLOW_UP_TYPES.has(a.type) && FOLLOW_UP_STAGES.has(a.lead?.stage ?? '')),
+    followUp: a.kind === 'FOLLOW_UP' || (FOLLOW_UP_TYPES.has(a.type) && FOLLOW_UP_STAGES.has(a.lead?.stage ?? '')),
   }),
-  complete: (vm, opts) => completeActivity('Sales', { id: vm.openTask === false ? null : vm.id, leadId: vm.entityId }, opts),
+  complete: (vm) => completeActivity('Sales', { id: vm.id }),
+  afterDone: (vm, extras) => addAfterDone(vm.entityId!, extras),
   bulkComplete: (ids) => leadActivityService.bulkComplete(ids),
   scheduleTitle: 'Schedule Meeting',
   subjectPlaceholder: 'e.g. Discovery call',
@@ -176,7 +177,7 @@ const salesActivitiesAdapter: ActivitiesAdapter = {
   getPickedEntityId: (lead: LeadOption) => lead.id,
   createFromModal: (lead: LeadOption, input) => leadActivityService.create({ leadId: lead.id, ...input }),
   defaultCreateType: 'MEETING_SCHEDULED',
-  isSelectable: (vm) => !vm.needsDate, // finished one by one: each needs its next date
+  isSelectable: (vm) => !vm.followUp && vm.state === 'PENDING', // follow-ups are finished one by one: the bulk route leaves the lead's date
   editNeedsFocus: true,
   // Invalidate notes so the saved note appears immediately in the lead panel
   onCompleteSuccess: (qc, vm) => invalidateLeadNotes(qc, vm.entityId!),

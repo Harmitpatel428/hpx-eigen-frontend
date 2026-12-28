@@ -12,14 +12,18 @@ type Opts = { note?: string; nextFollowUp?: string };
 function send(dept: LineDept, at: At, opts?: Opts): Promise<unknown> {
   if (dept === 'Documentation') return documentationService.completeActivity(at.id!, opts);
   if (dept === 'Process') return processService.completeActivity(at.id!, opts);
-  if (at.id) return leadActivityService.markComplete(at.id, opts);
-  // A follow-up date with no open task behind it. There is nothing to complete, so planning the next one finishes it.
-  const { note, nextFollowUp } = opts!;
-  return leadActivityService.create({ leadId: at.leadId!, type: 'FOLLOW_UP_SCHEDULED', subject: 'Follow-up scheduled', scheduledAt: nextFollowUp })
-    .then(() => note && saveNote(at.leadId!, note));
+  // id null: Overview plans the next date of a follow-up that has no open task.
+  return at.id ? leadActivityService.markComplete(at.id, opts) : addAfterDone(at.leadId!, opts!);
 }
 
-/** To the lead's notes, where the server puts a completed task's note. The follow-up is saved by now, so only the note is tried again. */
+/** What may be added once a Sales activity is done: the next follow-up, and a note in the lead's notes. */
+export function addAfterDone(leadId: string, { note, nextFollowUp }: Opts): Promise<unknown> {
+  if (!nextFollowUp) return leadNotesService.create(leadId, { content: note! });
+  return leadActivityService.create({ leadId, type: 'FOLLOW_UP_SCHEDULED', subject: 'Follow-up scheduled', scheduledAt: nextFollowUp })
+    .then(() => note && saveNote(leadId, note));
+}
+
+/** The follow-up is saved by now, so only the note is tried again. */
 function saveNote(leadId: string, content: string): Promise<unknown> {
   return leadNotesService.create(leadId, { content }).catch(e => {
     toast.error(`The follow-up is saved, but not your note: “${content}”. ${extractApiError(e).message}`, { action: { label: 'Try again', onClick: () => void saveNote(leadId, content) } });
