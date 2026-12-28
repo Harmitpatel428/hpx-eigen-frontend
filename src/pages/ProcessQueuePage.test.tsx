@@ -313,6 +313,22 @@ describe('ProcessQueuePage', () => {
       });
     });
 
+    it('shows both dates of a component once the firm has deadlines on, and nothing about them before', async () => {
+      await open(detail({ deadlines: {
+        today: '2027-01-18', workingWeekdays: [1, 2, 3, 4, 5], holidays: [],
+        bySelection: { sel1: { actualDate: '2027-01-29', proposedDate: '2027-01-21', noRoomReason: null, source: 'x', version: 1 } },
+      } }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Components (2)' }));
+      expect(await screen.findByText('21/01/2027')).toBeTruthy();
+      expect(screen.getByText('29/01/2027')).toBeTruthy();
+      expect(screen.getByText('No Actual Date')).toBeTruthy();
+      cleanup();
+      await open(detail({ deadlines: null }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Components (2)' }));
+      expect(await screen.findByText('Electric City Duty')).toBeTruthy();
+      expect(screen.queryByText(/Actual Date/)).toBeNull();
+    });
+
     it('Accept hidden without view-all', async () => {
       granted = ['process:view', 'process:accept', 'process:return'];
       renderPage();

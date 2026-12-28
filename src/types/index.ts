@@ -690,6 +690,36 @@ export interface SelectedPolicyComponent {
   assignee?: ComponentAssignee | null;
   processStatus?: ComponentProcessStatus;
 }
+/** Days are 'YYYY-MM-DD'. `today` is the server's Indian calendar day. */
+export interface OfficeCalendar {
+  today: string;
+  workingWeekdays: number[]; // 0 = Sunday
+  holidays: { date: string; name: string }[];
+}
+export interface DeadlineView {
+  actualDate: string;
+  proposedDate: string | null;
+  noRoomReason: string | null;
+  source: string;
+  version: number;
+}
+/** null or absent while the firm has deadlines switched off. */
+export interface CaseDeadlines extends OfficeCalendar { bySelection: Record<string, DeadlineView> }
+export interface NewDates { actualDate: string; proposedDate: string | null; source: string; noRoomReason?: string }
+export interface DeadlineHistoryLine {
+  id: string;
+  at: string;
+  kind: string;
+  who: string | null;
+  toName: string | null;
+  fromName: string | null;
+  actualDate?: string;
+  proposedDate?: string | null;
+  noRoomReason?: string | null;
+  source?: string;
+  reason?: string;
+  before?: { actualDate: string; proposedDate: string | null };
+}
 export interface PolicyCaseTypeSummary {
   id: string;
   name: string;
@@ -775,6 +805,8 @@ export interface DocCase {
   processHandoffAt?: string | null;
   processHandoffBy?: string | null;
   processHandoffByName?: string | null;
+  /** Process case view only; null while the firm has deadlines switched off. */
+  deadlines?: CaseDeadlines | null;
   processHandoffState?: 'NONE' | 'PENDING_REVIEW' | 'ACCEPTED' | 'COMPLETED' | 'RETURNED' | null;
   processCompletedAt?: string | null;
   caseType?: { id: string; name: string } | null;

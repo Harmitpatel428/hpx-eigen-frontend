@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Busy } from '../../loading/Busy';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, UserCheck, Loader2 } from 'lucide-react';
@@ -8,6 +8,8 @@ import { toast } from '../notifications/notify';
 import { processService, processKeys, type ProcessAssignee } from '../../services/process.service';
 import { extractApiError } from '../../utils/extractApiError';
 import { displayName } from '../../utils/crm';
+import { ConfirmDates, type DateToConfirm } from './ConfirmDates';
+import type { OfficeCalendar } from '../../types';
 
 interface Props {
   title: string;
@@ -19,11 +21,17 @@ interface Props {
   onSubmit: (userId: string) => Promise<unknown>;
   onClose: () => void;
   onDone: (user: ProcessAssignee) => void;
+  /** Shown above the people: the dates of what is being given. */
+  children?: ReactNode;
+  /** New dates go along: whether they can be saved, and what the last look says. The person who has it now may then stay. */
+  dates?: { ready: boolean; items: DateToConfirm[]; cal: OfficeCalendar };
+  size?: 'sm' | 'lg';
 }
 
 // Single-select over a Process assignee pool (GET /process/assignees?pool=). Errors toast and keep
 // the modal open; success is reported to the caller via onDone (the caller toasts/invalidates/closes).
-export function AssigneeSelectModal({ title, subtitle, note, pool, current, submitLabel, onSubmit, onClose, onDone }: Props) {
+export function AssigneeSelectModal({ title, subtitle, note, pool, current, submitLabel, onSubmit, onClose, onDone, children, dates, size = 'sm' }: Props) {
+  const [asking, setAsking] = useState(false);
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   const qc = useQueryClient();
@@ -52,6 +60,7 @@ export function AssigneeSelectModal({ title, subtitle, note, pool, current, subm
   });
 
   const submit = () => {
+    setAsking(false);
     const user = users.find(u => u.id === selectedId);
     if (user) mut.mutate(user);
   };
@@ -61,13 +70,14 @@ export function AssigneeSelectModal({ title, subtitle, note, pool, current, subm
     : { title: 'No eligible case owners', body: 'Case owners need a Process Manager role.' };
 
   return (
-    <Modal isOpen onClose={onClose} title={title} size="sm">
+    <Modal isOpen onClose={onClose} title={title} size={size}>
       {subtitle && <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 10 }}>{subtitle}</p>}
       {current && isSuccess && !inList && (
         <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 10 }}>
           {pool === 'owner' ? 'Current owner' : 'Current assignee'}: {current.name} (not selectable)
         </p>
       )}
+      {children}
       <div style={{ position: 'relative', marginBottom: 10 }}>
         <Search size={13} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
         <input autoFocus className="input" style={{ width: '100%', paddingLeft: 30 }} placeholder="Search employees…"
@@ -110,11 +120,12 @@ export function AssigneeSelectModal({ title, subtitle, note, pool, current, subm
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
         <button type="button" className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-          disabled={!selectedId || selectedId === current?.id || mut.isPending}
-          onClick={submit}>
+          disabled={!selectedId || (dates ? !dates.ready : selectedId === current?.id) || mut.isPending}
+          onClick={dates ? () => setAsking(true) : submit}>
           <Busy on={mut.isPending} say="Assigning"><UserCheck size={13} /> {submitLabel}</Busy>
         </button>
       </div>
+      {asking && dates && <ConfirmDates items={dates.items} cal={dates.cal} onBack={() => setAsking(false)} onYes={submit} />}
     </Modal>
   );
 }

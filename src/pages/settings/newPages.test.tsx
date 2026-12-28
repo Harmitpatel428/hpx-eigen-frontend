@@ -59,6 +59,8 @@ it('reads as sentences', () => {
   expect(read('DOCUMENT_CONTENT_DENIED_SCOPE', 'Asha Rao', 'Indus Traders')).toBe('Asha Rao was refused a document of Indus Traders');
   expect(read('MANDATE_UPLOADED', null, 'Indus Traders')).toBe('The client uploaded the signed mandate of Indus Traders');
   expect(read('MANDATE_EXPIRED_BATCH', null)).toBe('The system closed mandate links that ran out');
+  expect(read('COMPONENT_DEADLINE_SET', 'Asha Rao', 'Indus Traders')).toBe('Asha Rao set the dates of a part of Indus Traders');
+  expect(read('COMPONENT_DEADLINE_CHANGED', 'Asha Rao', 'Indus Traders')).toBe('Asha Rao changed the dates of a part of Indus Traders');
   expect(read('SOMETHING_NEW', null, 'Indus Traders')).toBe('The system something new Indus Traders');
 });
 

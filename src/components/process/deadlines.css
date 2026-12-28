@@ -1,0 +1,38 @@
+/* The two dates of a component. Colours read at 4.5:1 on both themes, which the shared warning colour does not. */
+:root { --dl-late: #b91c1c; --dl-warn: #92400e; --dl-good: #047857; }
+[data-theme='dark'] { --dl-late: #f87171; --dl-warn: #fbbf24; --dl-good: #34d399; }
+.dl-late { color: var(--dl-late); } .dl-warn { color: var(--dl-warn); } .dl-good { color: var(--dl-good); } .dl-calm { color: var(--text-secondary); }
+.dl-dates { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; margin-top: 6px; padding-left: 22px; }
+.dl-ours { min-width: 0; font-size: 13px; line-height: 18px; color: var(--text-secondary); }
+.dl-dates b { font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.dl-gov { display: inline-flex; justify-self: end; overflow: hidden; border: 1px solid var(--text-primary); border-radius: 4px; font-size: 13px; line-height: 24px; white-space: nowrap; color: var(--text-secondary); }
+.dl-gov > i { font-style: normal; font-weight: 600; padding: 0 8px; background: var(--bg-muted); color: var(--text-primary); border-right: 1px solid var(--text-primary); }
+.dl-gov > span { padding: 0 8px; }
+.dl-gov--none { border-style: dashed; border-color: var(--dl-late); }
+.dl-gov--none > i { background: transparent; color: var(--dl-late); border-right: 1px dashed var(--dl-late); }
+
+.dl-field { display: block; margin-bottom: 14px; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.dl-field .input { display: block; width: 100%; margin-top: 4px; font-weight: 400; }
+.dl-hint { display: block; margin-top: 4px; font-size: 12px; line-height: 17px; font-weight: 400; color: var(--text-secondary); min-height: 17px; }
+.dl-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.dl-say { margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; background: var(--bg-muted); font-size: 13px; line-height: 19px; color: var(--text-primary); }
+.dl-say[data-tone='bad'] { background: var(--color-danger-tint); } .dl-say[data-tone='ok'] { background: var(--color-success-tint); } .dl-say[data-tone='wait'] { background: var(--color-warning-tint); }
+.dl-sure { margin-bottom: 14px; padding: 14px 16px; border: 2px solid var(--text-primary); border-radius: 8px; font-size: 13px; line-height: 20px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.dl-sure strong { display: block; margin: 2px 0; font-size: 22px; line-height: 28px; font-weight: 500; letter-spacing: -0.01em; color: var(--text-primary); }
+.dl-row { display: grid; grid-template-columns: minmax(0, 1fr) 160px 160px; gap: 4px 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--border-light); font-size: 13px; color: var(--text-primary); }
+.dl-row label { font-size: 12px; color: var(--text-secondary); } .dl-row .input { display: block; width: 100%; }
+.dl-row > .dl-src { grid-column: 2 / -1; }
+.dl-hist { list-style: none; margin: 0; padding: 0; }
+.dl-hist li { display: grid; grid-template-columns: 132px 1fr; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border-light); font-size: 13px; line-height: 19px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.dl-hist b { color: var(--text-primary); font-weight: 600; }
+
+@media (max-width: 719px) {
+  .dl-dates { grid-template-columns: minmax(0, 1fr); row-gap: 8px; padding-left: 0; order: 1; flex: 0 0 100%; }
+  .dl-gov { justify-self: start; flex-wrap: wrap; line-height: 20px; white-space: normal; max-width: 100%; }
+  .dl-gov > i, .dl-gov > span { padding: 2px 8px; }
+  .dl-gov > i { flex: 1 0 auto; border-right: 0 !important; }
+  .dl-change { order: 2; }
+  .dl-two, .dl-row { grid-template-columns: minmax(0, 1fr); }
+  .dl-row > .dl-src { grid-column: auto; }
+  .dl-hist li { grid-template-columns: 1fr; gap: 0; }
+}

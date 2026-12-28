@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import type { ActivityCounts } from './lead-activity.service';
-import type { DocCase, ProcessReturnReason, MyComponentRow, ComponentDetail, ComponentWriteResult } from '../types';
+import type { DocCase, ProcessReturnReason, MyComponentRow, ComponentDetail, ComponentWriteResult, NewDates, DeadlineView, DeadlineHistoryLine } from '../types';
 
 function unwrap<T>(res: { data: { data?: T; success?: boolean } & T }): T {
   const d = res.data;
@@ -80,6 +80,7 @@ export const processKeys = {
   assignees: (pool: 'owner' | 'component' = 'owner') => ['process-assignees', pool] as const,
   myComponents: () => ['process-my-components'] as const,
   component: (id: string) => ['process-component', id] as const,
+  componentHistory: (id: string) => ['process-component-history', id] as const,
   activities: (caseId: string) => ['process-activities', caseId] as const,
   activitiesGlobal: (filter: string) => ['process-activities-global', filter] as const,
 };
@@ -87,7 +88,7 @@ export const processKeys = {
 // Every view of component data (Process case/queue, component detail, My components, Doc case):
 // one helper so a component write anywhere refreshes all of them.
 export function invalidateComponentData(qc: QueryClient) {
-  return Promise.all([['process-case'], ['process-cases'], ['process-component'], processKeys.myComponents(), ['doc-case']]
+  return Promise.all([['process-case'], ['process-cases'], ['process-component'], ['process-component-history'], processKeys.myComponents(), ['doc-case']]
     .map(queryKey => qc.invalidateQueries({ queryKey })));
 }
 
@@ -136,13 +137,22 @@ export const processService = {
     return unwrap(await api.get(`/api/v1/process/components/${selectionId}`));
   },
 
-  async assignComponent(selectionId: string, assigneeUserId: string): Promise<ComponentWriteResult> {
-    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/assign`, { assigneeUserId }));
+  /** `dates` only for a component that has none yet, in a firm with deadlines switched on. */
+  async assignComponent(selectionId: string, assigneeUserId: string, dates?: NewDates): Promise<ComponentWriteResult> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/assign`, { assigneeUserId, dates }));
   },
 
   // All or nothing: a rejection (422) assigns none of them.
-  async bulkAssignComponents(caseId: string, selectionIds: string[], assigneeUserId: string): Promise<BulkAssignResult> {
-    return unwrap(await api.post(`/api/v1/process/cases/${caseId}/components/bulk-assign`, { selectionIds, assigneeUserId }));
+  async bulkAssignComponents(caseId: string, selectionIds: string[], assigneeUserId: string, dates?: (NewDates & { selectionId: string })[]): Promise<BulkAssignResult> {
+    return unwrap(await api.post(`/api/v1/process/cases/${caseId}/components/bulk-assign`, { selectionIds, assigneeUserId, dates }));
+  },
+
+  async changeDates(selectionId: string, body: { version: number; reason: string; actualDate?: string; proposedDate: string | null }): Promise<DeadlineView> {
+    return unwrap(await api.patch(`/api/v1/process/components/${selectionId}/deadline`, body));
+  },
+
+  async componentHistory(selectionId: string): Promise<DeadlineHistoryLine[]> {
+    return unwrap(await api.get(`/api/v1/process/components/${selectionId}/history`));
   },
 
   async componentAction(selectionId: string, action: 'start' | 'complete' | 'reopen'): Promise<ComponentWriteResult> {
