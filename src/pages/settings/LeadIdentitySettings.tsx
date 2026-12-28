@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { LoadingRows } from '../../components/EmptyState';
+import { Busy } from '../../loading/Busy';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../../auth/public';
@@ -43,7 +45,7 @@ export function LeadIdentitySettings() {
   });
 
   if (isLoading) {
-    return <div style={{ color: 'var(--text-tertiary)', fontSize: 13 }}>Loading…</div>;
+    return <LoadingRows />;
   }
 
   return (
@@ -112,7 +114,7 @@ export function LeadIdentitySettings() {
                   opacity: mutation.isPending ? 0.7 : 1,
                 }}
               >
-                {mutation.isPending ? 'Saving…' : 'Save'}
+                <Busy on={mutation.isPending} say="Saving">Save</Busy>
               </button>
             )}
             {saved && (

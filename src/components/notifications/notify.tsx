@@ -18,6 +18,8 @@ export interface NotifyOptions {
   title?: ReactNode;
   action?: ToastAction;
   cancel?: ToastAction;
+  /** The person closed it, with the X. */
+  onClose?: () => void;
 }
 
 /**
@@ -44,7 +46,7 @@ export function getActiveCount() { return activeIds.size; }
 let renderSeq = 0;
 
 function show(variant: ToastVariant, message: ReactNode, opts: NotifyOptions = {}) {
-  const { action, cancel, title, id, duration } = opts;
+  const { action, cancel, title, id, duration, onClose } = opts;
   // Loading is always persistent; an action toast stays open until the user
   // chooses, unless the caller set an explicit auto-dismiss duration.
   const persistent = variant === 'loading' || ((action != null || cancel != null) && duration === undefined);
@@ -65,6 +67,7 @@ function show(variant: ToastVariant, message: ReactNode, opts: NotifyOptions = {
         cancel={cancel}
         duration={ms}
         onDismiss={() => sonnerToast.dismiss(sid)}
+        onClose={onClose}
       />
     ),
     { id: toastId, duration: ms, onDismiss: forget, onAutoClose: forget },

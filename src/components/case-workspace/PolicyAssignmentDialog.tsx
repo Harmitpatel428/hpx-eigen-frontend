@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { LoadingRows } from '../EmptyState';
+import { Busy } from '../../loading/Busy';
 import { useQueries } from '@tanstack/react-query';
 import { Modal } from '../Modal';
 import { caseWorkspaceService, type AssignPoliciesPayload } from '../../services/case-workspace.service';
@@ -155,7 +157,7 @@ export function PolicyAssignmentDialog({ caseId, isOpen, onClose, caseTypes, exi
                   Components (read-only): {r.retainedComponentNames.length ? r.retainedComponentNames.join(', ') : 'none'}
                 </div>
               ) : info?.isLoading ? (
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Loading components…</div>
+                <LoadingRows rows={2} />
               ) : info?.isError ? (
                 <div style={{ fontSize: 12, color: '#dc2626' }}>Could not load components.</div>
               ) : info && info.data.length > 0 ? (
@@ -214,7 +216,7 @@ export function PolicyAssignmentDialog({ caseId, isOpen, onClose, caseTypes, exi
           {disabledReason && <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{disabledReason}</span>}
           <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
           <button type="button" className="btn btn-primary" disabled={!canSave} onClick={save}>
-            {mutation.isPending ? 'Saving…' : 'Save'}
+            <Busy on={mutation.isPending} say="Saving">Save</Busy>
           </button>
         </div>
       </div>

@@ -5,6 +5,8 @@ import { authEventBus, AUTH_EVENTS } from '../events/authEvents';
 import { tokenStorage } from '../storage/tokenStorage';
 import { rememberFirm } from '../session';
 import { endSession } from '../endSession';
+import { NetworkError, RateLimitError, ServerError } from '../errors';
+import { begin } from '../../connection/jobs';
 import { api } from '../services/api';
 import { PermissionServiceImpl } from '../services/PermissionServiceImpl';
 import { clearStageFilter } from '../../utils/salesDashboardPrefs';
@@ -64,56 +66,57 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   // Session Restoration
-  useEffect(() => {
-    let isMounted = true;
+  const mounted = useRef(false);
+  const restore = useCallback(async () => {
+    if (fsm.current.state !== 'UNINITIALIZED' && fsm.current.state !== 'RESTORE_ERROR') return;
 
-    const restoreSession = async () => {
-      if (fsm.current.state !== 'UNINITIALIZED') return;
+    // Pages without a session, or where a new one starts, never pick up an old one: a refresh of the
+    // old session that fails would clear the new one.
+    if (NO_SESSION.test(window.location.pathname)) {
+      fsm.current.transition('UNAUTHENTICATED');
+      return;
+    }
 
-      // Pages without a session, or where a new one starts, never pick up an old one: a refresh of the
-      // old session that fails would clear the new one.
-      if (NO_SESSION.test(window.location.pathname)) {
-        fsm.current.transition('UNAUTHENTICATED');
-        return;
+    const tokens = tokenStorage.get();
+    if (!tokens) {
+      fsm.current.transition('UNAUTHENTICATED');
+      return;
+    }
+
+    setWaitsFor(tokens.userId);
+    const ended = begin(true);
+    try {
+      fsm.current.transition('RESTORING');
+      const res = await api.get('/api/v1/users/me');
+      if (mounted.current && sessionNow() === tokens.sessionId) {
+        // Unwrap { success, data: { id, email, name, permissions, roles, ... } }
+        const userData = (res.data as any)?.data ?? res.data;
+        const perms = userData?.permissions || {};
+        const roles = userData?.roles || [];
+
+        setUser(userData as User);
+        rememberFirm(userData?.firm);
+        permissionService.current.setManifest(perms, roles);
+
+        fsm.current.transition('AUTHENTICATED');
       }
-
-      const tokens = tokenStorage.get();
-      if (!tokens) {
-        fsm.current.transition('UNAUTHENTICATED');
-        return;
+    } catch (error) {
+      // A session that is over was closed by services/http already, and this page is on its way to sign-in.
+      if (mounted.current && (fsm.current.state as AuthState) === 'RESTORING') {
+        fsm.current.transition('RESTORE_ERROR');
+        // Nobody said that the session is over: the person is still signed in, and may try again.
+        if (!(error instanceof NetworkError || error instanceof ServerError || error instanceof RateLimitError)) fsm.current.transition('UNAUTHENTICATED');
       }
-
-      setWaitsFor(tokens.userId);
-      try {
-        fsm.current.transition('RESTORING');
-        const res = await api.get('/api/v1/users/me');
-        if (isMounted && sessionNow() === tokens.sessionId) {
-          // Unwrap { success, data: { id, email, name, permissions, roles, ... } }
-          const userData = (res.data as any)?.data ?? res.data;
-          const perms = userData?.permissions || {};
-          const roles = userData?.roles || [];
-
-          setUser(userData as User);
-          rememberFirm(userData?.firm);
-          permissionService.current.setManifest(perms, roles);
-
-          fsm.current.transition('AUTHENTICATED');
-        }
-      } catch {
-        // A session that is over was closed by services/http already, and this page is on its way to sign-in.
-        if (isMounted && (fsm.current.state as AuthState) === 'RESTORING') {
-          fsm.current.transition('RESTORE_ERROR');
-          fsm.current.transition('UNAUTHENTICATED');
-        }
-      }
-    };
-
-    restoreSession();
-
-    return () => {
-      isMounted = false;
-    };
+    } finally { ended(); }
   }, []);
+
+  useEffect(() => {
+    mounted.current = true;
+    void restore();
+    const back = () => { if (fsm.current.state === 'RESTORE_ERROR') void restore(); };
+    window.addEventListener('online', back);
+    return () => { mounted.current = false; window.removeEventListener('online', back); };
+  }, [restore]);
 
   // Cross-Tab Synchronization
   useEffect(() => {
@@ -240,8 +243,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     permissions: permissionService.current,
     logout,
     logoutAll,
+    restore,
     refreshUser,
-  }), [status, user, waitsFor, logout, logoutAll, refreshUser]);
+  }), [status, user, waitsFor, logout, logoutAll, restore, refreshUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

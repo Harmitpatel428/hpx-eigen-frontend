@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, memo, useCallback } from 'react';
+import { LoadingRows, NotLoaded } from '../EmptyState';
+import { Busy } from '../../loading/Busy';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '../notifications/notify';
@@ -297,7 +299,7 @@ const ACTIVITY_TYPE_LABELS: Record<string, string> = {
 };
 
 function TimelineSection({ leadId }: { leadId: string }) {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['lead-activities', leadId],
     queryFn: () => listLeadActivities(leadId, 1, 30),
     staleTime: 30_000,
@@ -317,11 +319,8 @@ function TimelineSection({ leadId }: { leadId: string }) {
     .filter(a => !upcoming.includes(a))
     .sort((a, b) => displayTs(b) - displayTs(a)); // most recent first
 
-  if (isLoading) return (
-    <div style={{ padding: '1rem 0', textAlign: 'center', fontSize: 12, color: 'var(--text-tertiary)' }}>
-      Loading timeline…
-    </div>
-  );
+  if (isLoading) return <LoadingRows />;
+  if (isError && !data) return <NotLoaded what="events" again={() => void refetch()} />;
 
   if (!activities.length) return (
     <div style={{ padding: '0.5rem 0', fontSize: 12, color: 'var(--text-tertiary)', textAlign: 'center' }}>
@@ -978,7 +977,7 @@ export const LeadDetailPanel = memo(function LeadDetailPanel({
                 disabled={!handoffAgreed || handoffSubmitting}
                 onClick={handleConfirmHandoff}
               >
-                {handoffSubmitting ? 'Handing off…' : 'Confirm handoff'}
+                <Busy on={handoffSubmitting} say="Handing off">Confirm handoff</Busy>
               </button>
             </div>
           </div>
@@ -1035,7 +1034,7 @@ export const LeadDetailPanel = memo(function LeadDetailPanel({
                 disabled={lead.managerReviewRequired || resolutionNote.trim().length < 10 || handoffSubmitting || (lead.handoffReturnReason === 'WRONG_OR_MISSING_CONTACT' && lead.phone === lead.portalPhone)}
                 onClick={handleFixAndResend}
               >
-                {handoffSubmitting ? 'Resending…' : 'Fix & Resend'}
+                <Busy on={handoffSubmitting} say="Resending">Fix & Resend</Busy>
               </button>
             </div>
           </div>

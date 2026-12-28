@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { LoadingRows, NotLoaded } from '../EmptyState';
+import { Busy } from '../../loading/Busy';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Check, X, ChevronRight, Loader2, Copy, Trash2 } from 'lucide-react';
 import { toast } from '../notifications/notify';
@@ -64,7 +66,7 @@ export function RoleBuilder({ selectedRoleId, onSelectRole }: RoleBuilderProps) 
   const [cloning, setCloning] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<{ id: string; name: string; userCount: number } | null>(null);
 
-  const { data: roles = [], isLoading: rolesLoading } = useQuery({
+  const { data: roles = [], isLoading: rolesLoading, isLoadingError: rolesFailed, refetch: readRoles } = useQuery({
     queryKey: ['roles'],
     queryFn: () => permissionService.getRoles(),
   });
@@ -149,11 +151,8 @@ export function RoleBuilder({ selectedRoleId, onSelectRole }: RoleBuilderProps) 
             </button>
           </div>
         )}
-        {rolesLoading && (
-          <div style={{ padding: 16, textAlign: 'center' }}>
-            <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} />
-          </div>
-        )}
+        {rolesLoading && <div style={{ padding: '0 12px' }}><LoadingRows rows={4} /></div>}
+        {rolesFailed && <NotLoaded what="roles" again={() => void readRoles()} />}
         {roles.map((role: Role) => (
           <div
             key={role.id}
@@ -232,10 +231,7 @@ export function RoleBuilder({ selectedRoleId, onSelectRole }: RoleBuilderProps) 
                 onClick={() => deleteRoleMutation.mutate(deleting.id)}
                 disabled={deleteRoleMutation.isPending}
               >
-                {deleteRoleMutation.isPending
-                  ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} />
-                  : <Trash2 size={13} />}
-                {deleteRoleMutation.isPending ? 'Deleting…' : 'Delete Role'}
+                <Busy on={deleteRoleMutation.isPending} say="Deleting"><Trash2 size={13} /> Delete Role</Busy>
               </button>
             </div>
           </div>

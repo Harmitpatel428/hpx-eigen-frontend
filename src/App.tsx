@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from './utils/queryClient';
+import { watchConnection } from './connection/watch';
 import { AuthProvider } from './auth/context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { BrokenPage } from './account/BrokenPage';
@@ -71,6 +72,7 @@ const ProtectedApp = React.lazy(() => import('./ProtectedApp'));
 const MandateUploadPage = React.lazy(() => import('./pages/MandateUploadPage').then((m) => ({ default: m.MandateUploadPage })));
 
 export const App: React.FC = () => {
+  useEffect(() => watchConnection(queryClient), []);
   return (
     <>
       <ThemeProvider>

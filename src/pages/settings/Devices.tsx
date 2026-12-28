@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Busy } from '../../loading/Busy';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Monitor, Smartphone } from 'lucide-react';
 import { clock } from '../../forms/refused';
@@ -46,7 +47,7 @@ export function Devices() {
               <p>{device.isCurrent ? 'This device' : device.lastActivityAt ? `Last used ${moment(device.lastActivityAt)}` : 'Not used yet'}. Signed in {moment(device.createdAt)}.</p>
               {failed === device.id && <p className="field-error" role="alert">Still signed in there. Check your internet, then try again.</p>}
             </div>
-            {!device.isCurrent && <button type="button" className="btn btn-secondary" aria-label={`Sign out ${name}`} aria-busy={busy === device.id} disabled={busy === device.id} onClick={() => void end(device)}>{busy === device.id ? 'Signing out…' : 'Sign out'}</button>}
+            {!device.isCurrent && <button type="button" className="btn btn-secondary" aria-label={`Sign out ${name}`} aria-busy={busy === device.id} disabled={busy === device.id} onClick={() => void end(device)}><Busy on={busy === device.id} say="Signing out">Sign out</Busy></button>}
           </li>
         );
       })}

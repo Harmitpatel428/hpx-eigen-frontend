@@ -1,4 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import { LoadingRows, NotLoaded } from '../EmptyState';
+import { Busy } from '../../loading/Busy';
 import { createPortal } from 'react-dom';
 import { X, Plus, Star, Trash2, Edit2, Check, ExternalLink } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -230,7 +232,7 @@ function AddChannelForm({ leadId, onDone, onCancel }: { leadId: string; onDone: 
             Cancel
           </button>
           <button onClick={submit} disabled={saving} style={{ padding: '5px 12px', borderRadius: 6, border: 'none', background: '#0f172a', color: '#fff', fontSize: 11, fontWeight: 600, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1 }}>
-            {saving ? 'Saving…' : 'Save'}
+            <Busy on={saving} say="Saving">Save</Busy>
           </button>
         </div>
       </div>
@@ -249,7 +251,7 @@ export const LeadWaChannelsModal = memo(function LeadWaChannelsModal({ leadId, l
   const panelRef = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState(false);
 
-  const { data: channels = [], isLoading } = useQuery({
+  const { data: channels = [], isLoading, isLoadingError, refetch } = useQuery({
     queryKey: ['wa-channels', leadId],
     queryFn: () => waChannelsService.list(leadId),
     staleTime: 30_000,
@@ -297,7 +299,9 @@ export const LeadWaChannelsModal = memo(function LeadWaChannelsModal({ leadId, l
   const body = (
     <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
       {isLoading ? (
-        <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 12 }}>Loading…</div>
+        <div style={{ padding: '0 16px' }}><LoadingRows /></div>
+      ) : isLoadingError ? (
+        <NotLoaded what="channels" again={() => void refetch()} />
       ) : channels.length === 0 && !adding ? (
         <div style={{ padding: '52px 16px', textAlign: 'center' }}>
           <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: '0 0 7px' }}>No WhatsApp channels yet.</p>

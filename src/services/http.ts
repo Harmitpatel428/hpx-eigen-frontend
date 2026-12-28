@@ -2,6 +2,7 @@ import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'ax
 import { report } from './reports';
 import { tokenStorage } from '../auth/storage/tokenStorage';
 import { authEventBus, AUTH_EVENTS } from '../auth/events/authEvents';
+import { begin } from '../connection/jobs';
 import { AuthenticationError, RateLimitError, ServerError, NetworkError } from '../auth/errors';
 
 /**
@@ -49,7 +50,7 @@ const processQueue = (error: unknown, token: string | null = null) => {
 };
 
 /** `_session`: the one it was sent in. */
-type Sent = InternalAxiosRequestConfig & { _retry?: boolean; _session?: string };
+type Sent = InternalAxiosRequestConfig & { _retry?: boolean; _session?: string; /** Tells connection/watch that this save has ended. */ _ended?: () => void };
 
 function createApiClient(withAuth: boolean): AxiosInstance {
   const instance = axios.create({
@@ -81,6 +82,8 @@ function createApiClient(withAuth: boolean): AxiosInstance {
         !!config.url && (config.url.includes('/auth/login') || config.url.includes('/auth/refresh'));
 
       if (withAuth && !isAuthEndpoint) {
+        // Work with a limit of its own has a bar of its own.
+        if (config.timeout === SAVE_LIMIT) config._ended = begin();
         const tokens = tokenStorage.get();
         config._session = tokens?.sessionId;
         if (tokens?.accessToken) {
@@ -106,14 +109,15 @@ function createApiClient(withAuth: boolean): AxiosInstance {
   // --- Response interceptor: single-flight refresh (authed instance only) ---
   if (withAuth) {
     instance.interceptors.response.use(
-      (response) => response,
+      (response) => { (response.config as Sent)._ended?.(); return response; },
       async (error: AxiosError) => {
         const originalRequest = error.config as Sent;
+        originalRequest?._ended?.();
 
         // Network errors (offline, DNS, timeout) have no response.
         if (!error.response) {
           // A limit that ran out does not say whose side was slow, so those words name neither.
-          return Promise.reject(new NetworkError(error.code === 'ECONNABORTED' ? 'This is taking too long. Please try again.' : undefined));
+          return Promise.reject(error.code === 'ECONNABORTED' ? new NetworkError('This is taking too long. Please try again.', 'TIMEOUT') : new NetworkError());
         }
 
         const status = error.response.status;

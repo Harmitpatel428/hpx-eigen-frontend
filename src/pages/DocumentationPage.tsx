@@ -1,4 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { saveFailed } from '../connection/saveFailed';
+import { Busy } from '../loading/Busy';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useDueLink } from '../components/activities/dueLink';
@@ -11,7 +13,7 @@ import { Modal } from '../components/Modal';
 import { useCaseEngineSettings } from '../hooks/useCaseFields';
 import { useCaseTypes } from '../hooks/useCaseTypes';
 import { PolicyComponentList } from '../components/process/PolicyComponentList';
-import { EmptyState } from '../components/EmptyState';
+import { EmptyState, LoadingRows, NotLoaded } from '../components/EmptyState';
 import { PolicyAssignmentDialog } from '../components/case-workspace/PolicyAssignmentDialog';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -617,7 +619,7 @@ function StorageRefModal({ docId, onClose, onSuccess }: { docId: string; onClose
             <input {...register('label')} className="input" style={{ width: '100%' }} placeholder="e.g. PAN Card folder" />
           </div>
           <button type="submit" className="btn btn-primary" disabled={isSubmitting} style={{ marginTop: 4 }}>
-            {isSubmitting ? 'Saving…' : 'Add Reference'}
+            <Busy on={isSubmitting} say="Saving">Add Reference</Busy>
           </button>
         </form>
       </div>
@@ -707,7 +709,7 @@ function CreateCaseModal({
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 4 }}>
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
             <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
-              {isSubmitting ? 'Creating…' : 'Create Case'}
+              <Busy on={isSubmitting} say="Creating">Create Case</Busy>
             </button>
           </div>
         </form>
@@ -844,7 +846,7 @@ function RejectHandoffDialog({
           }}
             disabled={(noteRequired && !note.trim()) || submitting}
             onClick={() => onConfirm(reason, note.trim())}>
-            {submitting ? 'Rejecting…' : 'Reject Handoff'}
+            <Busy on={submitting} say="Rejecting">Reject Handoff</Busy>
           </button>
         </div>
       </div>
@@ -904,7 +906,7 @@ function ReturnCaseDialog({
           }}
             disabled={(noteRequired && !note.trim()) || submitting}
             onClick={() => onConfirm(reason, note.trim())}>
-            {submitting ? 'Returning…' : 'Return to Sales'}
+            <Busy on={submitting} say="Returning">Return to Sales</Busy>
           </button>
         </div>
       </div>
@@ -942,7 +944,7 @@ function CloseWithoutDocsDialog({
         <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
         <button className="btn" style={{ background: '#dc2626', color: '#fff', border: 'none', fontSize: 13, fontWeight: 600, opacity: submitting ? 0.5 : 1 }}
           disabled={submitting} onClick={() => onConfirm(reason)}>
-          {submitting ? 'Closing…' : 'Close Case'}
+          <Busy on={submitting} say="Closing">Close Case</Busy>
         </button>
       </div>
     </Modal>
@@ -975,7 +977,7 @@ export function ManagerOverrideDialog({
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
         <button className="btn btn-primary" disabled={!valid || submitting} onClick={() => onConfirm(trimmed)}>
-          {submitting ? 'Submitting…' : 'Confirm Override'}
+          <Busy on={submitting} say="Submitting">Confirm Override</Busy>
         </button>
       </div>
     </Modal>
@@ -1034,7 +1036,7 @@ export function TransferToProcessDialog({
         <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
         <button className="btn btn-primary" style={{ fontSize: 13, fontWeight: 600, opacity: submitting ? 0.5 : 1 }}
           disabled={submitting} onClick={() => onConfirm(remarks.trim() || undefined)}>
-          {submitting ? 'Transferring…' : 'Confirm Transfer'}
+          <Busy on={submitting} say="Transferring">Confirm Transfer</Busy>
         </button>
       </div>
     </Modal>
@@ -1054,7 +1056,7 @@ function ReopenCaseDialog({
         <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
         <button className="btn btn-primary" style={{ fontSize: 13, fontWeight: 600, opacity: submitting ? 0.5 : 1 }}
           disabled={submitting} onClick={onConfirm}>
-          {submitting ? 'Reopening…' : 'Reopen Case'}
+          <Busy on={submitting} say="Reopening">Reopen Case</Busy>
         </button>
       </div>
     </Modal>
@@ -1163,6 +1165,7 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
     mutationFn: ({ reasonCode, note }: { reasonCode: HandoffReturnReason; note: string }) =>
       handoffService.returnCase(caseId, reasonCode, note),
     onSuccess: () => { setShowReturn(false); invalidate(); },
+    onError: (error, why) => { invalidate(); saveFailed(error, () => returnMutation.mutate(why)); },
   });
 
   const statusMutation = useMutation({
@@ -1194,6 +1197,7 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
   const noteMutation = useMutation({
     mutationFn: () => documentationService.addNote(caseId, noteType, noteInput),
     onSuccess: () => { setNoteInput(''); invalidate(); },
+    onError: (error) => { invalidate(); saveFailed(error, () => noteMutation.mutate()); },
   });
 
   const overrideMutation = useMutation({
@@ -1274,9 +1278,7 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
 
   if (isLoading || !docCase) {
     return (
-      <div style={{ padding: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', height: 200 }}>
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-gray-900" />
-      </div>
+      <div style={{ padding: 24 }}><LoadingRows rows={6} /></div>
     );
   }
 
@@ -1409,7 +1411,7 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
                 style={{ height: 28, paddingInline: 12, fontSize: 12, borderRadius: 6 }}
                 onClick={() => generateIdMutation.mutate()}
                 disabled={generateIdMutation.isPending}>
-                {generateIdMutation.isPending ? 'Generating…' : 'Generate Case ID'}
+                <Busy on={generateIdMutation.isPending} say="Generating">Generate Case ID</Busy>
               </button>
             )
           )}
@@ -1937,7 +1939,7 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
                   onClick={() => noteMutation.mutate()}
                   disabled={!noteInput.trim() || noteMutation.isPending}
                 >
-                  {noteMutation.isPending ? 'Saving…' : noteType === 'CUSTOMER' ? 'Publish to client' : 'Add Note'}
+                  <Busy on={noteMutation.isPending} say="Saving">{noteType === 'CUSTOMER' ? 'Publish to client' : 'Add Note'}</Busy>
                 </button>
               </div>
 
@@ -2213,7 +2215,7 @@ function FirmDocumentUploadDialog({ caseId, target, canVerify, activeDocuments, 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
           <button className="btn btn-ghost" onClick={onClose} disabled={busy} style={{ fontSize: 13 }}>Cancel</button>
           <button className="btn btn-primary" onClick={submit} disabled={!file || busy} style={{ fontSize: 13 }}>
-            {phase === 'uploading' ? 'Uploading…' : phase === 'confirming' ? 'Saving…' : 'Upload'}
+            <Busy on={phase === 'uploading' || phase === 'confirming'} say={phase === 'confirming' ? 'Saving' : 'Uploading'}>Upload</Busy>
           </button>
         </div>
       </div>
@@ -2290,7 +2292,7 @@ export function DocumentationPage() {
   const isIncoming = statusPill === 'INCOMING';
 
   // Cases list
-  const { data: casesResponse, isLoading: casesLoading } = useQuery({
+  const { data: casesResponse, isLoading: casesLoading, isLoadingError: casesFailed, error: casesError, refetch: readCases } = useQuery({
     queryKey:  ['doc-cases', { search, status: isIncoming ? undefined : statusPill || undefined }],
     queryFn:   () => documentationService.listCases({
       search:   search || undefined,
@@ -2328,7 +2330,7 @@ export function DocumentationPage() {
   }, [cases]);
 
   // Incoming handoffs — always fetched so the pill badge count is live
-  const { data: incomingCases = [], isLoading: incomingLoading, isSuccess: incomingKnown } = useQuery({
+  const { data: incomingCases = [], isLoading: incomingLoading, isSuccess: incomingKnown, isLoadingError: incomingFailed, error: incomingError, refetch: readIncoming } = useQuery({
     queryKey:  ['incoming-handoffs'],
     queryFn:   () => handoffService.getIncoming(),
     staleTime: 15_000,
@@ -2375,6 +2377,7 @@ export function DocumentationPage() {
       qc.invalidateQueries({ queryKey: ['doc-cases'] });
       qc.invalidateQueries({ queryKey: ['doc-dashboard'] });
     },
+    onError:    (error, id) => { qc.invalidateQueries({ queryKey: ['incoming-handoffs'] }); saveFailed(error, () => acceptMutation.mutate(id)); },
   });
 
   // Reject mutation
@@ -2387,6 +2390,7 @@ export function DocumentationPage() {
       qc.invalidateQueries({ queryKey: ['doc-cases'] });
       qc.invalidateQueries({ queryKey: ['doc-dashboard'] });
     },
+    onError: (error, why) => { qc.invalidateQueries({ queryKey: ['incoming-handoffs'] }); saveFailed(error, () => rejectMutation.mutate(why)); },
   });
 
   // Map pill key → count
@@ -2496,9 +2500,9 @@ export function DocumentationPage() {
           </div>
 
           {casesLoading ? (
-            <div style={{ padding: '40px 0', textAlign: 'center' }}>
-              <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-gray-900 mx-auto" />
-            </div>
+            <LoadingRows rows={8} height={34} />
+          ) : casesFailed ? (
+            <NotLoaded what="cases" error={casesError} again={() => void readCases()} />
           ) : cases.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-tertiary)' }}>
               <FileText size={40} style={{ marginBottom: 12, opacity: 0.3 }} />
@@ -2542,9 +2546,9 @@ export function DocumentationPage() {
           </div>
 
           {incomingLoading ? (
-            <div style={{ padding: '40px 0', textAlign: 'center' }}>
-              <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-gray-900 mx-auto" />
-            </div>
+            <LoadingRows rows={8} height={34} />
+          ) : incomingFailed ? (
+            <NotLoaded what="cases" error={incomingError} again={() => void readIncoming()} />
           ) : incomingCases.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-tertiary)' }}>
               <Inbox size={40} style={{ marginBottom: 12, opacity: 0.3 }} />

@@ -1,4 +1,5 @@
 import { useContext, useEffect, useState } from 'react';
+import { Busy } from '../loading/Busy';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { tokenStorage } from '../auth/storage/tokenStorage';
 import { AuthContext } from '../auth/context/AuthContext';
@@ -122,7 +123,7 @@ export function DocumentPreviewPage() {
           ? (
             <>
               <button type="button" className="btn btn-primary" onClick={onSave} disabled={saving}>
-                {saving ? 'Saving…' : 'Save to disk'}
+                <Busy on={saving} say="Saving">Save to disk</Busy>
               </button>
               {saveError && <span style={{ color: 'var(--color-danger)' }}>{saveError}</span>}
             </>

@@ -1,4 +1,6 @@
 import { useState, useMemo } from 'react';
+import { LoadingRows, NotLoaded } from '../../components/EmptyState';
+import { Busy } from '../../loading/Busy';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Search, UserPlus, Shield, Loader2, Check, KeyRound } from 'lucide-react';
 import { useAuth } from '../../auth/public';
@@ -129,8 +131,7 @@ function InviteModal({ roles, onClose }: { roles: Role[]; onClose: () => void })
                 disabled={!email.trim() || !roleId || invite.isPending}
                 style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--color-accent)', color: 'var(--text-inverse)', fontSize: 13, fontWeight: 500, cursor: invite.isPending ? 'not-allowed' : 'pointer', opacity: (!email.trim() || !roleId) ? 0.5 : 1, display: 'flex', alignItems: 'center', gap: 6 }}
               >
-                {invite.isPending ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <UserPlus size={14} />}
-                Send Invite
+                <Busy on={invite.isPending} say="Sending"><UserPlus size={14} /> Send Invite</Busy>
               </button>
             </div>
           </>
@@ -194,8 +195,7 @@ function RoleAssignModal({ user, roles, onClose }: { user: TenantUser; roles: Ro
             disabled={!roleId || assign.isPending}
             style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--color-accent)', color: 'var(--text-inverse)', fontSize: 13, fontWeight: 500, cursor: assign.isPending ? 'not-allowed' : 'pointer', opacity: !roleId ? 0.5 : 1, display: 'flex', alignItems: 'center', gap: 6 }}
           >
-            {assign.isPending ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Check size={14} />}
-            Assign
+            <Busy on={assign.isPending} say="Assigning"><Check size={14} /> Assign</Busy>
           </button>
         </div>
       </div>
@@ -281,8 +281,7 @@ function ChangePasswordModal({ user, onClose }: { user: TenantUser; onClose: () 
                 disabled={!password || !confirm || mutation.isPending}
                 style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--color-accent)', color: 'var(--text-inverse)', fontSize: 13, fontWeight: 500, cursor: mutation.isPending ? 'not-allowed' : 'pointer', opacity: (!password || !confirm) ? 0.5 : 1, display: 'flex', alignItems: 'center', gap: 6 }}
               >
-                {mutation.isPending ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <KeyRound size={14} />}
-                Update Password
+                <Busy on={mutation.isPending} say="Saving"><KeyRound size={14} /> Update Password</Busy>
               </button>
             </div>
           </>
@@ -305,7 +304,7 @@ export function MembersSettings() {
   const [assignTarget, setAssignTarget] = useState<TenantUser | null>(null);
   const [pwTarget, setPwTarget] = useState<TenantUser | null>(null);
 
-  const { data: users = [], isLoading } = useQuery({
+  const { data: users = [], isLoading, isLoadingError, refetch } = useQuery({
     queryKey: ['tenant-users'],
     queryFn: () => userService.listAll(),
   });
@@ -334,7 +333,7 @@ export function MembersSettings() {
         <div>
           <h2 className="type-h1" style={{ marginBottom: 4 }}>Members</h2>
           <p className="type-body" style={{ color: 'var(--text-secondary)' }}>
-            {isLoading ? 'Loading…' : `${users.length} member${users.length !== 1 ? 's' : ''}`}
+            {isLoading ? 'Loading…' : isLoadingError ? 'Not loaded' : `${users.length} member${users.length !== 1 ? 's' : ''}`}
           </p>
         </div>
         {canManageUsers && (
@@ -372,7 +371,9 @@ export function MembersSettings() {
 
       {/* Table */}
       {isLoading ? (
-        <div style={{ padding: 40, textAlign: 'center' }}><Loader2 size={20} style={{ animation: 'spin 1s linear infinite' }} /></div>
+        <LoadingRows rows={6} />
+      ) : isLoadingError ? (
+        <NotLoaded what="members" again={() => void refetch()} />
       ) : filtered.length === 0 ? (
         <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-tertiary)' }}>
           <p style={{ fontWeight: 500, marginBottom: 4 }}>No members found</p>

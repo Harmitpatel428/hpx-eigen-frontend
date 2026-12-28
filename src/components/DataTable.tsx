@@ -1,6 +1,6 @@
 import React, { ReactNode } from 'react';
 import { ChevronUp, ChevronDown } from 'lucide-react';
-import { EmptyState } from './EmptyState';
+import { EmptyState, NotLoaded } from './EmptyState';
 
 export interface Column<T> {
   key: keyof T | string;
@@ -20,6 +20,8 @@ interface DataTableProps<T> {
   sortKey?: string;
   sortOrder?: 'asc' | 'desc';
   isLoading?: boolean;
+  /** Given when the rows could not be read: the table must not look empty then. */
+  notLoaded?: { what: string; again: () => void };
   emptyMessage?: string;
   emptyTitle?: string;
   rowActions?: (row: T) => ReactNode;
@@ -59,6 +61,7 @@ export const DataTable = React.memo(<T,>({
   sortKey,
   sortOrder = 'asc',
   isLoading,
+  notLoaded,
   emptyMessage = 'No data',
   emptyTitle = 'Nothing here yet',
   rowActions,
@@ -66,11 +69,23 @@ export const DataTable = React.memo(<T,>({
 }: DataTableProps<T>) => {
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-64 bg-[var(--bg-app)]">
-        <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-[var(--text-primary)]" />
+      <div role="status" aria-label="Loading" className="sk-table overflow-hidden w-full bg-[var(--bg-app)]">
+        {/* The same cells as below, so that the rows come in where these stood. */}
+        <table className="w-full border-collapse" aria-hidden="true">
+          <thead><tr className="border-b border-[var(--border-medium)]">
+            {columns.map((col) => <th key={String(col.key)} style={{ width: col.width }} className={`px-4 py-3 text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider bg-[var(--bg-subtle)] ${col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left'}`}>{col.label}</th>)}
+          </tr></thead>
+          <tbody className="divide-y divide-[var(--border-light)]">
+            {Array.from({ length: 6 }, (_, row) => (
+              <tr key={row}>{columns.map((col, i) => <td key={String(col.key)} className={`px-4 py-3 text-sm ${col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left'}`}><span className="sk" style={{ width: `${40 + ((row * 3 + i * 5) % 7) * 7}%` }} /></td>)}</tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     );
   }
+
+  if (notLoaded) return <NotLoaded {...notLoaded} />;
 
   if (!data || data.length === 0) {
     return (

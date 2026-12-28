@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { longJob } from '../../loading/Progress';
+import { Busy } from '../../loading/Busy';
 import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import { api } from '../../services/api';
@@ -19,7 +21,8 @@ export function DataExport() {
   const download = async (list: List) => {
     setBusy(list); setFailed(undefined);
     try {
-      const { data: blob } = await api.get<Blob>(`/api/v1/firm/export/${list}`, { responseType: 'blob' });
+      const { data: blob } = await longJob({ name: `Exporting ${list}`, job: `export-${list}`, units: data![list], each: 0.002 },
+        (measured) => api.get<Blob>(`/api/v1/firm/export/${list}`, { responseType: 'blob', onDownloadProgress: ({ loaded, total }) => { if (total) measured(loaded, total); } }));
       const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${list}-${new Date().toLocaleDateString('en-CA')}.csv` });
       link.click(); URL.revokeObjectURL(link.href);
     } catch { setFailed(list); } finally { setBusy(undefined); }
@@ -32,7 +35,7 @@ export function DataExport() {
             <li key={list}>
               <div><strong>{name}</strong><p>{what}</p>{failed === list && <p className="field-error" role="alert">The download stopped. Try again.</p>}</div>
               <span className="settings-count">{data[list].toLocaleString('en-IN')}</span>
-              <button type="button" className="btn btn-secondary" aria-label={`Download ${name.toLowerCase()}`} aria-busy={busy === list} disabled={!data[list] || !!busy} onClick={() => void download(list)}><Download size={14} strokeWidth={1.75} aria-hidden="true" />{busy === list ? 'Preparing…' : 'Download'}</button>
+              <button type="button" className="btn btn-secondary" aria-label={`Download ${name.toLowerCase()}`} aria-busy={busy === list} disabled={!data[list] || !!busy} onClick={() => void download(list)}><Download size={14} strokeWidth={1.75} aria-hidden="true" /><Busy on={busy === list} say="Preparing">Download</Busy></button>
             </li>
           ))}
         </ul>

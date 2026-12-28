@@ -64,7 +64,7 @@ describe('whose page it is', () => {
     post.mockResolvedValue(asked('OPEN', { language: 'hi' }) as never);
     visit();
     expect(await screen.findByRole('button', { name: 'V4UB Solutions को भेजें' })).toBeTruthy();
-    expect(document.documentElement.lang).toBe('hi');
+    await waitFor(() => expect(document.documentElement.lang).toBe('hi'));
     fireEvent.click(screen.getByRole('button', { name: 'English' }));
     expect(screen.getByRole('button', { name: 'Send to V4UB Solutions' })).toBeTruthy();
     expect(document.documentElement.lang).toBe('en');

@@ -53,6 +53,9 @@ export interface AuthContextValue {
    */
   logoutAll: () => Promise<void>;
 
+  /** Tries again to open the session after RESTORE_ERROR: nothing answered at the start. */
+  restore: () => void;
+
   /** Re-fetches user profile from /users/me and updates state */
   refreshUser: () => Promise<void>;
 }

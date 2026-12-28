@@ -1,4 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
+import { Busy } from '../loading/Busy';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
 import { useAuth } from '../auth/public';
@@ -319,7 +320,7 @@ function PaymentFormModal({ tenantId, onClose }: { tenantId: string; onClose: ()
             <button type="button" className="px-4 py-2.5 rounded-lg text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed" onClick={close} disabled={save.isPending}>Cancel</button>
             {canViewInvoices && (
               <button type="submit" className="px-5 py-2.5 rounded-lg text-sm font-semibold text-[var(--text-inverse)] bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed" disabled={save.isPending}>
-                {save.isPending ? 'Saving...' : 'Record Payment'}
+                <Busy on={save.isPending} say="Saving">Record Payment</Busy>
               </button>
             )}
           </div>

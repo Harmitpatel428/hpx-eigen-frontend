@@ -17,7 +17,7 @@ export function CaseTypeBuilder() {
   const canManage = permissions.can('case-type:manage');
   const canPublish = permissions.can('case-type:publish');
   const [includeArchived, setIncludeArchived] = useState(false);
-  const { data = [], isLoading } = useCaseTypes(includeArchived);
+  const { data = [], isLoading, isLoadingError, refetch } = useCaseTypes(includeArchived);
   const [modal, setModal] = useState<{ open: boolean; caseType: CaseType | null }>({ open: false, caseType: null });
   const publish = usePublishCaseType();
   const archive = useArchiveCaseType();
@@ -50,6 +50,7 @@ export function CaseTypeBuilder() {
         rowKey="id"
         rowActionsAlign="right"
         isLoading={isLoading}
+        notLoaded={isLoadingError ? { what: 'case types', again: () => void refetch() } : undefined}
         emptyTitle="No case types yet"
         emptyMessage="No case types yet. Create field → Activate → place on a case type → Publish → assign to a case"
         rowActions={canManage || canPublish ? (c) => (

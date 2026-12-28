@@ -6,6 +6,7 @@
  * live together rather than as separate files.
  */
 import { useState, useEffect, useRef } from 'react';
+import { Busy } from '../../loading/Busy';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '../notifications/notify';
 import { FileText, ExternalLink, CheckCircle2, XCircle, RefreshCw, Send, Upload, Building2 } from 'lucide-react';
@@ -263,7 +264,7 @@ function MandateStatusCard({ req, canVerify, canSend, onVerifyReject, onRegenera
         {canRegen && canSend && (
           <button className="btn btn-ghost" style={{ height: 28, paddingInline: 10, fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}
             onClick={onRegenerate} disabled={regenerating}>
-            <RefreshCw size={13} /> {regenerating ? 'Sending…' : 'Regenerate Link'}
+            <Busy on={regenerating} say="Sending"><RefreshCw size={13} /> Regenerate Link</Busy>
           </button>
         )}
       </div>
@@ -319,7 +320,7 @@ function SendMandateDialog({ caseId, leadEmail, onClose, onSent }: {
           <button className="btn btn-ghost" onClick={onClose} style={{ fontSize: 13 }}>Cancel</button>
           <button className="btn btn-primary" onClick={() => sendMutation.mutate()}
             disabled={!valid || sendMutation.isPending} style={{ fontSize: 13 }}>
-            {sendMutation.isPending ? 'Sending…' : 'Send'}
+            <Busy on={sendMutation.isPending} say="Sending">Send</Busy>
           </button>
         </div>
       </div>
@@ -390,7 +391,7 @@ function VerifyRejectDialog({ req, onClose, onDone }: {
               <button className="btn btn-primary" onClick={() => verifyMutation.mutate()}
                 disabled={verifyMutation.isPending}
                 style={{ fontSize: 13, background: 'var(--color-success)', display: 'flex', alignItems: 'center', gap: 5 }}>
-                <CheckCircle2 size={14} /> {verifyMutation.isPending ? 'Approving…' : 'Approve'}
+                <Busy on={verifyMutation.isPending} say="Approving"><CheckCircle2 size={14} /> Approve</Busy>
               </button>
             </>
           ) : (
@@ -399,7 +400,7 @@ function VerifyRejectDialog({ req, onClose, onDone }: {
               <button className="btn" onClick={() => rejectMutation.mutate()}
                 disabled={reason.trim().length < 1 || rejectMutation.isPending}
                 style={{ fontSize: 13, background: 'var(--color-danger)', color: 'var(--text-inverse)', border: 'none' }}>
-                {rejectMutation.isPending ? 'Rejecting…' : 'Confirm Rejection'}
+                <Busy on={rejectMutation.isPending} say="Rejecting">Confirm Rejection</Busy>
               </button>
             </>
           )}
@@ -521,7 +522,7 @@ function FirmMandateUploadDialog({ caseId, canVerify, onClose, onDone }: {
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
           <button className="btn btn-ghost" onClick={onClose} disabled={busy} style={{ fontSize: 13 }}>Cancel</button>
           <button className="btn btn-primary" onClick={submit} disabled={!file || busy} style={{ fontSize: 13 }}>
-            {phase === 'uploading' ? 'Uploading…' : phase === 'confirming' ? 'Saving…' : 'Upload'}
+            <Busy on={phase === 'uploading' || phase === 'confirming'} say={phase === 'confirming' ? 'Saving' : 'Uploading'}>Upload</Busy>
           </button>
         </div>
       </div>

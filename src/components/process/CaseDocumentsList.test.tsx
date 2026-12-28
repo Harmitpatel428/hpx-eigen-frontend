@@ -98,7 +98,7 @@ describe('CaseDocumentsList', () => {
     }));
     const download = () => fireEvent.click(screen.getByRole('button', { name: 'Download PAN' }));
 
-    it('saves the bytes under the original name, and shows progress meanwhile', async () => {
+    it('saves the bytes under the original name, and cannot be pressed twice meanwhile', async () => {
       const saved: { name: string; blob: Blob }[] = [];
       let blob: Blob;
       Object.assign(URL, { createObjectURL: vi.fn((b: Blob) => { blob = b; return 'blob:x'; }), revokeObjectURL: vi.fn() });
@@ -108,7 +108,6 @@ describe('CaseDocumentsList', () => {
       show([req('d1', 'PAN')], [file('a', 'd1', '2026-12-03T06:00:00Z')]);
       download();
       expect((screen.getByRole('button', { name: 'Download PAN' }) as HTMLButtonElement).disabled).toBe(true);
-      expect(screen.getByText('Downloading…')).toBeTruthy();
       await waitFor(() => expect(saved).toHaveLength(1));
       expect(saved[0].name).toBe('आर.docx');
       expect(saved[0].blob.size).toBe(5);

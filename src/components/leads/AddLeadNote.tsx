@@ -1,4 +1,5 @@
 import { memo, useState } from 'react';
+import { Busy } from '../../loading/Busy';
 import { Plus, X } from 'lucide-react';
 import { NoteCharacterCounter } from './NoteCharacterCounter';
 
@@ -208,7 +209,7 @@ export const AddLeadNote = memo(function AddLeadNote({
             }
           }}
         >
-          {isLoading ? 'Adding...' : 'Add Note'}
+          <Busy on={isLoading} say="Adding">Add Note</Busy>
         </button>
       </div>
     </div>

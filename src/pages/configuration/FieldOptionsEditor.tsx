@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LoadingRows, NotLoaded } from '../../components/EmptyState';
 import { useAuth } from '../../auth/public';
 import { useCaseFieldOptions, useCreateOption, useUpdateOption, useArchiveOption } from '../../hooks/useCaseFields';
 
@@ -7,7 +8,7 @@ interface Props { fieldId: string | null; disabled?: boolean }
 export function FieldOptionsEditor({ fieldId, disabled }: Props) {
   const { permissions } = useAuth();
   const canManage = permissions.can('case-field:manage') && !disabled;
-  const { data: options = [], isLoading } = useCaseFieldOptions(fieldId);
+  const { data: options = [], isLoading, isLoadingError, refetch } = useCaseFieldOptions(fieldId);
   const createOpt = useCreateOption();
   const updateOpt = useUpdateOption();
   const archiveOpt = useArchiveOption();
@@ -47,7 +48,8 @@ export function FieldOptionsEditor({ fieldId, disabled }: Props) {
       }}
     >
       <div className="type-ui" style={{ fontWeight: 500 }}>Options</div>
-      {isLoading && <p className="type-ui">Loading options...</p>}
+      {isLoading && <LoadingRows />}
+      {isLoadingError && <NotLoaded what="options" again={() => void refetch()} />}
       <table style={{ width: '100%', fontSize: 13 }}>
         <thead>
           <tr style={{ textAlign: 'left' }}><th>Key</th><th>Label</th><th>Order</th><th /></tr>

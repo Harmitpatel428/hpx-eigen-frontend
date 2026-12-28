@@ -2,6 +2,7 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import type { Wanted } from '../session';
+import { CannotStart } from '../../connection/CannotStart';
 import { AppLayout } from '../../components/layout/AppLayout';
 
 export interface ProtectedRouteProps {
@@ -43,6 +44,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     return null;
   }
 
+  // Signed in, but nothing answered: not the sign-in page.
+  if (status === 'RESTORE_ERROR') return <CannotStart />;
+
   // 2. FSM States - Logged Out or Missing User
   if (status === 'UNAUTHENTICATED' || !user) {
     const wanted: Wanted | undefined = waitsFor ? { to: pathname + search + hash, for: waitsFor } : undefined;
@@ -50,7 +54,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   }
   
   // 3. FSM States - Errors
-  if (status === 'AUTH_ERROR' || status === 'RESTORE_ERROR' || status === 'NETWORK_ERROR') {
+  if (status === 'AUTH_ERROR' || status === 'NETWORK_ERROR') {
     return <>{errorFallback}</>;
   }
 

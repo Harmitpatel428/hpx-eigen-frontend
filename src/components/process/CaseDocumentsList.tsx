@@ -1,4 +1,5 @@
 import { useDeferredValue, useState } from 'react';
+import { Busy } from '../../loading/Busy';
 import { Download, Eye, FileText } from 'lucide-react';
 import { DownloadAllButton } from '../documentation/DownloadAllButton';
 import { EmptyState } from '../EmptyState';
@@ -56,7 +57,7 @@ export function FileActions({ fileId, name }: { fileId: string | null; name: str
         <Eye size={12} /> View
       </button>
       <button type="button" className="btn btn-ghost" style={ACTION} aria-label={`Download ${name}`} disabled={saving} onClick={save}>
-        <Download size={12} /> {saving ? 'Downloading…' : 'Download'}
+        <Busy on={saving} say="Downloading"><Download size={12} /> Download</Busy>
       </button>
     </div>
   );

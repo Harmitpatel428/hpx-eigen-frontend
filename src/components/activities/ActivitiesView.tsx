@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { LoadingRows, NotLoaded } from '../EmptyState';
+import { Busy } from '../../loading/Busy';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { useDueLink } from './dueLink';
@@ -247,7 +249,7 @@ function QuickCompleteForm({ vm, adapter, onClose }: { vm: ActivityVM; adapter: 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
         <button type="button" onClick={onClose} className="btn btn-secondary" style={{ fontSize: 12 }}>Cancel</button>
         <button type="button" onClick={submit} disabled={mut.isPending} className="btn btn-primary" style={{ fontSize: 12 }}>
-          {mut.isPending ? 'Saving…' : 'Mark Complete'}
+          <Busy on={mut.isPending} say="Saving">Mark Complete</Busy>
         </button>
       </div>
     </div>
@@ -371,7 +373,7 @@ function ScheduleModal({ adapter, onClose, initialValues }: { adapter: Activitie
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
             <button type="button" onClick={onClose} className="btn btn-secondary" style={{ fontSize: 13 }}>Cancel</button>
             <button type="button" onClick={() => createMut.mutate()} disabled={createMut.isPending} className="btn btn-primary" style={{ fontSize: 13 }}>
-              {createMut.isPending ? 'Scheduling…' : 'Schedule'}
+              <Busy on={createMut.isPending} say="Scheduling">Schedule</Busy>
             </button>
           </div>
         </div>
@@ -724,7 +726,7 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
   }, [storage.sticky]);
 
   // staleTime: 0 ensures deleted entities are cleared immediately on re-visit
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: [adapter.queryKey, filter, adapter.extraParams ?? null],
     queryFn: () => adapter.list(filter, adapter.extraParams),
     staleTime: 0,
@@ -1051,9 +1053,9 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
       <div style={fullPage ? { padding: '0 32px 24px', minHeight: 'calc(100vh - 160px)' } : undefined} className={compact ? 'sh-list' : undefined}>
         {/* Activity list */}
         {isLoading ? (
-          <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 14 }}>Loading…</div>
-        ) : isError ? (
-          <div style={{ padding: '48px 0', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 14 }}>Could not load activities.</div>
+          <LoadingRows rows={8} height={52} />
+        ) : isError && !data ? (
+          <NotLoaded what="activities" again={() => void refetch()} />
         ) : filteredItems.length === 0 ? (
           <div style={{ padding: '60px 0', textAlign: 'center', color: 'var(--text-tertiary)' }}>
             <div style={{ marginBottom: 12, opacity: 0.4 }}>{empty?.icon}</div>
@@ -1088,7 +1090,7 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
         <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 50, background: 'var(--bg-app)', border: '1px solid var(--border-medium)', borderRadius: 12, padding: '10px 16px', display: 'flex', gap: 10, alignItems: 'center', boxShadow: '0 8px 32px rgba(0,0,0,.18)', whiteSpace: 'nowrap' }}>
           <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 }}>{selectedIds.size} selected</span>
           <button type="button" onClick={() => bulkMut.mutate([...selectedIds])} disabled={bulkMut.isPending} className="btn btn-primary" style={{ fontSize: 13 }}>
-            {bulkMut.isPending ? 'Completing…' : `Mark Complete (${selectedIds.size})`}
+            <Busy on={bulkMut.isPending} say="Completing">{`Mark Complete (${selectedIds.size})`}</Busy>
           </button>
           <button type="button" onClick={() => setSelectedIds(new Set())} className="btn btn-secondary" style={{ fontSize: 13 }}>
             <X size={13} />

@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { Busy } from '../../loading/Busy';
 import { Calendar, Clock } from 'lucide-react';
 import { formatDateDMY } from '../../utils/crm';
 import type { LeadNote } from '../../services/lead-notes.service';
@@ -121,7 +122,7 @@ export const LeadNoteItem = memo(function LeadNoteItem({
             onMouseEnter={e => { if (!isDeleting) e.currentTarget.style.color = '#dc2626'; }}
             onMouseLeave={e => { e.currentTarget.style.color = '#f87171'; }}
           >
-            {isDeleting ? 'Deleting…' : 'Delete'}
+            <Busy on={isDeleting} say="Deleting">Delete</Busy>
           </button>
         </div>
       </div>

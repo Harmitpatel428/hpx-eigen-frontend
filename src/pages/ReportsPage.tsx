@@ -109,6 +109,7 @@ export const ReportsPage: React.FC = () => {
         </div>
         <DataTable<DocCase>
           columns={columns} data={rows} rowKey="id" isLoading={list.isLoading}
+          notLoaded={list.isLoadingError ? { what: 'cases', again: () => void list.refetch() } : undefined}
           sortKey={sort.key} sortOrder={sort.order}
           onSort={(key, order) => { if (SORTABLE.includes(key)) setSort({ key, order }); }}
           emptyMessage="No cases match"

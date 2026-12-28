@@ -1,4 +1,6 @@
 import { useState, useCallback } from 'react';
+import { LoadingRows } from '../components/EmptyState';
+import { Busy } from '../loading/Busy';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Trash2, RotateCcw, AlertTriangle, X, Search } from 'lucide-react';
 import { toast } from '../components/notifications/notify';
@@ -143,7 +145,7 @@ export function RecycleBinPage() {
       {/* TABLE */}
       <div style={{ flex: 1, overflow: 'auto' }}>
         {isLoading ? (
-          <div className="type-ui" style={{ color: 'var(--text-tertiary)', padding: 'var(--space-4)' }}>Loading…</div>
+          <LoadingRows rows={8} />
         ) : notLoaded ? (
           <div role="alert" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
             <AlertTriangle size={32} style={{ margin: '0 auto 1rem', opacity: 0.4 }} />
@@ -241,7 +243,7 @@ export function RecycleBinPage() {
                 background: confirmAction === 'restore' ? (isPending ? '#059669aa' : '#059669') : (isPending ? '#ef4444aa' : '#dc2626'),
                 color: '#fff',
               }}>
-                {isPending ? 'Processing…' : confirmAction === 'restore' ? 'Restore' : 'Delete Permanently'}
+                <Busy on={isPending} say="Processing">{confirmAction === 'restore' ? 'Restore' : 'Delete Permanently'}</Busy>
               </button>
             </div>
           </div>

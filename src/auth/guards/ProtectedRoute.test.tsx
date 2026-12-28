@@ -68,8 +68,20 @@ describe('ProtectedRoute', () => {
     expect(screen.getByTestId('login-page')).toBeInTheDocument();
   });
 
-  it('renders error UI during RESTORE_ERROR', () => {
-    mockUseAuth('RESTORE_ERROR');
+  it('when nobody could be reached at the start: says that you are still signed in, not the sign-in page', () => {
+    const restore = vi.fn();
+    vi.spyOn(AuthContextModule, 'useAuth').mockReturnValue({ status: 'RESTORE_ERROR', user: null, permissions: new PermissionServiceImpl(), restore } as never);
+    renderWithRouter(<ProtectedRoute><div>Content</div></ProtectedRoute>);
+    expect(screen.queryByTestId('login-page')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Couldn’t connect' })).toBeInTheDocument();
+    expect(screen.getByText('You are still signed in. Please refresh, or check your connection.')).toBeInTheDocument();
+    expect(screen.getByText('HPX EIGEN CRM')).toBeInTheDocument();
+    screen.getByRole('button', { name: 'Try again' }).click();
+    expect(restore).toHaveBeenCalledOnce();
+  });
+
+  it('renders error UI during AUTH_ERROR', () => {
+    mockUseAuth('AUTH_ERROR');
     
     renderWithRouter(
       <ProtectedRoute>

@@ -256,7 +256,7 @@ describe('PaymentsPage: recording a payment', () => {
     await openForm();
     type('Invoice', 'i1');
     save();
-    expect(await screen.findByRole('button', { name: 'Saving...' })).toHaveProperty('disabled', true);
+    expect(await screen.findByRole('button', { name: 'Saving' })).toHaveProperty('disabled', true);
     expect(within(dialog()).getByRole('button', { name: 'Close' })).toHaveProperty('disabled', true);
     expect(within(dialog()).getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true);
   });

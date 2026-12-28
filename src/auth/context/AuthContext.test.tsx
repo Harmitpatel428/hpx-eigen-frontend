@@ -6,6 +6,7 @@ import { tokenStorage } from '../storage/tokenStorage';
 import { authEventBus, AUTH_EVENTS } from '../events/authEvents';
 import { api } from '../services/api';
 import { knownFirm } from '../session';
+import { NetworkError, RateLimitError, ServerError } from '../errors';
 
 vi.mock('../services/api', () => ({
   api: {
@@ -15,11 +16,12 @@ vi.mock('../services/api', () => ({
 }));
 
 const TestComponent = () => {
-  const { status, user, logout, logoutAll } = useAuth();
+  const { status, user, logout, logoutAll, restore } = useAuth();
   return (
     <div>
       <div data-testid="status">{status}</div>
       <div data-testid="user">{user ? user.id : 'none'}</div>
+      <button data-testid="restore" onClick={restore}>Restore</button>
       <button data-testid="logout" onClick={() => logout()}>Logout</button>
       <button data-testid="logout-all" onClick={() => logoutAll().catch(() => {})}>LogoutAll</button>
     </div>
@@ -70,6 +72,21 @@ describe('AuthContext', () => {
       expect(screen.getByTestId('status').textContent).toBe('UNAUTHENTICATED');
     });
     expect(screen.getByTestId('user').textContent).toBe('none');
+  });
+
+  it.each([['no connection', new NetworkError()], ['a server that cannot answer now', new ServerError(undefined, '503')], ['too many requests', new RateLimitError()]])('startup with %s keeps the person signed in, and tries again when asked or when the connection is back', async (_, error) => {
+    tokenStorage.set({ accessToken: 'a', refreshToken: 'r', sessionId: 's', userId: 'u' });
+    vi.mocked(api.get).mockRejectedValueOnce(error).mockRejectedValueOnce(error).mockResolvedValueOnce({ data: { id: 'user1' } });
+    render(<AuthProvider><TestComponent /></AuthProvider>);
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('RESTORE_ERROR'));
+    expect(tokenStorage.get()?.sessionId).toBe('s');
+    await act(async () => screen.getByTestId('restore').click());
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('RESTORE_ERROR'));
+    act(() => { window.dispatchEvent(new Event('online')); });
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('AUTHENTICATED'));
+    act(() => { window.dispatchEvent(new Event('online')); });
+    expect(api.get).toHaveBeenCalledTimes(3); // nothing to bring back any more
   });
 
   it('remembers the firm, so that its name leads the sign-in page', async () => {

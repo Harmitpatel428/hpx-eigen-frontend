@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { LoadingRows, NotLoaded } from '../EmptyState';
 import { useNavigate } from 'react-router-dom';
 import { DepartmentSwitcher } from '../ui/DepartmentSwitcher';
 import { HeaderTimeStat } from './HeaderTimeStat';
@@ -56,11 +57,13 @@ function timeAgo(dateStr: string): string {
 const NotifPanel: React.FC<{
   notifications: Notification[];
   loading: boolean;
+  failed: boolean;
+  onRetry: () => void;
   unreadCount: number;
   onMarkAll: () => void;
   onMarkRead: (id: string) => void;
   onOpen: (n: Notification) => void;
-}> = ({ notifications, loading, unreadCount, onMarkAll, onMarkRead, onOpen }) => (
+}> = ({ notifications, loading, failed, onRetry, unreadCount, onMarkAll, onMarkRead, onOpen }) => (
   <Panel width={340}>
     {/* Header */}
     <div style={{
@@ -96,9 +99,9 @@ const NotifPanel: React.FC<{
     {/* List */}
     <div style={{ maxHeight: 300, overflowY: 'auto' }}>
       {loading ? (
-        <div style={{ padding: '36px 0', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 13 }}>
-          Loading...
-        </div>
+        <div style={{ padding: '0 16px' }}><LoadingRows /></div>
+      ) : failed ? (
+        <NotLoaded what="notifications" again={onRetry} />
       ) : notifications.length === 0 ? (
         <div style={{ padding: '36px 0', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 13 }}>
           All caught up
@@ -148,6 +151,7 @@ export const TopBar: React.FC<{ onMenuClick?: () => void }> = ({ onMenuClick }) 
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifLoading, setNotifLoading] = useState(false);
+  const [notifFailed, setNotifFailed] = useState(false);
 
   const notifRef = useRef<HTMLDivElement>(null);
 
@@ -175,11 +179,12 @@ export const TopBar: React.FC<{ onMenuClick?: () => void }> = ({ onMenuClick }) 
   // Fetch notifications when panel opens
   const fetchNotifications = useCallback(async () => {
     setNotifLoading(true);
+    setNotifFailed(false);
     try {
       const res = await api.get('/api/v1/notifications', { params: { limit: 50 } });
       setNotifications((res.data as any)?.data?.notifications ?? []);
     } catch {
-      setNotifications([]);
+      setNotifFailed(true);
     } finally {
       setNotifLoading(false);
     }
@@ -284,6 +289,8 @@ export const TopBar: React.FC<{ onMenuClick?: () => void }> = ({ onMenuClick }) 
             <NotifPanel
               notifications={notifications}
               loading={notifLoading}
+              failed={notifFailed}
+              onRetry={() => void fetchNotifications()}
               unreadCount={unreadCount}
               onMarkAll={handleMarkAll}
               onMarkRead={handleMarkRead}

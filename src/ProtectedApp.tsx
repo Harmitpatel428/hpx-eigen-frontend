@@ -1,4 +1,5 @@
 import React from 'react';
+import { LoadingRows } from './components/EmptyState';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { DepartmentProvider } from './context/DepartmentContext';
 import { AppLayout } from './components/layout/AppLayout';
@@ -38,11 +39,7 @@ const ProcessQueuePage = React.lazy(PAGES.process);
 // The page someone opens is fetched while the server still says who they are, not after.
 PAGES[window.location.pathname.split('/')[1] as keyof typeof PAGES]?.().catch(() => {}); // asked for again, and any problem shown, where the page is needed
 
-const PageFallback =() => (
-  <div className="flex h-full items-center justify-center">
-    <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-gray-900" />
-  </div>
-);
+const PageFallback = () => <LoadingRows rows={8} />;
 
 export default function ProtectedApp() {
   return (

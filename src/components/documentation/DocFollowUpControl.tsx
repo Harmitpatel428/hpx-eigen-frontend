@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { Busy } from '../../loading/Busy';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Calendar, ChevronDown } from 'lucide-react';
 import { documentationService } from '../../services/documentation.service';
@@ -112,7 +113,7 @@ export function DocFollowUpControl({ caseId, canEdit, activities }: {
                 </button>
                 <button type="button" disabled={!date || save.isPending} onClick={() => date && save.mutate()}
                   style={{ padding: '4px 10px', fontSize: 11, borderRadius: 6, border: 'none', background: '#0f172a', color: '#fff', cursor: date ? 'pointer' : 'not-allowed', opacity: date ? 1 : 0.5 }}>
-                  {save.isPending ? 'Saving…' : 'Save'}
+                  <Busy on={save.isPending} say="Saving">Save</Busy>
                 </button>
               </div>
             </div>

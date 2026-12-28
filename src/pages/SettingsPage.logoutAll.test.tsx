@@ -68,7 +68,7 @@ describe('Security tab: log out from all devices', () => {
     expect(post).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenCalledWith('/api/v1/auth/logout-all');
     expect(confirmBtn()).toBeDisabled();
-    expect(confirmBtn()).toHaveTextContent('Logging out…');
+    await waitFor(() => expect(confirmBtn()).toHaveTextContent('Logging out'));
 
     await act(async () => { resolve({ data: { success: true, count: 1 } }); });
   });

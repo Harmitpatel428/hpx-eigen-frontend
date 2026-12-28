@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { megabytes, Progress } from '../../loading/Progress';
 import { UploadCloud, FileCheck2, X } from 'lucide-react';
 
 // Documentation-department policy — mirrors backend src/domain/document-upload.ts exactly.
@@ -129,10 +130,7 @@ export function FileDropzone({
 
       {uploading && (
         <div style={{ marginTop: 8 }}>
-          <div style={{ height: 6, background: 'var(--bg-muted)', borderRadius: 99, overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: `${progress}%`, background: 'var(--color-primary)', borderRadius: 99, transition: 'width 0.2s' }} />
-          </div>
-          <div aria-live="polite" style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 3 }}>Uploading… {progress}%</div>
+          <Progress name={`Uploading ${file?.name ?? 'the file'}`} pct={progress!} sub={file ? megabytes((file.size * progress!) / 100, file.size) : undefined} />
         </div>
       )}
 

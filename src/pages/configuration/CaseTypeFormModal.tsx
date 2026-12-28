@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { Busy } from '../../loading/Busy';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Modal } from '../../components/Modal';
@@ -46,7 +47,7 @@ export function CaseTypeFormModal({ isOpen, onClose, caseType }: Props) {
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)' }}>
           <button className="btn btn-secondary" type="button" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" type="submit" form="case-type-form" disabled={archived || create.isPending || update.isPending}>{isEdit ? (update.isPending ? 'Saving…' : 'Save') : (create.isPending ? 'Creating…' : 'Create')}</button>
+          <button className="btn btn-primary" type="submit" form="case-type-form" disabled={archived || create.isPending || update.isPending}><Busy on={create.isPending || update.isPending} say={isEdit ? 'Saving' : 'Creating'}>{isEdit ? 'Save' : 'Create'}</Busy></button>
         </div>
       }
     >

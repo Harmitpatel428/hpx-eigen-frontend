@@ -1068,3 +1068,36 @@ button.fact:active { opacity: 0.7; }
   .roles-page [role="checkbox"], .roles-page input, .roles-page select:not([size]) { min-height: 44px; }
   .roles-page input, .roles-page select { font-size: 16px !important; } /* below 16px a phone zooms in on the field */
 }
+
+/* Import and Assign are white in the dark theme too: what stands on them keeps its light colours. */
+[data-theme] .on-white { --text-primary: #000000; --text-secondary: #475569; --bg-muted: #F3F4F6; --border-light: rgba(0, 0, 0, 0.06); }
+
+/* ─── While something loads, and when it did not ─────────────────────────── */
+@keyframes late { from { visibility: hidden; } }
+@keyframes busy-turn { to { transform: rotate(360deg); } }
+.sk { display: inline-block; max-width: 100%; height: 11px; border-radius: 6px; background: var(--bg-muted); }
+.sk-dot { width: 28px; height: 28px; border-radius: 50%; }
+.sk-rows, .sk-table { animation: late 0s 200ms both; }
+.sk-rows > div { display: flex; align-items: center; gap: 12px; min-height: 49px; border-bottom: 1px solid var(--border-light); }
+.sk-rows .sk { flex: none; }
+.sk-lines { display: grid; gap: 8px; flex: 1; min-width: 0; }
+.busy-sign { flex: none; display: inline-block; vertical-align: -2px; animation: busy-turn 0.9s linear infinite; }
+button:disabled:has(> [data-busy]) { opacity: 1; }
+.progress { display: grid; gap: 8px; width: 100%; font-size: 14px; text-align: left; }
+.progress-head { display: flex; justify-content: space-between; gap: 12px; color: var(--text-primary); }
+.progress-head b { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.progress-head span, .progress-sub { flex: none; color: var(--text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+.progress-track { height: 4px; border-radius: 4px; background: var(--bg-muted); overflow: hidden; }
+.progress-track i { display: block; height: 100%; border-radius: 4px; background: var(--text-primary); transition: width 0.4s linear; }
+.app-toast .progress { min-width: 240px; }
+.not-loaded { display: grid; gap: 10px; justify-items: center; align-content: center; min-height: 230px; padding: 16px; text-align: center; }
+.not-loaded h3 { margin: 0; font-size: 16px; color: var(--text-primary); }
+.not-loaded p { margin: 0; font-size: 14px; color: var(--text-secondary); }
+.cannot-start { display: flex; flex-direction: column; width: 100%; min-height: 100vh; background: var(--bg-app); }
+.cannot-start-brand { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 24px; font-weight: 600; font-size: 15px; letter-spacing: -0.02em; color: var(--text-primary); }
+.cannot-start .not-loaded { flex: 1; }
+.cannot-start h1 { margin: 0; font-size: 16px; font-weight: 600; color: var(--text-primary); }
+@media (prefers-reduced-motion: reduce) {
+  .busy-sign { animation: none; }
+  .progress-track i { transition: none; }
+}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { Busy } from '../loading/Busy';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { User, Building2, Shield, LogOut, Key, Users, Download, History, Landmark, Loader2, Check, Lock, FileText, BarChart3, SlidersHorizontal, Folder, ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react';
@@ -360,8 +361,7 @@ function ProfileTab({ user, onSaved }: { user: any; onSaved: () => Promise<void>
         <div style={{ display: 'flex', justifyContent: 'flex-start', marginTop: 'var(--space-8)' }}>
           <button className="btn btn-primary" onClick={handleSave} disabled={saving}
             style={{ padding: '0 var(--space-8)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-            {saving ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Check size={14} />}
-            Save Changes
+            <Busy on={saving} say="Saving"><Check size={14} /> Save Changes</Busy>
           </button>
         </div>
       </section>
@@ -457,8 +457,7 @@ function LogoutAllDialog({ busy, onConfirm, onCancel }: { busy: boolean; onConfi
           <button ref={cancelRef} className="btn" onClick={onCancel} disabled={busy} style={{ border: '1px solid var(--border-medium)' }}>Cancel</button>
           <button className="btn btn-primary" onClick={onConfirm} disabled={busy}
             style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', background: '#dc2626', borderColor: '#dc2626', color: '#fff' }}>
-            {busy && <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} />}
-            {busy ? 'Logging out…' : 'Log out everywhere'}
+            <Busy on={busy} say="Logging out">Log out everywhere</Busy>
           </button>
         </div>
       </div>
@@ -553,8 +552,7 @@ function SecurityTab() {
           <button className="btn btn-primary" onClick={handleChangePassword}
             disabled={saving || !currentPassword || !newPassword || !confirmPassword}
             style={{ padding: '0 var(--space-8)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', width: 'fit-content' }}>
-            {saving ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Shield size={14} />}
-            Change Password
+            <Busy on={saving} say="Saving"><Shield size={14} /> Change Password</Busy>
           </button>
         </div>
       </section>

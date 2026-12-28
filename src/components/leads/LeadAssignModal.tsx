@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
+import { LoadingRows } from '../EmptyState';
+import { Busy } from '../../loading/Busy';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { X, UserCheck, Search, Loader2, Users } from 'lucide-react';
 import { toast } from '../notifications/notify';
@@ -171,7 +173,7 @@ export function LeadAssignModal({ selectedIds, onSuccess, onClose, assignContext
               </div>
               <div style={{ maxHeight: 240, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '0.5rem' }}>
                 {isDoc && docQuery.isLoading ? (
-                  <p style={{ fontSize: '0.8125rem', color: '#94a3b8', padding: '1rem', textAlign: 'center' }}>Loading Documentation users…</p>
+                  <div className="on-white" style={{ padding: '0 0.75rem' }}><LoadingRows rows={4} /></div>
                 ) : docLoadError ? (
                   <p role="alert" style={{ fontSize: '0.8125rem', color: '#b91c1c', padding: '1rem', textAlign: 'center' }}>Failed to load Documentation users.</p>
                 ) : filtered.length === 0 ? (
@@ -292,8 +294,7 @@ export function LeadAssignModal({ selectedIds, onSuccess, onClose, assignContext
               disabled={!selectedUser || assignMutation.isPending}
               style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0.4375rem 1rem', borderRadius: '0.5rem', border: 'none', background: selectedUser && !assignMutation.isPending ? '#2563eb' : '#bfdbfe', color: '#fff', fontSize: '0.8125rem', fontWeight: 600, cursor: selectedUser && !assignMutation.isPending ? 'pointer' : 'not-allowed', transition: 'background 150ms' }}
             >
-              {assignMutation.isPending ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <UserCheck size={13} />}
-              {assignMutation.isPending ? 'Assigning…' : `Assign ${leadIds.length} Lead${leadIds.length !== 1 ? 's' : ''}`}
+              <Busy on={assignMutation.isPending} say="Assigning"><UserCheck size={13} /> {`Assign ${leadIds.length} Lead${leadIds.length !== 1 ? 's' : ''}`}</Busy>
             </button>
           ) : (
             <button
@@ -301,8 +302,7 @@ export function LeadAssignModal({ selectedIds, onSuccess, onClose, assignContext
               disabled={!deptId || noEligible || previewQuery.isLoading || assignMutation.isPending}
               style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0.4375rem 1rem', borderRadius: '0.5rem', border: 'none', background: (deptId && !noEligible && !previewQuery.isLoading && !assignMutation.isPending) ? '#2563eb' : '#bfdbfe', color: '#fff', fontSize: '0.8125rem', fontWeight: 600, cursor: (deptId && !noEligible && !previewQuery.isLoading && !assignMutation.isPending) ? 'pointer' : 'not-allowed', transition: 'background 150ms' }}
             >
-              {assignMutation.isPending ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <UserCheck size={13} />}
-              {assignMutation.isPending ? 'Assigning…' : `Auto Assign ${leadIds.length} Lead${leadIds.length !== 1 ? 's' : ''}`}
+              <Busy on={assignMutation.isPending} say="Assigning"><UserCheck size={13} /> {`Auto Assign ${leadIds.length} Lead${leadIds.length !== 1 ? 's' : ''}`}</Busy>
             </button>
           )}
         </div>

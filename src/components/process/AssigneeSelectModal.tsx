@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { Busy } from '../../loading/Busy';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, UserCheck, Loader2 } from 'lucide-react';
 import { Modal } from '../Modal';
-import { EmptyState } from '../EmptyState';
+import { EmptyState, LoadingRows } from '../EmptyState';
 import { toast } from '../notifications/notify';
 import { processService, processKeys, type ProcessAssignee } from '../../services/process.service';
 import { extractApiError } from '../../utils/extractApiError';
@@ -74,7 +75,7 @@ export function AssigneeSelectModal({ title, subtitle, note, pool, current, subm
       </div>
       <div style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid var(--border-light)', borderRadius: 8, marginBottom: 12 }}>
         {isLoading ? (
-          <p style={{ fontSize: 13, color: 'var(--text-tertiary)', padding: 16, textAlign: 'center' }}>Loading users…</p>
+          <div style={{ padding: '0 12px' }}><LoadingRows rows={4} /></div>
         ) : error && users.length === 0 ? (
           <div role="alert" style={{ padding: 16, textAlign: 'center', fontSize: 13, color: 'var(--color-danger)' }}>
             Could not load users: {extractApiError(error).message}
@@ -111,8 +112,7 @@ export function AssigneeSelectModal({ title, subtitle, note, pool, current, subm
         <button type="button" className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: 6 }}
           disabled={!selectedId || selectedId === current?.id || mut.isPending}
           onClick={submit}>
-          {mut.isPending ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <UserCheck size={13} />}
-          {mut.isPending ? 'Assigning…' : submitLabel}
+          <Busy on={mut.isPending} say="Assigning"><UserCheck size={13} /> {submitLabel}</Busy>
         </button>
       </div>
     </Modal>

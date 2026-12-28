@@ -1,4 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import { saveFailed } from '../../connection/saveFailed';
+import { LoadingRows } from '../EmptyState';
+import { Busy } from '../../loading/Busy';
 import { createPortal } from 'react-dom';
 import { X, Plus } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -91,11 +94,13 @@ export const LeadNotesModal = memo(function LeadNotesModal({
     mutationFn: (p: { noteId: string; content?: string }) =>
       leadNotesService.update(leadId, p.noteId, { content: p.content }),
     onSuccess: () => { invalidate(); setEditingNoteId(null); },
+    onError: (error, note) => { invalidate(); saveFailed(error, () => updateMutation.mutate(note)); },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (noteId: string) => leadNotesService.delete(leadId, noteId),
     onSuccess: invalidate,
+    onError: (error, id) => { invalidate(); saveFailed(error, () => deleteMutation.mutate(id)); },
   });
 
   const openAdd = () => {
@@ -120,12 +125,12 @@ export const LeadNotesModal = memo(function LeadNotesModal({
 
   const handleSaveEdit = async (content: string) => {
     if (!editingNoteId) return;
-    await updateMutation.mutateAsync({ noteId: editingNoteId, content });
+    await updateMutation.mutateAsync({ noteId: editingNoteId, content }).catch(() => {}); // told above; the text stays in the field
   };
 
   const handleDelete = async (noteId: string) => {
     if (!confirm('Delete this note?')) return;
-    await deleteMutation.mutateAsync(noteId);
+    deleteMutation.mutate(noteId);
   };
 
   useEffect(() => {
@@ -251,14 +256,14 @@ export const LeadNotesModal = memo(function LeadNotesModal({
               onMouseEnter={e => { if (addContent.trim() && !createMutation.isPending) e.currentTarget.style.background = '#334155'; }}
               onMouseLeave={e => { if (addContent.trim() && !createMutation.isPending) e.currentTarget.style.background = '#0f172a'; }}
             >
-              {createMutation.isPending ? 'Saving…' : 'Save'}
+              <Busy on={createMutation.isPending} say="Saving">Save</Busy>
             </button>
           </div>
         </div>
       )}
 
       {isLoading ? (
-        <div style={{ padding: '32px 16px', textAlign: 'center', color: '#94a3b8', fontSize: 12 }}>Loading…</div>
+        <div className="on-white" style={{ padding: '0 16px' }}><LoadingRows /></div>
       ) : isError ? (
         <div style={{ padding: '32px 16px', textAlign: 'center' }}>
           <p style={{ fontSize: 12, color: '#b91c1c', margin: '0 0 8px' }}>Couldn’t load notes.</p>

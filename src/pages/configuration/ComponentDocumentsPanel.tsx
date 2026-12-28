@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { LoadingRows, NotLoaded } from '../../components/EmptyState';
+import { Busy } from '../../loading/Busy';
 import { Trash2 } from 'lucide-react';
 import { useAuth } from '../../auth/public';
 import { useComponentDocumentList, useCreateComponentDocument, useDeleteComponentDocument, useUpdateComponentDocument } from '../../hooks/useCaseTypes';
@@ -23,7 +25,7 @@ export function ComponentDocumentsPanel({ caseTypeId, component, disabled = fals
   const canManage = permissions.can('case-type:manage') && !disabled && componentWritable;
 
   const [includeInactive, setIncludeInactive] = useState(true);
-  const { data: documents = [], isLoading } = useComponentDocumentList(caseTypeId, component.id, includeInactive);
+  const { data: documents = [], isLoading, isLoadingError, refetch } = useComponentDocumentList(caseTypeId, component.id, includeInactive);
   const create = useCreateComponentDocument();
   const update = useUpdateComponentDocument();
   const del = useDeleteComponentDocument();
@@ -51,7 +53,9 @@ export function ComponentDocumentsPanel({ caseTypeId, component, disabled = fals
       </div>
 
       {isLoading ? (
-        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Loading…</div>
+        <LoadingRows />
+      ) : isLoadingError ? (
+        <NotLoaded what="documents" again={() => void refetch()} />
       ) : documents.length === 0 ? (
         <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>No documents yet — this component creates no requirements.</div>
       ) : (
@@ -119,7 +123,7 @@ export function ComponentDocumentsPanel({ caseTypeId, component, disabled = fals
             <input type="checkbox" checked={draft.requireNote} onChange={(e) => setDraft({ ...draft, requireNote: e.target.checked })} /> Require note
           </label>
           <button type="button" className="btn btn-primary" style={{ fontSize: 11 }} disabled={!draft.name.trim() || create.isPending} onClick={addDocument}>
-            {create.isPending ? 'Adding…' : 'Add document'}
+            <Busy on={create.isPending} say="Adding">Add document</Busy>
           </button>
         </div>
       )}

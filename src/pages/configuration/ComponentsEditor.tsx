@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { LoadingRows, NotLoaded } from '../../components/EmptyState';
+import { Busy } from '../../loading/Busy';
 import { Pencil } from 'lucide-react';
 import { useAuth } from '../../auth/public';
 import { useCaseTypeComponentList, useCreateComponent, useUpdateComponent } from '../../hooks/useCaseTypes';
@@ -19,7 +21,7 @@ export function ComponentsEditor({ caseType, disabled = false }: Props) {
   const canManage = permissions.can('case-type:manage') && !disabled;
 
   const [includeInactive, setIncludeInactive] = useState(true);
-  const { data: components = [], isLoading } = useCaseTypeComponentList(caseType.id, includeInactive);
+  const { data: components = [], isLoading, isLoadingError, refetch } = useCaseTypeComponentList(caseType.id, includeInactive);
   const create = useCreateComponent();
   const update = useUpdateComponent();
 
@@ -60,7 +62,9 @@ export function ComponentsEditor({ caseType, disabled = false }: Props) {
       </div>
 
       {isLoading ? (
-        <div className="type-ui">Loading…</div>
+        <LoadingRows />
+      ) : isLoadingError ? (
+        <NotLoaded what="components" again={() => void refetch()} />
       ) : components.length === 0 ? (
         <div className="type-ui">No components yet.</div>
       ) : (
@@ -87,7 +91,7 @@ export function ComponentsEditor({ caseType, disabled = false }: Props) {
                     </label>
                     <button type="button" className="btn btn-secondary" style={{ fontSize: 12 }} onClick={() => setEditingId(null)}>Cancel</button>
                     <button type="button" className="btn btn-primary" style={{ fontSize: 12 }} disabled={!editValid || update.isPending} onClick={() => saveEdit(c)}>
-                      {update.isPending ? 'Saving…' : 'Save'}
+                      <Busy on={update.isPending} say="Saving">Save</Busy>
                     </button>
                   </div>
                 ) : (
@@ -145,7 +149,7 @@ export function ComponentsEditor({ caseType, disabled = false }: Props) {
             <input type="checkbox" checked={draft.isMandatory} onChange={(e) => setDraft({ ...draft, isMandatory: e.target.checked })} /> Mandatory
           </label>
           <button type="button" className="btn btn-primary" style={{ fontSize: 12 }} disabled={!draft.name.trim() || create.isPending} onClick={addComponent}>
-            {create.isPending ? 'Adding…' : 'Add component'}
+            <Busy on={create.isPending} say="Adding">Add component</Busy>
           </button>
         </div>
       )}

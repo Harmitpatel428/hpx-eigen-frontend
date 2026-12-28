@@ -59,16 +59,16 @@ describe('ContactForm UX contract', () => {
     expect(btn.hasAttribute('disabled')).toBe(false);
   });
 
-  it('[S4b] button shows Saving… and is disabled when isPending', () => {
+  it('[S4b] button shows Saving and is disabled when isPending', async () => {
     renderForm({ isPending: true });
-    const btn = screen.getByText('Saving…');
+    const btn = await screen.findByText('Saving');
     expect(btn.hasAttribute('disabled')).toBe(true);
   });
 
   // S5: rapid clicks → exactly one request (button disabled while pending)
-  it('[S5] button is disabled while isPending, preventing double submit', () => {
+  it('[S5] button is disabled while isPending, preventing double submit', async () => {
     const { onSave } = renderForm({ isPending: true });
-    const btn = screen.getByText('Saving…');
+    const btn = await screen.findByText('Saving');
     fireEvent.click(btn);
     expect(onSave).not.toHaveBeenCalled();
   });

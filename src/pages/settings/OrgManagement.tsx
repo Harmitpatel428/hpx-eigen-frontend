@@ -10,6 +10,9 @@
  * bg-white, text-slate-900, border-slate-200, focus:ring-slate-900
  */
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { saveFailed } from '../../connection/saveFailed';
+import { LoadingRows, NotLoaded } from '../../components/EmptyState';
+import { Busy } from '../../loading/Busy';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Shield,
@@ -194,7 +197,7 @@ function UserAssignmentTab() {
     queryFn: () => permissionService.getDepartments(),
   });
 
-  const { data: roleUsers = [], isLoading: usersLoading } = useQuery({
+  const { data: roleUsers = [], isLoading: usersLoading, isLoadingError: usersFailed, refetch: readUsers } = useQuery({
     queryKey: ['role-users', selectedRoleId],
     queryFn: () => permissionService.getRoleUsers(selectedRoleId),
     enabled: !!selectedRoleId,
@@ -367,8 +370,7 @@ function UserAssignmentTab() {
                 onClick={() => assignMutation.mutate()}
                 disabled={!assignUserId || assignMutation.isPending}
               >
-                {assignMutation.isPending ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Check size={14} />}
-                Assign
+                <Busy on={assignMutation.isPending} say="Assigning"><Check size={14} /> Assign</Busy>
               </button>
             </div>
           </div>
@@ -384,9 +386,9 @@ function UserAssignmentTab() {
             </span>
           </div>
           {usersLoading ? (
-            <div style={{ padding: 32, textAlign: 'center' }}>
-              <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} />
-            </div>
+            <div style={{ padding: '0 16px' }}><LoadingRows rows={4} /></div>
+          ) : usersFailed ? (
+            <NotLoaded what="users" again={() => void readUsers()} />
           ) : roleUsers.length === 0 ? (
             <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-secondary)', fontSize: 14 }}>
               No users assigned to this role yet.
@@ -461,7 +463,7 @@ function OrgChartTab() {
   const [selectedDeptForTeam, setSelectedDeptForTeam] = useState<string>('');
   const [expandedDept, setExpandedDept] = useState<string | null>(null);
 
-  const { data: departments = [], isLoading: deptsLoading } = useQuery({
+  const { data: departments = [], isLoading: deptsLoading, isLoadingError: deptsFailed, refetch: readDepts } = useQuery({
     queryKey: ['departments'],
     queryFn: () => permissionService.getDepartments(),
   });
@@ -474,22 +476,26 @@ function OrgChartTab() {
   const createDeptMutation = useMutation({
     mutationFn: (name: string) => permissionService.createDepartment(name),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['departments'] }); setNewDeptName(''); },
+    onError: (error, name) => { qc.invalidateQueries({ queryKey: ['departments'] }); saveFailed(error, () => createDeptMutation.mutate(name)); },
   });
 
   const deleteDeptMutation = useMutation({
     mutationFn: (id: string) => permissionService.deleteDepartment(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['departments'] }),
+    onError: (error, id) => { qc.invalidateQueries({ queryKey: ['departments'] }); saveFailed(error, () => deleteDeptMutation.mutate(id)); },
   });
 
   const createTeamMutation = useMutation({
     mutationFn: ({ name, departmentId }: { name: string; departmentId?: string }) =>
       permissionService.createTeam(name, departmentId),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['teams'] }); setNewTeamName(''); setSelectedDeptForTeam(''); },
+    onError: (error, team) => { qc.invalidateQueries({ queryKey: ['teams'] }); saveFailed(error, () => createTeamMutation.mutate(team)); },
   });
 
   const deleteTeamMutation = useMutation({
     mutationFn: (id: string) => permissionService.deleteTeam(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['teams'] }),
+    onError: (error, id) => { qc.invalidateQueries({ queryKey: ['teams'] }); saveFailed(error, () => deleteTeamMutation.mutate(id)); },
   });
 
   const getTeamsForDept = (deptId: string) =>
@@ -509,9 +515,9 @@ function OrgChartTab() {
           </div>
 
           {deptsLoading ? (
-            <div style={{ padding: 20, textAlign: 'center' }}>
-              <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} />
-            </div>
+            <LoadingRows rows={4} />
+          ) : deptsFailed ? (
+            <NotLoaded what="departments" again={() => void readDepts()} />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {departments.map((dept: Department) => (
@@ -643,8 +649,7 @@ function OrgChartTab() {
               onClick={() => newDeptName.trim() && createDeptMutation.mutate(newDeptName.trim())}
               disabled={!newDeptName.trim() || createDeptMutation.isPending}
             >
-              {createDeptMutation.isPending ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Plus size={14} />}
-              Create Department
+              <Busy on={createDeptMutation.isPending} say="Creating"><Plus size={14} /> Create Department</Busy>
             </button>
           </div>
         </div>
@@ -683,8 +688,7 @@ function OrgChartTab() {
               })}
               disabled={!newTeamName.trim() || createTeamMutation.isPending}
             >
-              {createTeamMutation.isPending ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Plus size={14} />}
-              Create Team
+              <Busy on={createTeamMutation.isPending} say="Creating"><Plus size={14} /> Create Team</Busy>
             </button>
           </div>
         </div>

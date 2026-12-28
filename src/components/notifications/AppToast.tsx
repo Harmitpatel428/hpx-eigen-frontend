@@ -16,6 +16,8 @@ interface Props {
   variant: ToastVariant;
   message: ReactNode;
   onDismiss: () => void;
+  /** Only for the X, not after an action. */
+  onClose?: () => void;
   /** Bold heading; the message then reads as a quieter meta/description line. */
   title?: ReactNode;
   /** Primary action; clicking runs the handler then dismisses. Rendered as a filled pill. */
@@ -32,7 +34,7 @@ interface Props {
  * hierarchy, app-taxonomy pill actions, a ghost dismiss and a hairline
  * countdown — all from central tokens.
  */
-export function AppToast({ variant, title, message, onDismiss, action, cancel, duration }: Props) {
+export function AppToast({ variant, title, message, onDismiss, onClose, action, cancel, duration }: Props) {
   const Icon = ICON[variant];
   const assertive = ASSERTIVE[variant];
   const run = (fn: () => void) => () => { fn(); onDismiss(); };
@@ -62,7 +64,7 @@ export function AppToast({ variant, title, message, onDismiss, action, cancel, d
           </div>
         )}
       </div>
-      <button type="button" className="app-toast__dismiss" aria-label="Dismiss notification" onClick={onDismiss}>
+      <button type="button" className="app-toast__dismiss" aria-label="Dismiss notification" onClick={() => { onClose?.(); onDismiss(); }}>
         <X size={16} aria-hidden="true" />
       </button>
       {showProgress && <span className="app-toast__progress" aria-hidden="true" />}

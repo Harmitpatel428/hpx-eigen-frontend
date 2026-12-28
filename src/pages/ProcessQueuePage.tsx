@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Busy } from '../loading/Busy';
 import { useSearchParams } from 'react-router-dom';
 import { useDueLink } from '../components/activities/dueLink';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,7 +17,7 @@ import { DepartmentHeader } from '../components/layout/DepartmentHeader';
 import { useActivityCounts } from '../components/activities/useActivityCounts';
 import { CaseDocumentsList, DocStatusChip, FileActions } from '../components/process/CaseDocumentsList';
 import { ProgressBar } from '../components/ui/ProgressBar';
-import { EmptyState, LoadingRows } from '../components/EmptyState';
+import { EmptyState, LoadingRows, NotLoaded } from '../components/EmptyState';
 import { useCaseEngineSettings } from '../hooks/useCaseFields';
 import { caseDocumentRows } from '../utils/caseDocuments';
 import { buildPendingNames } from '../utils/pendingReminder';
@@ -132,7 +133,7 @@ export function ReturnToDocumentationDialog({
           }}
           disabled={(noteRequired && !note.trim()) || submitting}
           onClick={() => onConfirm(reason, note.trim())}>
-          {submitting ? 'Returning…' : 'Return to Documentation'}
+          <Busy on={submitting} say="Returning">Return to Documentation</Busy>
         </button>
       </div>
     </Modal>
@@ -261,9 +262,7 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
   if (!caseId || (isError && !docCase)) return <Unavailable actionLabel="Back to cases" onAction={onClose} />;
   if (isLoading || !docCase) {
     return (
-      <div style={{ padding: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', height: 200 }}>
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-gray-900" />
-      </div>
+      <div style={{ padding: 24 }}><LoadingRows rows={6} /></div>
     );
   }
 
@@ -847,7 +846,7 @@ export const ProcessQueuePage: React.FC = () => {
     return () => clearTimeout(t);
   }, [rawSearch]);
 
-  const { data: queue, isLoading, isError, error } = useQuery({
+  const { data: queue, isLoading, isError, error, refetch } = useQuery({
     queryKey: processKeys.cases({ status: statusBucket || undefined, search: search || undefined }),
     queryFn: () => processService.listCases({ status: statusBucket || undefined, search: search || undefined, pageSize: 50 }),
     staleTime: 15_000,
@@ -1005,13 +1004,9 @@ export const ProcessQueuePage: React.FC = () => {
       </div>
 
       {isLoading ? (
-        <div style={{ padding: '40px 0', textAlign: 'center' }}>
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-gray-200 border-t-gray-900 mx-auto" />
-        </div>
-      ) : isError ? (
-        <p role="alert" style={{ fontSize: 13, color: '#dc2626', padding: '20px 12px' }}>
-          Could not load the Process queue: {extractApiError(error).message}
-        </p>
+        <LoadingRows rows={8} height={34} />
+      ) : isError && !queue ? (
+        <NotLoaded what="cases" error={error} again={() => void refetch()} />
       ) : cases.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-tertiary)' }}>
           <FileText size={40} style={{ margin: '0 auto 12px', opacity: 0.3 }} />

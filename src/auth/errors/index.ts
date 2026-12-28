@@ -48,6 +48,12 @@ export class ServerError extends ApiError {
   }
 }
 
+/** No answer came in the time we wait. */
+export const isLate = (error: unknown) => error instanceof NetworkError && error.code === 'TIMEOUT';
+
+/** Nothing came back, or a post on the way said "not now": the same request may work in a moment. */
+export const isLost = (error: unknown) => error instanceof NetworkError || (error instanceof ServerError && ['502', '503', '504'].includes(error.code ?? ''));
+
 /** Triggered when the server returns 429 Too Many Requests */
 export class RateLimitError extends ApiError {
   constructor(message = 'Rate limit exceeded', code = '429') {

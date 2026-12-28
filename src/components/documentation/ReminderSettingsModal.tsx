@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Busy } from '../../loading/Busy';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from '../notifications/notify';
 import { RotateCcw } from 'lucide-react';
@@ -93,7 +94,7 @@ export function ReminderSettingsModal({ initialTemplate, initialOrgName, firmNam
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn btn-ghost" onClick={onClose} disabled={saveMutation.isPending}>Cancel</button>
             <button className="btn btn-primary" onClick={handleSave} disabled={saveMutation.isPending}>
-              {saveMutation.isPending ? 'Saving…' : 'Save'}
+              <Busy on={saveMutation.isPending} say="Saving">Save</Busy>
             </button>
           </div>
         </div>

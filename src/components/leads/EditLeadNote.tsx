@@ -1,4 +1,5 @@
 import { memo, useState } from 'react';
+import { Busy } from '../../loading/Busy';
 import { X } from 'lucide-react';
 import type { LeadNote } from '../../services/lead-notes.service';
 import { NoteCharacterCounter } from './NoteCharacterCounter';
@@ -170,7 +171,7 @@ export const EditLeadNote = memo(function EditLeadNote({
             }
           }}
         >
-          {isLoading ? 'Saving...' : 'Save Changes'}
+          <Busy on={isLoading} say="Saving">Save Changes</Busy>
         </button>
       </div>
     </div>

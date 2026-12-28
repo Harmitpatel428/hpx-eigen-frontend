@@ -36,7 +36,7 @@ describe('ManagerOverrideDialog', () => {
   it('submit is disabled while pending (no double-fire)', async () => {
     renderDialog({ submitting: true });
     await userEvent.type(box(), 'valid reason');
-    expect(screen.getByRole('button', { name: /Submitting/ })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: /Submitting/ })).toBeDisabled(); // said once 0.2 s have passed
   });
 
   it('cancel closes without confirming', async () => {

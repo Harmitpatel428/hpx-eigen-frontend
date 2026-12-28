@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Busy } from '../../loading/Busy';
 import { ShieldAlert, X, Loader2 } from 'lucide-react';
 import { api } from '../../auth/services/api';
 import { tokenStorage } from '../../auth/storage/tokenStorage';
@@ -97,8 +98,7 @@ export function ImpersonationBanner({ impersonatedUserName }: ImpersonationBanne
           cursor: exiting ? 'not-allowed' : 'pointer',
         }}
       >
-        {exiting ? <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <X size={12} />}
-        {exiting ? 'Exiting…' : 'Exit Impersonation'}
+        <Busy on={exiting} say="Exiting"><X size={12} /> Exit Impersonation</Busy>
       </button>
     </div>
   );

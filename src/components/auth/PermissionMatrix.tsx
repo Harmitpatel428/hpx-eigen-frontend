@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
+import { LoadingRows, NotLoaded } from '../EmptyState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, Loader2, Shield, ShieldCheck, Search, AlertCircle } from 'lucide-react';
 import { toast } from '../notifications/notify';
@@ -92,7 +93,7 @@ export function PermissionMatrix({ selectedRoleId }: PermissionMatrixProps) {
     queryFn: () => permissionService.getAllPermissions(),
   });
 
-  const { data: rolePerms = [], isLoading: rolePermsLoading } = useQuery({
+  const { data: rolePerms = [], isLoading: rolePermsLoading, isLoadingError: rolePermsFailed, refetch: readRolePerms } = useQuery({
     queryKey: ['role-permissions', selectedRoleId],
     queryFn: () => permissionService.getRolePermissions(selectedRoleId!),
     enabled: !!selectedRoleId,
@@ -203,9 +204,9 @@ export function PermissionMatrix({ selectedRoleId }: PermissionMatrixProps) {
 
       <div style={{ overflowX: 'auto' }}>
         {(rolePermsLoading || permsLoading) ? (
-          <div style={{ padding: 40, textAlign: 'center' }}>
-            <Loader2 size={20} style={{ animation: 'spin 1s linear infinite' }} />
-          </div>
+          <div style={{ padding: '0 16px' }}><LoadingRows rows={6} /></div>
+        ) : rolePermsFailed ? (
+          <NotLoaded what="permissions" again={() => void readRolePerms()} />
         ) : (
           <div style={{ padding: '8px 16px 16px' }}>
             {filteredModules.map(module => {

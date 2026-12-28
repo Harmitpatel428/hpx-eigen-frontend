@@ -11,7 +11,7 @@ import {
 import type { CaseStage } from '../../types/caseConfig';
 import { useStageTemplates } from '../../hooks/useCaseTypes';
 import { SlaBadge } from './SlaBadge';
-import { EmptyState, LoadingRows } from '../EmptyState';
+import { EmptyState, LoadingRows, NotLoaded } from '../EmptyState';
 import { Card } from '../ui/Card';
 import { formatDateDMY } from '../../utils/crm';
 
@@ -31,9 +31,9 @@ const TITLES: Record<string, string> = {
 
 export function StagesTab({ caseId, caseTypeId }: { caseId: string; caseTypeId: string | null }) {
   const { permissions } = useAuth();
-  const { data: tl, isLoading: tlLoading } = useCaseTimeline(caseId, true);
+  const { data: tl, isLoading: tlLoading, isLoadingError: tlFailed, refetch: readStages } = useCaseTimeline(caseId, true);
   const { data: forecast } = useCaseForecast(caseId, true);
-  const { data: templates = [], isLoading: tplLoading } = useStageTemplates(caseTypeId);
+  const { data: templates = [], isLoading: tplLoading, isLoadingError: tplFailed, refetch: readTemplates } = useStageTemplates(caseTypeId);
   const createTimeline = useCreateTimeline(caseId);
   const start = useStartStage(caseId);
   const complete = useCompleteStage(caseId);
@@ -96,6 +96,7 @@ export function StagesTab({ caseId, caseTypeId }: { caseId: string; caseTypeId: 
     dlg?.kind === 'target' ? !date : !reason.trim() || (dlg?.kind === 'duration' && !daysValid);
 
   if (tlLoading || tplLoading) return <LoadingRows />;
+  if (tlFailed || tplFailed) return <NotLoaded what="stages" again={() => { if (tlFailed) void readStages(); if (tplFailed) void readTemplates(); }} />;
   if (!timeline && stages.length === 0) {
     return templates.length > 0 ? (
       permissions.can('case-timeline:manage') ? (

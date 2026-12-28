@@ -1,4 +1,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import { longJob } from '../loading/Progress';
+import { LoadingRows } from '../components/EmptyState';
+import { Busy } from '../loading/Busy';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useDueLink } from '../components/activities/dueLink';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -325,12 +328,13 @@ export function LeadsPage() {
   const exportViaServer = useCallback(async (ids?: string[], filename = 'leads-export') => {
     setExporting(true);
     try {
-      const source = await leadService.exportLeads(
+      const count = ids?.length ?? totalCount;
+      const source = await longJob({ name: `Exporting ${count} lead${count !== 1 ? 's' : ''}`, job: 'export', units: count, each: 0.003 }, () => leadService.exportLeads(
         ids
           ? { ids }
           // Match the list: a search spans all stages, so export what the user sees.
           : { search: debouncedSearch || undefined, stage: (debouncedSearch ? undefined : selectedStage) || undefined, source: sourceFilter || undefined, priority: priorityFilter || undefined, deal: dealFilter, ...assigneeParams }
-      );
+      ));
       if (source.length === 0) {
         toast.info('No leads match the current selection.');
         return;
@@ -571,7 +575,7 @@ export function LeadsPage() {
           {permissions.can('lead:create') && (
             <button className="btn-ghost" style={{ color: 'var(--text-secondary)' }} onClick={() => setShowImportWizard(true)}><ArrowDownToLine size={14} /> <span className="sh-label">Import</span></button>
           )}
-          <button className="btn-ghost" style={{ color: 'var(--text-secondary)' }} disabled={exporting} onClick={handleExport}><ArrowUpFromLine size={14} /> <span className="sh-label">{exporting ? 'Exporting…' : 'Export'}</span></button>
+          <button className="btn-ghost" style={{ color: 'var(--text-secondary)' }} disabled={exporting} onClick={handleExport}><Busy on={exporting} say={<span className="sh-label">Exporting</span>}><ArrowUpFromLine size={14} /> <span className="sh-label">Export</span></Busy></button>
         </div>
       )}
 
@@ -606,7 +610,7 @@ export function LeadsPage() {
             <Trash2 size={12} style={{ marginRight: 4 }} /> Delete
           </button>
           <button className="btn-ghost" style={{ height: 26, padding: '0 10px', fontSize: 12, color: 'var(--text-secondary)' }} disabled={exporting} onClick={handleExportSelected}>
-            <ArrowUpFromLine size={12} style={{ marginRight: 4 }} /> {exporting ? 'Exporting…' : 'Export Selected'}
+            <Busy on={exporting} say="Exporting"><ArrowUpFromLine size={12} style={{ marginRight: 4 }} /> Export Selected</Busy>
           </button>
           <div style={{ flex: 1 }} />
           <button className="btn-ghost" style={{ height: 26, padding: '0 10px', fontSize: 12, color: 'var(--text-tertiary)' }} onClick={() => setSelectedIds(new Set())}>
@@ -642,7 +646,7 @@ export function LeadsPage() {
 
             {/* Body — loading/empty states live inside the grid shell */}
             {isLoading && allLeads.length === 0 ? (
-              <div className="type-ui" style={{ color: 'var(--text-tertiary)', padding: 'var(--space-4)' }}>Loading leads…</div>
+              <LoadingRows rows={8} height={51} />
             ) : failed && allLeads.length === 0 ? (
               <div role="alert" style={{ padding: '3rem 1rem', textAlign: 'center' }}>
                 <p style={{ marginBottom: '0.5rem', fontWeight: 500, color: 'var(--text-primary)' }}>Could not load your leads</p>
@@ -799,7 +803,7 @@ export function LeadsPage() {
                     transition: 'all 120ms ease',
                   }}
                 >
-                  {isFetching ? 'Loading…' : `Load More (${totalCount - allLeads.length} remaining)`}
+                  <Busy on={isFetching} say="Loading">{`Load More (${totalCount - allLeads.length} remaining)`}</Busy>
                 </button>
               </div>
             )}
@@ -871,7 +875,7 @@ export function LeadsPage() {
             <div style={{ display: 'flex', gap: '0.625rem', justifyContent: 'flex-end' }}>
               <button onClick={() => setBulkDeleteConfirm(false)} style={{ padding: '0.4375rem 1rem', borderRadius: '0.5rem', border: '1px solid #e2e8f0', background: '#fff', color: '#475569', fontSize: '0.8125rem', fontWeight: 500, cursor: 'pointer' }}>Cancel</button>
               <button onClick={() => bulkDeleteMutation.mutate([...selectedIds])} disabled={bulkDeleteMutation.isPending} style={{ padding: '0.4375rem 1rem', borderRadius: '0.5rem', background: bulkDeleteMutation.isPending ? '#ef4444aa' : '#dc2626', color: '#fff', fontSize: '0.8125rem', fontWeight: 600, cursor: bulkDeleteMutation.isPending ? 'not-allowed' : 'pointer', border: 'none' }}>
-                {bulkDeleteMutation.isPending ? 'Deleting…' : `Delete ${selectedIds.size} Lead${selectedIds.size !== 1 ? 's' : ''}`}
+                <Busy on={bulkDeleteMutation.isPending} say="Deleting">{`Delete ${selectedIds.size} Lead${selectedIds.size !== 1 ? 's' : ''}`}</Busy>
               </button>
             </div>
           </div>

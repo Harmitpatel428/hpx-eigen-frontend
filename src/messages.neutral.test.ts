@@ -4,7 +4,7 @@ import { join } from 'path';
 import { expect, it } from 'vitest';
 import { NetworkError, ServerError } from './auth/errors';
 
-const NAMES_US = /on our side|\bour (servers?|end)\b|हमारी तरफ़|Server Error:|'Internal server error'|on the server|We could ?n[o’']t (load|confirm|send|connect|reach|save)/i;
+const NAMES_US = /on our side|\bour (servers?|end)\b|हमारी तरफ़|Server Error:|'Internal server error'|on the server|\bbackend (API|server)|We could ?n[o’']t (load|confirm|send|connect|reach|save)/i;
 const COMMENT = /^\s*(\/\/|\*|\/\*|\{\/\*)/;
 
 it('no screen text names our side', () => {

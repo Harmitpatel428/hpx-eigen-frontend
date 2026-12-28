@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { Busy } from '../../loading/Busy';
 import { Trash2 } from 'lucide-react';
 import type { Lead } from '../../types';
 
@@ -33,7 +34,7 @@ export function DeleteConfirm({ lead, onConfirm, onCancel, isDeleting }: DeleteC
         <div style={{ display: 'flex', gap: '0.625rem', justifyContent: 'flex-end' }}>
           <button onClick={onCancel} style={{ padding: '0.4375rem 1rem', borderRadius: '0.5rem', border: '1px solid #e2e8f0', background: '#fff', color: '#475569', fontSize: '0.8125rem', fontWeight: 500, cursor: 'pointer' }}>Cancel</button>
           <button onClick={onConfirm} disabled={isDeleting} style={{ padding: '0.4375rem 1rem', borderRadius: '0.5rem', background: isDeleting ? '#ef4444aa' : '#dc2626', color: '#fff', fontSize: '0.8125rem', fontWeight: 600, cursor: isDeleting ? 'not-allowed' : 'pointer', border: 'none' }}>
-            {isDeleting ? 'Deleting…' : 'Delete'}
+            <Busy on={isDeleting} say="Deleting">Delete</Busy>
           </button>
         </div>
       </div>

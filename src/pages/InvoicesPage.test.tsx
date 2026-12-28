@@ -282,7 +282,7 @@ describe('InvoicesPage: client, saving and confirming', () => {
     type('Client', 'l2');
     type(/Subtotal Amount/, '100');
     save();
-    expect(await screen.findByRole('button', { name: 'Saving...' })).toHaveProperty('disabled', true);
+    expect(await screen.findByRole('button', { name: 'Saving' })).toHaveProperty('disabled', true);
     expect(screen.getByRole('button', { name: 'Close' })).toHaveProperty('disabled', true);
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true);
   });

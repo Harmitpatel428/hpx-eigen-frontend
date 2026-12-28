@@ -1,4 +1,6 @@
 import { useState, useRef, useCallback } from 'react';
+import { Estimated } from '../../loading/Progress';
+import { guess, record } from '../../loading/timing';
 import { X, Upload, FileText, AlertTriangle, Check, ChevronRight, RotateCcw, EyeOff } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { parseCSV, parseTSV, IMPORTABLE_FIELDS, type ParseResult } from '../../utils/csv';
@@ -14,6 +16,8 @@ const inp: React.CSSProperties = {
   padding: '6px 10px', fontSize: 13, color: '#0f172a', outline: 'none',
 };
 
+/** Seconds for each row, until an import has been timed on this device. */
+const IMPORT_EACH = 0.05;
 const STEPS = ['Upload', 'Map Columns', 'Preview & Validate', 'Importing', 'Done'] as const;
 type Step = 0 | 1 | 2 | 3 | 4;
 
@@ -54,7 +58,7 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
   const [columnMap, setColumnMap] = useState<Record<string, string>>({});
   const [validationErrors, setValidationErrors] = useState<RowError[]>([]);
   const [summary, setSummary]     = useState<ImportSummary | null>(null);
-  const [progress, setProgress]   = useState(0);
+  const [sending, setSending]     = useState(0); // rows on their way
   const [isDragging, setIsDragging] = useState(false);
   const [pasteMode, setPasteMode] = useState(false);
   const [pasteText, setPasteText] = useState('');
@@ -98,7 +102,6 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
   const runImport = async () => {
     if (!parsed) return;
     setStep(3);
-    setProgress(0);
     const invalidRowNums = new Set(validationErrors.map(e => e.row));
     // Only valid rows are sent, so the server numbers them 1..payloads.length.
     // sentRows maps that position back to the row number the user sees in the preview.
@@ -109,6 +112,8 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
       const p = rowToPayload(r, columnMap);
       if (p) { payloads.push(p); sentRows.push(i + 1); }
     });
+    setSending(payloads.length);
+    const since = Date.now();
     const toFileRow = (serverRow: number) => sentRows[serverRow - 1] ?? serverRow;
     const previewOutcomes: Outcome[] = [...invalidRowNums].map(row => ({
       row, kind: 'error',
@@ -118,9 +123,8 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
       errs.map(e => ({ row: toFileRow(e.row), kind: 'error', message: e.message }));
     const base = { total: parsed.rows.length };
     try {
-      const result = await leadService.importBatch(payloads, (done, total) => {
-        setProgress(Math.round((done / total) * 100));
-      });
+      const result = await leadService.importBatch(payloads);
+      if (payloads.length) record('import', (Date.now() - since) / 1000 / payloads.length);
       const errs = serverErrors(result.errors);
       const dupes: Outcome[] = result.duplicates.map(d => ({
         row: toFileRow(d.row), kind: 'duplicate',
@@ -150,7 +154,7 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
   const reset = () => {
     setParsed(null); setParseError(null); setColumnMap({});
     setValidationErrors([]); setSummary(null);
-    setProgress(0); setPasteText(''); setPasteMode(false);
+    setSending(0); setPasteText(''); setPasteMode(false);
     setStep(0);
   };
 
@@ -429,14 +433,8 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
 
           {/* ── STEP 3: Importing ── */}
           {step === 3 && (
-            <div style={{ textAlign: 'center', padding: '2rem 0' }}>
-              <div style={{ width: 48, height: 48, border: '3px solid #f1f5f9', borderTopColor: '#0f172a', borderRadius: '50%', animation: 'spin 0.8s linear infinite', margin: '0 auto 1.25rem' }} />
-              <p style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', marginBottom: 8 }}>Importing leads…</p>
-              <div style={{ background: '#f1f5f9', borderRadius: 999, height: 6, width: '100%', maxWidth: 320, margin: '0 auto', overflow: 'hidden' }}>
-                <div style={{ height: '100%', background: '#0f172a', borderRadius: 999, width: `${progress}%`, transition: 'width 0.2s' }} />
-              </div>
-              <p style={{ fontSize: 12, color: '#94a3b8', marginTop: 8 }}>{progress}% complete</p>
-              <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+            <div className="on-white" style={{ padding: '2rem 0' }}>
+              <Estimated name={`Importing ${sending} lead${sending !== 1 ? 's' : ''}`} expected={guess('import', sending, IMPORT_EACH)} />
             </div>
           )}
 

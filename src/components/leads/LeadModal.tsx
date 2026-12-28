@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, memo } from 'react';
+import { Busy } from '../../loading/Busy';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -196,7 +197,7 @@ export function ContactForm({ initial, onSave, onCancel, isFirst, isPending }: C
             // company is sent verbatim (even '') so clearing it propagates to the Lead; the other optionals omit when blank.
             onSave({ firstName: firstName.trim(), lastName: lastName.trim(), email: email || undefined, phone: phone || undefined, title: title || undefined, role: role || undefined, company: company.trim(), isMain });
           }} style={{ padding: '4px 10px', borderRadius: '0.375rem', border: 'none', background: '#0f172a', color: '#fff', fontSize: 12, fontWeight: 600, cursor: isPending ? 'not-allowed' : 'pointer', opacity: isPending ? 0.7 : 1 }}>
-            {isPending ? 'Saving…' : 'Save'}
+            <Busy on={!!isPending} say="Saving">Save</Busy>
           </button>
         </div>
       </div>
@@ -764,7 +765,7 @@ export const LeadModal = memo(function LeadModal({ mode, lead, onClose, onSucces
                 Cancel
               </button>
               <button type="submit" disabled={isSubmitting} style={{ padding: '0.5rem 1.375rem', borderRadius: '0.5rem', background: isSubmitting ? '#475569' : '#0f172a', color: '#fff', fontSize: '0.8125rem', fontWeight: 600, cursor: isSubmitting ? 'not-allowed' : 'pointer', border: 'none', display: 'flex', alignItems: 'center', gap: 5 }}>
-                {isSubmitting ? 'Saving…' : mode === 'create' ? 'Create Lead' : 'Save Changes'}
+                <Busy on={isSubmitting} say="Saving">{mode === 'create' ? 'Create Lead' : 'Save Changes'}</Busy>
               </button>
             </div>
           </form>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Busy } from '../../loading/Busy';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { clock } from '../../forms/refused';
 import { api } from '../../services/api';
@@ -45,7 +46,7 @@ export function ActivityLog() {
           </ol>
         </section>
       ))}
-      {hasNextPage && <button type="button" className="btn btn-secondary" aria-busy={isFetchingNextPage} onClick={() => void fetchNextPage()}>{isFetchingNextPage ? 'Loading…' : 'Show earlier'}</button>}
+      {hasNextPage && <button type="button" className="btn btn-secondary" aria-busy={isFetchingNextPage} onClick={() => void fetchNextPage()}><Busy on={isFetchingNextPage} say="Loading">Show earlier</Busy></button>}
     </Page>
   );
 }

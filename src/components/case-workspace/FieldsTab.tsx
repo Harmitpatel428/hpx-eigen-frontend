@@ -7,7 +7,7 @@ import type { CaseFieldWithRuntime, StoredFieldValue } from '../../types/caseCon
 import { buildPatchEntry, readStoredValue } from './fieldValueHelpers';
 import { FieldRenderer } from './FieldRenderer';
 import { Card } from '../ui/Card';
-import { EmptyState, LoadingRows } from '../EmptyState';
+import { EmptyState, LoadingRows, NotLoaded } from '../EmptyState';
 
 // Stored -> form value. Dates become input-friendly strings; MULTI_SELECT becomes string[].
 function toForm(field: CaseFieldWithRuntime, stored?: StoredFieldValue): unknown {
@@ -36,11 +36,11 @@ const forPatch = (field: CaseFieldWithRuntime, v: unknown) =>
 export function FieldsTab({ caseId, caseTypeName }: { caseId: string; caseTypeName?: string }) {
   const { permissions } = useAuth();
   const canEdit = permissions.can('doc:edit');
-  const { data, isLoading, refetch } = useCaseFieldValues(caseId, true);
+  const { data, isError, refetch } = useCaseFieldValues(caseId, true);
   const patch = usePatchFieldValues(caseId);
   const [edits, setEdits] = useState<Record<string, unknown>>({});
 
-  if (isLoading || !data) return <LoadingRows rows={6} />;
+  if (!data) return isError ? <NotLoaded what="fields" again={() => void refetch()} /> : <LoadingRows rows={6} />;
 
   const fields = data.fields.filter((f) => f.isApplicable && !f.isHidden);
   const stored = new Map(data.values.map((v) => [v.fieldId, v]));

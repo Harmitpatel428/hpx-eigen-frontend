@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { saveFailed } from '../../connection/saveFailed';
+import { Busy } from '../../loading/Busy';
 import { X, Plus, Trash2, ArrowUp, ArrowDown, AlertCircle } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { CustomFieldDef, CustomFieldType } from '../../types';
@@ -132,6 +134,7 @@ export function CustomFieldBuilder({ onClose }: Props) {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => customFieldService.remove(id),
     onSuccess: invalidate,
+    onError: (error, id) => { void invalidate(); saveFailed(error, () => deleteMutation.mutate(id)); },
   });
 
   const [name, setName]       = useState('');
@@ -279,12 +282,12 @@ export function CustomFieldBuilder({ onClose }: Props) {
               disabled={createMutation.isPending || !name.trim()}
               style={{ width: '100%', padding: '8px', borderRadius: '0.5rem', background: createMutation.isPending || !name.trim() ? '#94a3b8' : '#0f172a', color: '#fff', border: 'none', fontSize: 13, fontWeight: 600, cursor: createMutation.isPending || !name.trim() ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
             >
-              <Plus size={14} /> {createMutation.isPending ? 'Creating…' : 'Create Field'}
+              <Busy on={createMutation.isPending} say="Creating"><Plus size={14} /> Create Field</Busy>
             </button>
 
             {createMutation.isError && (
               <p style={{ fontSize: 11, color: '#dc2626', marginTop: 6, textAlign: 'center' }}>
-                Failed to create field. Is the backend API running?
+                That did not go through. Please try again, or refresh the page.
               </p>
             )}
           </div>
