@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { Calendar, Clock, X, FileText } from 'lucide-react';
 import { documentationService, DocActivityFilter, CreateDocActivityPayload } from '../../services/documentation.service';
 import { useAuth } from '../../auth/context/AuthContext';
-import { toast } from '../notifications/notify';
+import { completeActivity } from '../../services/completeActivity';
 import { ActivitiesView, type ActivitiesAdapter, type ActivityVM, type CompactHeader } from '../activities/ActivitiesView';
 import type { DocActivity } from '../../types';
 
@@ -158,7 +158,7 @@ const docActivitiesAdapter: ActivitiesAdapter = {
         : null,
     };
   },
-  complete: (id, opts) => documentationService.completeActivity(id, opts),
+  complete: (vm, opts) => completeActivity('Documentation', { id: vm.id }, opts),
   bulkComplete: (ids) => documentationService.bulkCompleteActivities(ids),
   scheduleTitle: 'Schedule Activity',
   subjectPlaceholder: 'e.g. Chase passport copy',
@@ -169,8 +169,6 @@ const docActivitiesAdapter: ActivitiesAdapter = {
   isSelectable: (vm) => vm.state === 'PENDING',
   editNeedsFocus: false,
   onCompleteSuccess: (qc, vm) => { if (vm.entityId) qc.invalidateQueries({ queryKey: ['doc-case', vm.entityId] }); },
-  onCompleteError: () => { toast.error('Could not complete activity.'); },
-  onBulkError: () => { toast.error('Could not complete activities.'); },
   onCreateSuccess: (qc, caseId) => { qc.invalidateQueries({ queryKey: ['doc-case', caseId] }); },
 };
 

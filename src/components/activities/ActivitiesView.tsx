@@ -8,6 +8,9 @@ import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tansta
 import { Check, Plus, X, ChevronDown, MapPin, Keyboard, Lock, Search, Settings } from 'lucide-react';
 import { formatDateDMY } from '../../utils/crm';
 import { formatScheduled } from './formatScheduled';
+import { toast } from '../notifications/notify';
+import { saveFailed } from '../../connection/saveFailed';
+import { extractApiError } from '../../utils/extractApiError';
 import type { ActivityCounts } from '../../services/lead-activity.service';
 
 // Department-agnostic Activities UI. Sales (ActivitiesPage) and Documentation
@@ -29,6 +32,7 @@ export interface ActivityVM {
   identity: { company: string | null; person: string | null; code: string | null } | null;
   openTask?: boolean;                // false = a follow-up row with no open task: nothing to complete/select
   overdue?: boolean;                 // server-computed (business day); falls back to the local calc when absent
+  needsDate?: boolean;               // a Sales follow-up: it is finished by choosing the next date
 }
 
 /** Set when the list sits under a DepartmentHeader. */
@@ -63,7 +67,8 @@ export interface ActivitiesAdapter {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   toVM: (raw: any) => ActivityVM;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  complete: (id: string, opts?: { note?: string; nextFollowUp?: string }) => Promise<any>;
+  complete: (vm: ActivityVM, opts?: { note?: string; nextFollowUp?: string }) => Promise<any>;
+  dateOnly?: boolean;                 // activities have a day and no time (Process)
   bulkComplete: (ids: string[]) => Promise<{ count: number }>;
   scheduleTitle: string;
   subjectPlaceholder: string;
@@ -77,8 +82,6 @@ export interface ActivitiesAdapter {
   isSelectable: (vm: ActivityVM) => boolean;
   editNeedsFocus: boolean;           // 'e' shortcut requires a focused row (Sales) or not (Doc)
   onCompleteSuccess?: (qc: QueryClient, vm: ActivityVM) => void;
-  onCompleteError?: () => void;
-  onBulkError?: () => void;
   onCreateSuccess?: (qc: QueryClient, pickedEntityId: string) => void;
 }
 
@@ -137,10 +140,14 @@ function formatCompleted(iso: string | null): string {
     d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 }
 
-function nextFollowUpDate(choice: 'tomorrow' | 'next-week'): string {
+/** A day with no time is kept as its UTC midnight, the form every list and the server read as a date. */
+const dayOnly = (day: string) => `${day}T00:00:00.000Z`;
+
+function nextFollowUpDate(choice: 'tomorrow' | 'next-week', noTime?: boolean): string {
   const d = new Date();
   // "Tomorrow" means literally tomorrow — no weekend skipping, or the label lies.
   d.setDate(d.getDate() + (choice === 'tomorrow' ? 1 : 7));
+  if (noTime) return dayOnly(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
   d.setHours(10, 0, 0, 0);
   return d.toISOString();
 }
@@ -189,49 +196,37 @@ function QuickCompleteForm({ vm, adapter, onClose }: { vm: ActivityVM; adapter: 
   const [customTime, setCustomTime] = useState('10:00');
 
   const mut = useMutation<unknown, Error, { note?: string; nextFollowUp?: string }>({
-    mutationFn: (opts) => adapter.complete(vm.id, opts),
-    onMutate: async () => {
-      await qc.cancelQueries({ queryKey: [adapter.queryKey] });
-      const snaps = qc.getQueriesData<any>({ queryKey: [adapter.queryKey] });
-      qc.setQueriesData<any>({ queryKey: [adapter.queryKey] }, (old: any) => {
-        if (!old?.data) return old;
-        return { ...old, data: old.data.map((a: { id: string }) => a.id === vm.id ? { ...a, state: 'COMPLETED' } : a) };
-      });
-      return { snaps };
-    },
-    onError: (_e, _v, ctx: any) => {
-      if (ctx?.snaps) ctx.snaps.forEach(([key, data]: [any, any]) => qc.setQueryData(key, data));
-      adapter.onCompleteError?.();
-    },
+    mutationFn: (opts) => adapter.complete(vm, opts),
     onSuccess: () => {
+      toast.success('Marked done.');
       adapter.onCompleteSuccess?.(qc, vm);
+      void qc.invalidateQueries({ queryKey: ['dashboard'] }); // Needs attention
       onClose();
     },
     onSettled: () => qc.invalidateQueries({ queryKey: [adapter.queryKey] }),
   });
 
-  function submit() {
-    let nextFollowUp: string | undefined;
-    if (followUp === 'tomorrow') nextFollowUp = nextFollowUpDate('tomorrow');
-    else if (followUp === 'next-week') nextFollowUp = nextFollowUpDate('next-week');
-    // Use local datetime parsing — browser treats YYYY-MM-DDTHH:mm as local time
-    else if (followUp === 'custom' && customDate) nextFollowUp = new Date(`${customDate}T${customTime}`).toISOString();
-    mut.mutate({ note: note.trim() || undefined, nextFollowUp });
-  }
+  // Use local datetime parsing — browser treats YYYY-MM-DDTHH:mm as local time
+  const next = followUp === 'tomorrow' || followUp === 'next-week' ? nextFollowUpDate(followUp, adapter.dateOnly)
+    : followUp === 'custom' && customDate ? (adapter.dateOnly ? dayOnly(customDate) : new Date(`${customDate}T${customTime}`).toISOString())
+    : undefined;
+  const choices = ['none', 'tomorrow', 'next-week', 'custom'] as const;
 
   return (
     <div onClick={e => e.stopPropagation()} style={{ marginTop: 8, padding: '12px 14px', background: 'var(--bg-muted)', borderRadius: 8, border: '1px solid var(--border-light)' }}>
-      <textarea
-        value={note}
-        onChange={e => setNote(e.target.value)}
-        placeholder="Add completion note (optional)"
-        rows={2}
-        style={{ width: '100%', padding: '7px 10px', border: '1px solid var(--border-medium)', borderRadius: 8, fontSize: 13, background: 'var(--bg-app)', color: 'var(--text-primary)', outline: 'none', resize: 'none', boxSizing: 'border-box' }}
-      />
+      {hasTask(vm) && (
+        <textarea
+          value={note}
+          onChange={e => setNote(e.target.value)}
+          placeholder="Add completion note (optional)"
+          rows={2}
+          style={{ width: '100%', padding: '7px 10px', border: '1px solid var(--border-medium)', borderRadius: 8, fontSize: 13, background: 'var(--bg-app)', color: 'var(--text-primary)', outline: 'none', resize: 'none', boxSizing: 'border-box' }}
+        />
+      )}
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 12, color: 'var(--text-tertiary)', alignSelf: 'center' }}>Follow-up:</span>
-        {(['none', 'tomorrow', 'next-week', 'custom'] as const).map(opt => (
-          <button key={opt} type="button" onClick={() => setFollowUp(opt)}
+        <span style={{ fontSize: 12, color: 'var(--text-tertiary)', alignSelf: 'center' }}>{vm.needsDate ? 'Next follow-up:' : 'Follow-up:'}</span>
+        {choices.filter(opt => !(vm.needsDate && opt === 'none')).map(opt => (
+          <button key={opt} type="button" aria-pressed={followUp === opt} onClick={() => setFollowUp(opt)}
             className={`btn ${followUp === opt ? 'btn-primary' : 'btn-secondary'}`}
             style={{ fontSize: 12, padding: '3px 10px' }}>
             {opt === 'none' ? 'None' : opt === 'tomorrow' ? 'Tomorrow' : opt === 'next-week' ? 'Next Week' : 'Custom'}
@@ -240,16 +235,20 @@ function QuickCompleteForm({ vm, adapter, onClose }: { vm: ActivityVM; adapter: 
       </div>
       {followUp === 'custom' && (
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <input type="date" value={customDate} onChange={e => setCustomDate(e.target.value)}
+          <input type="date" aria-label="Follow-up date" value={customDate} onChange={e => setCustomDate(e.target.value)}
             style={{ flex: 1, padding: '5px 8px', border: '1px solid var(--border-medium)', borderRadius: 6, fontSize: 13, background: 'var(--bg-app)', color: 'var(--text-primary)', outline: 'none' }} />
-          <input type="time" value={customTime} onChange={e => setCustomTime(e.target.value)}
-            style={{ width: 100, padding: '5px 8px', border: '1px solid var(--border-medium)', borderRadius: 6, fontSize: 13, background: 'var(--bg-app)', color: 'var(--text-primary)', outline: 'none' }} />
+          {!adapter.dateOnly && (
+            <input type="time" aria-label="Follow-up time" value={customTime} onChange={e => setCustomTime(e.target.value)}
+              style={{ width: 100, padding: '5px 8px', border: '1px solid var(--border-medium)', borderRadius: 6, fontSize: 13, background: 'var(--bg-app)', color: 'var(--text-primary)', outline: 'none' }} />
+          )}
         </div>
       )}
+      {mut.isError && <p role="alert" style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--color-error, #ef4444)' }}>{extractApiError(mut.error).message}</p>}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
         <button type="button" onClick={onClose} className="btn btn-secondary" style={{ fontSize: 12 }}>Cancel</button>
-        <button type="button" onClick={submit} disabled={mut.isPending} className="btn btn-primary" style={{ fontSize: 12 }}>
-          <Busy on={mut.isPending} say="Saving">Mark Complete</Busy>
+        <button type="button" onClick={() => mut.mutate({ note: note.trim() || undefined, nextFollowUp: next })}
+          disabled={mut.isPending || (vm.needsDate && !next)} className="btn btn-primary" style={{ fontSize: 12 }}>
+          <Busy on={mut.isPending} say="Saving">{mut.isError ? 'Try again' : 'Mark Done'}</Busy>
         </button>
       </div>
     </div>
@@ -273,6 +272,7 @@ function ScheduleModal({ adapter, onClose, initialValues }: { adapter: Activitie
 
   const hideTimes   = duration === 'HALF_DAY' || duration === 'WHOLE_DAY';
   const showEndTime = duration === 'CUSTOM';
+  const timed       = !hideTimes && !adapter.dateOnly;
   const { EntityPicker } = adapter;
 
   const createMut = useMutation({
@@ -280,14 +280,12 @@ function ScheduleModal({ adapter, onClose, initialValues }: { adapter: Activitie
       if (!entity) throw new Error(`Select a ${noun}`);
       if (!subject.trim()) throw new Error('Subject is required');
       if (!hideTimes && !date) throw new Error('Date is required');
-      if (!hideTimes && !startTime) throw new Error('Start time is required');
+      if (timed && !startTime) throw new Error('Start time is required');
       if (showEndTime && endTime && endTime <= startTime) throw new Error('End time must be after start time');
 
       // Timed events: local datetime parsing — browser treats YYYY-MM-DDTHH:mm as local time
-      // Date-only events (HALF_DAY/WHOLE_DAY): UTC midnight so isDateOnly detection works
-      let scheduledAt: string | undefined;
-      if (!hideTimes && date && startTime) scheduledAt = new Date(`${date}T${startTime}`).toISOString();
-      else if (hideTimes && date) scheduledAt = `${date}T00:00:00.000Z`;
+      // Date-only events (HALF_DAY/WHOLE_DAY, and all Process activities): UTC midnight so isDateOnly detection works
+      const scheduledAt = !date ? undefined : timed ? new Date(`${date}T${startTime}`).toISOString() : dayOnly(date);
 
       const mins = DURATION_MINUTES[duration];
       const meta: Record<string, unknown> = { duration };
@@ -338,7 +336,7 @@ function ScheduleModal({ adapter, onClose, initialValues }: { adapter: Activitie
               <div style={{ position: 'relative' }}>
                 <select value={duration} onChange={e => setDuration(e.target.value)}
                   style={{ width: '100%', padding: '7px 30px 7px 10px', border: '1px solid var(--border-medium)', borderRadius: 8, fontSize: 13, background: 'var(--bg-app)', color: 'var(--text-primary)', appearance: 'none', outline: 'none', cursor: 'pointer' }}>
-                  {DURATION_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  {DURATION_OPTIONS.filter(o => !(adapter.dateOnly && o.value === 'CUSTOM')).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
                 <ChevronDown size={13} style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)', pointerEvents: 'none' }} />
               </div>
@@ -349,7 +347,7 @@ function ScheduleModal({ adapter, onClose, initialValues }: { adapter: Activitie
             <input type="date" value={date} onChange={e => setDate(e.target.value)}
               style={{ width: '100%', padding: '7px 10px', border: '1px solid var(--border-medium)', borderRadius: 8, fontSize: 13, background: 'var(--bg-app)', color: 'var(--text-primary)', outline: 'none', boxSizing: 'border-box' }} />
           </div>
-          {!hideTimes && (
+          {timed && (
             <div style={{ display: 'flex', gap: 10 }}>
               <div style={{ flex: 1 }}>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)', marginBottom: 5 }}>Start time</label>
@@ -520,14 +518,14 @@ function ActivityRow({ vm, adapter, focused, checked, expanded, locked, canEdit,
   })()));
   // Pending rows show their due date; completed/cancelled history shows when it actually happened
   const rowTime = vm.state === 'PENDING'
-    ? formatScheduled(vm.scheduledAt, vm.createdAt)
+    ? formatScheduled(vm.scheduledAt, adapter.dateOnly ? null : vm.createdAt) // beside a day-only date, the time it was made reads as the time it is due
     : formatCompleted(vm.completedAt ?? vm.createdAt);
 
   const company    = vm.identity?.company || null;
   const personName = vm.identity?.person || null;
   const code       = vm.identity?.code || null;
   const noun       = adapter.entityNoun;
-  const canComplete = canEdit && vm.state === 'PENDING' && hasTask(vm);
+  const canComplete = canEdit && vm.state === 'PENDING';
 
   return (
     <div style={{ position: 'relative', opacity: locked ? 0.5 : 1 }}>
@@ -565,16 +563,17 @@ function ActivityRow({ vm, adapter, focused, checked, expanded, locked, canEdit,
             <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-primary)', flex: '1 1 16ch', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {vm.subject}
             </span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, marginLeft: 'auto' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
               {/* by {actor} · {timestamp} */}
               <span style={{ fontSize: 12, color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
                 {vm.actorName && <>{`by ${vm.actorName}`}{' · '}</>}
                 <span style={{ color: isOverdue ? '#ef4444' : 'var(--text-tertiary)' }}>{rowTime}</span>
               </span>
               {!locked && canComplete && (
-                <button type="button" onClick={() => onExpand(expanded ? null : vm.id)} title="Quick complete"
-                  style={{ width: 26, height: 26, borderRadius: '50%', border: '1.5px solid var(--border-medium)', background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-tertiary)', flexShrink: 0 }}>
-                  <Check size={13} />
+                <button type="button" onClick={() => onExpand(expanded ? null : vm.id)} aria-expanded={expanded}
+                  aria-label={`Mark Done: ${[vm.subject, company || personName].filter(Boolean).join(', ')}`}
+                  className="btn btn-secondary" style={{ fontSize: 12, padding: '3px 10px', flexShrink: 0 }}>
+                  Mark Done
                 </button>
               )}
               {vm.state === 'COMPLETED' && (
@@ -773,10 +772,11 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
       });
       return { snaps };
     },
-    onError: (_e, _ids, ctx: any) => {
+    onError: (e, ids, ctx: any) => {
       if (ctx?.snaps) ctx.snaps.forEach(([key, val]: [any, any]) => qc.setQueryData(key, val));
-      adapter.onBulkError?.();
+      saveFailed(e, () => bulkMut.mutate(ids));
     },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['dashboard'] }),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: [adapter.queryKey] });
       setSelectedIds(new Set());
@@ -1090,7 +1090,7 @@ export function ActivitiesView({ adapter, canEdit, onOpen, onEscape, suspendKeys
         <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 50, background: 'var(--bg-app)', border: '1px solid var(--border-medium)', borderRadius: 12, padding: '10px 16px', display: 'flex', gap: 10, alignItems: 'center', boxShadow: '0 8px 32px rgba(0,0,0,.18)', whiteSpace: 'nowrap' }}>
           <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 }}>{selectedIds.size} selected</span>
           <button type="button" onClick={() => bulkMut.mutate([...selectedIds])} disabled={bulkMut.isPending} className="btn btn-primary" style={{ fontSize: 13 }}>
-            <Busy on={bulkMut.isPending} say="Completing">{`Mark Complete (${selectedIds.size})`}</Busy>
+            <Busy on={bulkMut.isPending} say="Completing">{`Mark Done (${selectedIds.size})`}</Busy>
           </button>
           <button type="button" onClick={() => setSelectedIds(new Set())} className="btn btn-secondary" style={{ fontSize: 13 }}>
             <X size={13} />

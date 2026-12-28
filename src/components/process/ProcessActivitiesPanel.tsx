@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { Calendar, Clock, X, FileText, Phone } from 'lucide-react';
 import { processService, type ProcessActivityRow } from '../../services/process.service';
 import { useAuth } from '../../auth/context/AuthContext';
-import { toast } from '../notifications/notify';
+import { completeActivity } from '../../services/completeActivity';
 import { ActivitiesView, type ActivitiesAdapter, type ActivityVM, type CompactHeader } from '../activities/ActivitiesView';
 
 // Process adapter for the shared ActivitiesView — bound to ProcessActivity + DocCase. Mirrors
@@ -156,11 +156,12 @@ function buildAdapter(canViewAll: boolean): ActivitiesAdapter {
           : null,
       };
     },
-    complete: (id, opts) => processService.completeActivity(id, opts),
+    dateOnly: true, // a Process activity is due on a day, not at a time
+    complete: (vm, opts) => completeActivity('Process', { id: vm.id }, opts),
     // ponytail: no bulk endpoint on the Process side — loop the per-activity complete. N calls for N
     // selected rows is fine for a department feed; add POST /process/activities/bulk-complete if a
     // user routinely clears dozens at once.
-    bulkComplete: (ids) => Promise.all(ids.map((id) => processService.completeActivity(id))).then(() => ({ count: ids.length })),
+    bulkComplete: (ids) => Promise.all(ids.map((id) => completeActivity('Process', { id }))).then(() => ({ count: ids.length })),
     scheduleTitle: 'Schedule Activity',
     subjectPlaceholder: 'e.g. Chase signed mandate',
     EntityPicker: CaseCombobox,
@@ -170,8 +171,6 @@ function buildAdapter(canViewAll: boolean): ActivitiesAdapter {
     isSelectable: (vm) => vm.state === 'PENDING',
     editNeedsFocus: false,
     onCompleteSuccess: (qc) => { qc.invalidateQueries({ queryKey: ['process-activities-global'] }); },
-    onCompleteError: () => { toast.error('Could not complete activity.'); },
-    onBulkError: () => { toast.error('Could not complete activities.'); },
     onCreateSuccess: (qc) => { qc.invalidateQueries({ queryKey: ['process-activities-global'] }); },
   };
 }

@@ -52,8 +52,8 @@ export const NeedsAttention: React.FC<{ data: ClientLineData; onDone: (item: Ove
                     <>
                       <span className="attention-late"><span className="is-late">{daysLateText(item.daysLate)}</span><span>Due {dueText(item)}</span></span>
                       {permissions.can(EDIT[item.dept]) && (
-                        <button type="button" className="btn btn-secondary" aria-label={`Done: ${item.name}, ${subjectText(item.subject)}`} aria-expanded={item.needsDate ? false : undefined}
-                          onClick={() => (item.needsDate ? setAsking(key) : finish(item))}>Done</button>
+                        <button type="button" className="btn btn-secondary" aria-label={`Mark Done: ${item.name}, ${subjectText(item.subject)}`} aria-expanded={item.needsDate ? false : undefined}
+                          onClick={() => (item.needsDate ? setAsking(key) : finish(item))}>Mark Done</button>
                       )}
                     </>
                   )}

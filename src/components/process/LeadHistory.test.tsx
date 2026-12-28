@@ -153,7 +153,7 @@ describe('Activities', () => {
     show(<ProcessActivitiesTab caseId="c1" />);
     await screen.findByText('Late one');
     const rows = screen.getAllByRole('listitem').map(r => r.textContent!);
-    expect(rows[0]).toMatch(/^Asha Test planned a call for .*Late one2 days lateMark done$/);
+    expect(rows[0]).toMatch(/^Asha Test planned a call for .*Late one2 days lateMark Done$/);
     expect(rows[1]).toContain('Due in 4 days');
     expect(rows[2]).toMatch(/^Meeting done. Asha Test had planned it for .*Result: Two photos missing/);
     expect(rows[3]).toContain('Asha Test logged a call');
@@ -182,12 +182,28 @@ describe('Activities', () => {
     tall.mockRestore();
   });
 
+  it('a plan has a day and no time; one saved with a time keeps it', async () => {
+    list.mockResolvedValue([
+      activity({ id: 'p1', state: 'PENDING', subject: 'Day only', scheduledAt: '2099-03-04T00:00:00.000Z', completedAt: null }),
+      activity({ id: 'p2', state: 'PENDING', subject: 'With a time', scheduledAt: '2099-03-05T05:00:00.000Z', completedAt: null }),
+    ]);
+    show(<ProcessActivitiesTab caseId="c1" />);
+    await screen.findByText('Day only');
+    const rows = screen.getAllByRole('listitem').map(r => r.textContent!);
+    expect(rows[0]).toMatch(/planned a call for 04\/03\/2099Day only/);
+    expect(rows[1]).toMatch(/planned a call for 05\/03\/2099, /);
+    expect(document.querySelector('input[type="datetime-local"]')).toBeNull();
+  });
+
   it('marks one done by its id', async () => {
     list.mockResolvedValue([activity({ id: 'p1', state: 'PENDING', subject: 'Ring them', scheduledAt: ago(0, 23), completedAt: null })]);
     vi.mocked(processService.completeActivity).mockResolvedValue({} as never);
     show(<ProcessActivitiesTab caseId="c1" />);
     expect(await screen.findByText('Due today')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Mark done: Ring them' }));
-    await waitFor(() => expect(processService.completeActivity).toHaveBeenCalledWith('p1'));
+    const press = screen.getByRole('button', { name: 'Mark Done: Ring them' });
+    fireEvent.click(press);
+    fireEvent.click(press);
+    await waitFor(() => expect(processService.completeActivity).toHaveBeenCalledWith('p1', undefined));
+    expect(processService.completeActivity).toHaveBeenCalledTimes(1);
   });
 });

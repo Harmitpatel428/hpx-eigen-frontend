@@ -355,17 +355,18 @@ describe('the money on the line', () => {
     vi.mocked(leadActivityService.markComplete).mockResolvedValue({} as any);
     renderPage(ADMIN);
     await settled();
-    fireEvent.click(attention().getByRole('button', { name: /^Done: Client b/ }));
+    fireEvent.click(attention().getByRole('button', { name: /^Mark Done: Client b/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Tomorrow' }));
     await waitFor(() => expect(screen.queryByText(/of the pipeline is with late clients/)).toBeNull());
   });
 });
 
 describe('Done', () => {
-  const done = (id: string) => fireEvent.click(attention().getByRole('button', { name: new RegExp(`^Done: Client ${id}`) }));
+  const done = (id: string) => fireEvent.click(attention().getByRole('button', { name: new RegExp(`^Mark Done: Client ${id}`) }));
 
   it('takes the row away at once and lightens the line, before the server answers', async () => {
-    vi.mocked(documentationService.completeActivity).mockReturnValue(new Promise(() => {}));
+    let answer!: () => void; // every save ends: one left open would still count as running in the next test
+    vi.mocked(documentationService.completeActivity).mockReturnValue(new Promise(r => { answer = r as () => void; }));
     renderPage(ADMIN);
     await settled();
     const before = deepest();
@@ -373,12 +374,13 @@ describe('Done', () => {
     expect(rows()).toEqual(['b', 'd']);
     expect(documentationService.completeActivity).toHaveBeenCalledWith('t-c', undefined);
     await waitFor(() => expect(deepest()).toBeLessThan(before * 0.95), { timeout: 2000 });
+    answer();
   });
 
   it('a failed save brings back the row and the line, and leaves another save alone', async () => {
-    let fail!: (e: Error) => void;
+    let fail!: (e: Error) => void, answer!: () => void;
     vi.mocked(documentationService.completeActivity).mockReturnValue(new Promise((_, r) => { fail = r; }));
-    vi.mocked(processService.completeActivity).mockReturnValue(new Promise(() => {}));
+    vi.mocked(processService.completeActivity).mockReturnValue(new Promise(r => { answer = r as () => void; }));
     renderPage(ADMIN);
     await settled();
     done('c'); done('d');
@@ -386,6 +388,7 @@ describe('Done', () => {
     fail(new Error('boom'));
     await waitFor(() => expect(rows()).toEqual(['b', 'c']));
     expect(toast.error).toHaveBeenCalledWith('The follow-up with Client c was not saved. It is back on the list.');
+    answer();
   });
 
   it('a Sales follow-up asks for the next date first', async () => {

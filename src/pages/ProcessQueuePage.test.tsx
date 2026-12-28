@@ -368,15 +368,15 @@ describe('ProcessQueuePage', () => {
     });
 
     describe('Activities tab', () => {
-      it('sends the chosen local time as an exact moment', async () => {
+      it('saves a plan as a day with no time', async () => {
         granted = [...granted, 'process:activity:write'];
         await open();
         fireEvent.click(within(screen.getByRole('tablist', { name: 'Case sections' })).getByRole('tab', { name: 'Activities' }));
         fireEvent.change(await screen.findByLabelText('Activity subject'), { target: { value: 'Call bank' } });
-        fireEvent.change(screen.getByLabelText('Due date (only for a plan)'), { target: { value: '2028-02-29T10:00' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Plan it' }));
+        fireEvent.change(screen.getByLabelText('Due date (only for a plan)'), { target: { value: '2028-02-29' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(processService.createCaseActivity).toHaveBeenCalledWith('c1',
-          { type: 'FOLLOW_UP', subject: 'Call bank', scheduledAt: new Date(2028, 1, 29, 10, 0).toISOString() }));
+          { type: 'FOLLOW_UP', subject: 'Call bank', scheduledAt: '2028-02-29T00:00:00.000Z' }));
       });
 
       it('a feed that failed to load says so instead of "none yet"', async () => {

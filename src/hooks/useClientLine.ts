@@ -1,9 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get } from '../auth/services/api';
-import { documentationService } from '../services/documentation.service';
-import { leadActivityService } from '../services/lead-activity.service';
-import { processService } from '../services/process.service';
+import { completeActivity } from '../services/completeActivity';
 import { stageLabel } from '../domain/leadStage';
 import { toast } from '../components/notifications/notify';
 import { formatDateDMY, formatNumber } from '../utils/crm';
@@ -70,14 +68,6 @@ export function withoutDone(data: ClientLineData, done: ReadonlyMap<string, stri
   return { ...data, clients, late: data.late - cleared, valueLate: data.valueLate - valueCleared, overdue: { total: data.overdue.total - removed.length, items } };
 }
 
-const complete = (i: OverdueItem, date?: string): Promise<unknown> => {
-  const opts = date ? { nextFollowUp: date } : undefined;
-  if (i.dept === 'Documentation') return documentationService.completeActivity(i.id!, opts);
-  if (i.dept === 'Process') return processService.completeActivity(i.id!, opts);
-  return i.id
-    ? leadActivityService.markComplete(i.id, opts)
-    : leadActivityService.create({ leadId: i.clientId, type: 'FOLLOW_UP_SCHEDULED', subject: 'Follow-up scheduled', scheduledAt: date });
-};
 const STALE: Record<LineDept, string[]> = {
   Sales: ['leads', 'lead-activities'], Documentation: ['doc-activities'], Process: ['process-activities-global', 'process-activities'],
 };
@@ -96,7 +86,7 @@ export function useClientLine(enabled: boolean) {
     const key = itemKey(item);
     setDone(d => new Map(d).set(key, date));
     try {
-      await complete(item, date);
+      await completeActivity(item.dept, { id: item.id, leadId: item.clientId }, date ? { nextFollowUp: date } : undefined);
       [['dashboard'], ...STALE[item.dept].map(k => [k])].forEach(queryKey => { void qc.invalidateQueries({ queryKey }); });
     } catch {
       setDone(d => { const n = new Map(d); n.delete(key); return n; });

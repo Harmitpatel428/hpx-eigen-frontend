@@ -1,3 +1,5 @@
+import { completeActivity } from '../../services/completeActivity';
+import { isDateOnlyInstant } from '../activities/formatScheduled';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calendar, Circle, Clock, FileText, Phone, type LucideIcon } from 'lucide-react';
@@ -24,6 +26,8 @@ const TYPES: Record<string, { name: string; a: string; did: string; Icon: Lucide
   OTHER: { name: 'Other work', a: 'other work', did: 'logged other work', Icon: Circle },
 };
 const typeOf = (a: ProcessActivity) => TYPES[a.type] ?? TYPES.OTHER;
+/** A day with no time (every plan made from now on) reads as a day; an older plan keeps its time. */
+const planned = (iso: string) => isDateOnlyInstant(iso) ? formatDateDMY(iso, { utc: true }) : formatDateTime(iso);
 const actorName = (a: ProcessActivity) => (a.actor && [a.actor.firstName, a.actor.lastName].filter(Boolean).join(' ').trim()) || 'A colleague';
 /** When it happened; for a plan, when it was made. */
 const happened = (a: ProcessActivity) => a.completedAt ?? a.createdAt;
@@ -264,8 +268,8 @@ function Row({ a, late, children, side, fresh }: { a: ProcessActivity; late?: bo
 /** Who did what, in words. Nobody records who marked a plan done, so the sentence does not say it. */
 function Did({ a }: { a: ProcessActivity }) {
   const t = typeOf(a), who = <b>{actorName(a)}</b>;
-  if (a.state === 'CANCELLED') return <>{t.name} cancelled. {who} had planned it{a.scheduledAt && ` for ${formatDateTime(a.scheduledAt)}`}</>;
-  if (a.scheduledAt) return <>{t.name} done. {who} had planned it for {formatDateTime(a.scheduledAt)}</>;
+  if (a.state === 'CANCELLED') return <>{t.name} cancelled. {who} had planned it{a.scheduledAt && ` for ${planned(a.scheduledAt)}`}</>;
+  if (a.scheduledAt) return <>{t.name} done. {who} had planned it for {planned(a.scheduledAt)}</>;
   return <>{who} {t.did}</>;
 }
 
@@ -281,13 +285,17 @@ export function ProcessActivitiesTab({ caseId }: { caseId: string }) {
   const [shown, setShown] = useState(PART);
   const [fresh, setFresh] = useState<string>();
   const draft = useDraft(`hpx:process-activity:${user?.id}:${caseId}`, 'activity', async subject => {
-    const made = await add({ type, subject, scheduledAt: when ? new Date(when).toISOString() : undefined }); // the input is local time without a zone
+    const made = await add({ type, subject, scheduledAt: when ? `${when}T00:00:00.000Z` : undefined }); // a day with no time, kept as its UTC midnight
     setFresh(made?.id); setWhen('');
   });
   const refresh = () => qc.invalidateQueries({ queryKey: processKeys.activities(caseId) });
   const done = useMutation({
-    mutationFn: (id: string) => processService.completeActivity(id),
-    onSuccess: (_, id) => { setFresh(id); return refresh(); },
+    mutationFn: (id: string) => completeActivity('Process', { id }),
+    onSuccess: (_, id) => {
+      setFresh(id);
+      for (const key of ['dashboard', 'process-activities-global']) void qc.invalidateQueries({ queryKey: [key] });
+      return refresh();
+    },
     onError: e => { toast.error(extractApiError(e).message); void refresh(); }, // refused: our copy is stale
   });
 
@@ -309,8 +317,8 @@ export function ProcessActivitiesTab({ caseId }: { caseId: string }) {
               {Object.entries(TYPES).map(([key, t]) => <option key={key} value={key}>{t.name}</option>)}
             </select>
             <input className="input lh-subject" aria-label="Activity subject" placeholder={when ? 'What is planned?' : 'What happened?'} value={draft.text} readOnly={draft.saving} onChange={e => draft.change(e.target.value)} />
-            <input className="input lh-when" type="datetime-local" aria-label="Due date (only for a plan)" value={when} onChange={e => setWhen(e.target.value)} />
-            <button type="submit" className="btn btn-primary" disabled={!draft.text.trim() || draft.saving}>{draft.saving ? 'Saving…' : when ? 'Plan it' : 'Log it'}</button>
+            <input className="input lh-when" type="date" aria-label="Due date (only for a plan)" value={when} onChange={e => setWhen(e.target.value)} />
+            <button type="submit" className="btn btn-primary" disabled={!draft.text.trim() || draft.saving}>{draft.saving ? 'Saving…' : when ? 'Save' : 'Log it'}</button>
           </div>
           <p className="lh-hint" role="status">
             {draft.failed ? <span className="lh-bad">{draft.failed} Your text is still here, so nothing is lost.</span>
@@ -336,9 +344,9 @@ export function ProcessActivitiesTab({ caseId }: { caseId: string }) {
                     return (
                       <Row key={a.id} a={a} late={late} fresh={a.id === fresh} side={<>
                         {n !== undefined && <span className={late ? 'lh-bad' : undefined}>{dueText(n)}</span>}
-                        {canWrite && <button type="button" className="btn btn-secondary lh-done" aria-label={`Mark done: ${a.subject}`} disabled={done.isPending} onClick={() => done.mutate(a.id)}>Mark done</button>}
+                        {canWrite && <button type="button" className="btn btn-secondary lh-done" aria-label={`Mark Done: ${a.subject}`} disabled={done.isPending} onClick={() => done.mutate(a.id)}>Mark Done</button>}
                       </>}>
-                        <b>{actorName(a)}</b> planned {typeOf(a).a}{a.scheduledAt && ` for ${formatDateTime(a.scheduledAt)}`}
+                        <b>{actorName(a)}</b> planned {typeOf(a).a}{a.scheduledAt && ` for ${planned(a.scheduledAt)}`}
                       </Row>
                     );
                   })}

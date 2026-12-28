@@ -1,3 +1,5 @@
+import { completeActivity } from '../services/completeActivity';
+import { useAuth } from '../auth/context/AuthContext';
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Calendar, Clock, X, User } from 'lucide-react';
@@ -92,6 +94,10 @@ function LeadCombobox({ value, onChange }: { value: LeadOption | null; onChange:
   );
 }
 
+// What the server keeps a lead's follow-up date for, and the activities that are that follow-up.
+const FOLLOW_UP_STAGES = new Set(['INTERESTED', 'FOLLOW_UP', 'CALL_BACK_REQUESTED', 'CALL_NOT_RECEIVED']);
+const FOLLOW_UP_TYPES = new Set(['FOLLOW_UP_SCHEDULED', 'CALLBACK_SCHEDULED', 'CALL_NOT_RECEIVED_EVENT']);
+
 // ─── Sales adapter ────────────────────────────────────────────────────────────
 
 const salesActivitiesAdapter: ActivitiesAdapter = {
@@ -160,8 +166,9 @@ const salesActivitiesAdapter: ActivitiesAdapter = {
       : null,
     openTask: a.openTask,
     overdue: a.overdue,
+    needsDate: a.kind === 'FOLLOW_UP' || (FOLLOW_UP_TYPES.has(a.type) && FOLLOW_UP_STAGES.has(a.lead?.stage ?? '')),
   }),
-  complete: (id, opts) => leadActivityService.markComplete(id, opts),
+  complete: (vm, opts) => completeActivity('Sales', { id: vm.openTask === false ? null : vm.id, leadId: vm.entityId }, opts),
   bulkComplete: (ids) => leadActivityService.bulkComplete(ids),
   scheduleTitle: 'Schedule Meeting',
   subjectPlaceholder: 'e.g. Discovery call',
@@ -169,7 +176,7 @@ const salesActivitiesAdapter: ActivitiesAdapter = {
   getPickedEntityId: (lead: LeadOption) => lead.id,
   createFromModal: (lead: LeadOption, input) => leadActivityService.create({ leadId: lead.id, ...input }),
   defaultCreateType: 'MEETING_SCHEDULED',
-  isSelectable: () => true,
+  isSelectable: (vm) => !vm.needsDate, // finished one by one: each needs its next date
   editNeedsFocus: true,
   // Invalidate notes so the saved note appears immediately in the lead panel
   onCompleteSuccess: (qc, vm) => invalidateLeadNotes(qc, vm.entityId!),
@@ -185,6 +192,7 @@ export function ActivitiesPage({ embedded = false, assigneeParams, compact }: {
   assigneeParams?: { ownerId?: string; roleId?: string };
 } = {}) {
   const qc = useQueryClient();
+  const { permissions } = useAuth();
   // Embedded in the Sales page's Activities tab → drop the standalone full-page
   // chrome (own <h1> + 100vh) so it sits under the Leads header like Documentation's panel.
   const adapter = useMemo(() => {
@@ -236,7 +244,7 @@ export function ActivitiesPage({ embedded = false, assigneeParams, compact }: {
     <>
       <ActivitiesView
         adapter={adapter}
-        canEdit={true}
+        canEdit={permissions.can('lead:edit')}
         onOpen={setSelectedLeadId}
         // Edit modal / delete confirm handle their own Escape; never yank the
         // panel out from under them.

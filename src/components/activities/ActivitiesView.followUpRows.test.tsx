@@ -8,7 +8,7 @@ import { ActivitiesView, type ActivitiesAdapter } from './ActivitiesView';
 /**
  * Bucket lists contain task-less follow-up rows (a lead whose follow-up date is due/overdue but has no
  * open task). They carry leadId (opened through it — the id is never parsed) and openTask: false, so
- * they offer no Quick complete and cannot be selected for bulk complete.
+ * they cannot be selected for bulk complete. Mark Done on them plans the next follow-up (markDone.test).
  */
 afterEach(() => { cleanup(); localStorage.clear(); });
 
@@ -50,13 +50,13 @@ async function renderView(onOpen = vi.fn(), list: any[] = rows) {
 }
 
 describe('task-less follow-up rows', () => {
-  it('offer no Quick complete and no bulk checkbox; a row with an open task still does', async () => {
+  it('offer Mark Done but no bulk checkbox; a row with an open task has both', async () => {
     const { rowOf } = await renderView();
     const taskless = rowOf('Follow-up scheduled');
     const withTask = rowOf('Call back');
-    expect(within(taskless).queryByTitle('Quick complete')).toBeNull();
+    expect(within(taskless).getByRole('button', { name: /^Mark Done: / })).toBeTruthy();
     expect(taskless.querySelector('input.activity-check-input')).toBeNull();
-    expect(within(withTask).getByTitle('Quick complete')).toBeTruthy();
+    expect(within(withTask).getByRole('button', { name: /^Mark Done: / })).toBeTruthy();
     expect(withTask.querySelector('input.activity-check-input')).not.toBeNull();
   });
 
@@ -69,13 +69,7 @@ describe('task-less follow-up rows', () => {
   it('"a" (select all) skips task-less rows', async () => {
     await renderView();
     await userEvent.keyboard('a');
-    expect(await screen.findByText(/Mark Complete \(1\)/)).toBeTruthy();
-  });
-
-  it('"c" on a focused task-less row opens no complete form', async () => {
-    await renderView(undefined, [rows[0]]);
-    await userEvent.keyboard('jc');
-    expect(screen.queryByRole('button', { name: /complete/i })).toBeNull();
+    expect(await screen.findByText(/Mark Done \(1\)/)).toBeTruthy();
   });
 
   it('red follows the server flag, and only while the row is still open', async () => {
