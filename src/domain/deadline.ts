@@ -33,7 +33,7 @@ export const safetyDays = (proposed: string, actual: string, cal: OfficeCalendar
 export const safetyLeft = (actual: string, cal: OfficeCalendar) => countOffice(shift(cal.today, -1), lastOfficeDay(actual, cal), cal);
 const latestProposed = (actual: string, cal: OfficeCalendar) => walk(lastOfficeDay(actual, cal), -MIN_SAFETY, cal);
 
-/** Ask this before anything that counts days: a year like 9999 would be counted day by day. */
+/** Ask these two before anything that counts days: a year like 9999 is counted day by day, one like 20261 for ever. */
 export function actualError(actual: string, cal: OfficeCalendar): string | null {
   const edge = (years: number) => `${Number(cal.today.slice(0, 4)) + years}${cal.today.slice(4)}`;
   return actual.length !== 10 || actual < edge(-YEARS) || actual > edge(YEARS) ? 'Check the year of the Actual Date.' : null;
@@ -46,6 +46,7 @@ export function suggestProposed(actual: string, cal: OfficeCalendar): string | n
 }
 export function proposedError(proposed: string, actual: string, cal: OfficeCalendar): string | null {
   if (!proposed) return 'Choose a Proposed Date.';
+  if (proposed.length !== 10) return 'Check the year of the Proposed Date.';
   if (proposed < cal.today) return 'The Proposed Date is in the past.';
   if (proposed >= actual) return 'The Proposed Date must be before the Actual Date.';
   if (!isOffice(proposed, cal)) {

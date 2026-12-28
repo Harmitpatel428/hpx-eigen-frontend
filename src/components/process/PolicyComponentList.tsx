@@ -57,7 +57,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
 
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
-  const bulkResult = useRef<BulkAssignResult | null>(null);
+  const bulkResult = useRef<(BulkAssignResult & { dated: number }) | null>(null);
   const [changing, setChanging] = useState<SelectedPolicyComponent | null>(null);
   const [historyOf, setHistoryOf] = useState<SelectedPolicyComponent | null>(null);
   const [drafts, setDrafts] = useState<Record<string, DraftDates>>({});
@@ -215,7 +215,8 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
           onSubmit={async id => {
             try {
               const dates = deadlines ? selected.filter(undated).map(sel => ({ selectionId: sel.selectionId, ...toNewDates(draft(sel.selectionId), deadlines) })) : [];
-              bulkResult.current = await processService.bulkAssignComponents(caseId, selected.map(sel => sel.selectionId), id, ...(dates.length ? [dates] : []));
+              const result = await processService.bulkAssignComponents(caseId, selected.map(sel => sel.selectionId), id, ...(dates.length ? [dates] : []));
+              bulkResult.current = { ...result, dated: dates.length };
             } catch (e) {
               onAssigned(); // our copy of the case is stale: refresh it, the picker stays open
               throw e;
@@ -223,8 +224,10 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
           }}
           onClose={() => setBulkOpen(false)}
           onDone={user => {
-            const changed = bulkResult.current?.changed ?? 0;
-            if (changed > 0) toast.success(`${components(changed)} assigned to ${displayName(user)}`);
+            const { changed = 0, dated = 0 } = bulkResult.current ?? {};
+            const saved = `Dates saved for ${components(dated)}`;
+            if (changed > 0) toast.success(`${components(changed)} assigned to ${displayName(user)}${dated > changed ? `. ${saved}` : ''}`);
+            else if (dated > 0) toast.success(saved);
             else toast.info(`Already assigned to ${displayName(user)}. Nothing changed.`);
             clear();
             onAssigned();

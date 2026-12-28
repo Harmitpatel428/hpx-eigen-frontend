@@ -5,7 +5,7 @@ import { DeadlineDates } from './DeadlineDates';
 afterEach(cleanup);
 const cal = { today: '2027-01-18', workingWeekdays: [1, 2, 3, 4, 5], holidays: [{ date: '2027-01-26', name: 'Republic Day' }] };
 const say = (actualDate?: string, proposedDate: string | null = null) => {
-  const deadline = actualDate ? { actualDate, proposedDate, noRoomReason: null, source: 'x', version: 1 } : undefined;
+  const deadline = actualDate ? { actualDate, proposedDate, version: 1 } : undefined;
   return render(<DeadlineDates deadline={deadline} cal={cal} />).container.textContent!.replace(/\s+/g, ' ');
 };
 
@@ -32,7 +32,7 @@ describe('the two dates under a component', () => {
   });
 
   it('a completed component shows its dates without counting on', () => {
-    const { container } = render(<DeadlineDates done cal={cal} deadline={{ actualDate: '2027-01-15', proposedDate: '2027-01-08', noRoomReason: null, source: 'x', version: 1 }} />);
+    const { container } = render(<DeadlineDates done cal={cal} deadline={{ actualDate: '2027-01-15', proposedDate: '2027-01-08', version: 1 }} />);
     expect(container.textContent).toBe('Completed · Proposed Date 08/01/2027GovernmentActual Date 15/01/2027');
     expect(render(<DeadlineDates done cal={cal} />).container.textContent).toBe('');
   });

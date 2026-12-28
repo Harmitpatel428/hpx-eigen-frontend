@@ -3,7 +3,7 @@ import cases from './deadline.cases.json';
 import { actualError, countOffice, deadlineState, longDay, proposedError, suggestProposed } from './deadline';
 
 const cal = { today: '2027-01-18', workingWeekdays: cases.calendar.workingWeekdays, holidays: cases.calendar.holidays.map(date => ({ date, name: '' })) };
-const view = (actualDate: string, proposedDate: string | null) => ({ actualDate, proposedDate, noRoomReason: null, source: 'x', version: 1 });
+const view = (actualDate: string, proposedDate: string | null) => ({ actualDate, proposedDate, version: 1 });
 
 describe('the same table as the server', () => {
   it.each(cases.suggest as [string, string, string | null][])('Actual Date %s typed on %s: we suggest %s', (actual, today, expected) => {
@@ -32,3 +32,7 @@ it('counts office days after one day up to and including the other', () => {
 });
 
 it('says a day in words', () => expect(longDay('2027-01-29')).toBe('Friday, 29 January 2027'));
+
+it('refuses a Proposed Date with five digits in its year, which sorts between two years as text', () => {
+  expect(proposedError('20261-01-25', '2027-01-29', { ...cal, today: '2026-12-28' })).toBe('Check the year of the Proposed Date.');
+});

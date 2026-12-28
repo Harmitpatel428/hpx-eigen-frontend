@@ -699,8 +699,6 @@ export interface OfficeCalendar {
 export interface DeadlineView {
   actualDate: string;
   proposedDate: string | null;
-  noRoomReason: string | null;
-  source: string;
   version: number;
 }
 /** null or absent while the firm has deadlines switched off. */

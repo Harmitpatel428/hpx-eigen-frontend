@@ -316,7 +316,7 @@ describe('ProcessQueuePage', () => {
     it('shows both dates of a component once the firm has deadlines on, and nothing about them before', async () => {
       await open(detail({ deadlines: {
         today: '2027-01-18', workingWeekdays: [1, 2, 3, 4, 5], holidays: [],
-        bySelection: { sel1: { actualDate: '2027-01-29', proposedDate: '2027-01-21', noRoomReason: null, source: 'x', version: 1 } },
+        bySelection: { sel1: { actualDate: '2027-01-29', proposedDate: '2027-01-21', version: 1 } },
       } }));
       fireEvent.click(screen.getByRole('tab', { name: 'Components (2)' }));
       expect(await screen.findByText('21/01/2027')).toBeTruthy();

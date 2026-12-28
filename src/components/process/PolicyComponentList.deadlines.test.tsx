@@ -19,7 +19,7 @@ const comp = (selectionId: string, name: string, extra: object = {}) => ({
   selectionId, componentId: `c-${selectionId}`, displayOrder: 0, processStatus: 'NOT_STARTED',
   component: { id: `c-${selectionId}`, name, description: null, isMandatory: true, displayOrder: 0, isActive: true, deletedAt: null }, ...extra,
 });
-const dl = (actualDate: string, proposedDate: string | null, version = 1) => ({ actualDate, proposedDate, noRoomReason: null, source: 'Letter 1', version });
+const dl = (actualDate: string, proposedDate: string | null, version = 1) => ({ actualDate, proposedDate, version });
 const deadlines = (bySelection: CaseDeadlines['bySelection'] = {}): CaseDeadlines => ({
   today: '2027-01-18', workingWeekdays: [1, 2, 3, 4, 5], holidays: [{ date: '2027-01-26', name: 'Republic Day' }], bySelection,
 });
@@ -151,6 +151,18 @@ describe('assign with both dates', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Refresh and try again.'));
     expect(onAssigned).toHaveBeenCalled();
     expect(field('Government: Actual Date').value).toBe('2027-01-29');
+  });
+
+  it('several that already have this person: says the dates were saved, not that nothing changed', async () => {
+    vi.mocked(processService.bulkAssignComponents).mockResolvedValue({ caseId: 'case1', assignedTo: 'u2', changed: 0, unchanged: 2 });
+    mount([comp('a', 'Alpha'), comp('b', 'Beta')], deadlines({}));
+    fireEvent.click(screen.getByLabelText('Select all in Policy'));
+    press('Assign to…');
+    fireEvent.click(await screen.findByText('Priya Nair'));
+    for (const n of ['Alpha', 'Beta']) { type(`Actual Date of ${n}`, '2027-01-29'); type(`Source for ${n}`, 'Letter 1'); }
+    press('Assign 2 components'); press('Yes, this is right');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Dates saved for 2 components'));
+    expect(toast.info).not.toHaveBeenCalled();
   });
 
   it('several: each undated one gets its own dates, a dated one keeps its own', async () => {
