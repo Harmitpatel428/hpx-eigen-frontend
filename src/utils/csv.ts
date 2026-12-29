@@ -172,7 +172,13 @@ const ALIASES: Record<string, string> = {
 };
 
 export function detectFieldKey(header: string): string | null {
-  return ALIASES[header.toLowerCase().trim()] ?? null;
+  const key = headingKey(header);
+  return Object.hasOwn(ALIASES, key) ? ALIASES[key]! : null; // "constructor" is a heading, not a field
+}
+
+/** How two headings are compared: invisible characters, extra spaces, letter case and accent encoding aside. */
+export function headingKey(heading: string): string {
+  return heading.normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 export const IMPORTABLE_FIELDS: { key: string; label: string }[] = [

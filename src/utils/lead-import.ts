@@ -2,7 +2,7 @@
 // building) — extracted from LeadImportWizard so it can be unit-tested
 // without a DOM. The wizard owns UI state; this owns correctness.
 import type { ParseResult } from './csv';
-import { detectFieldKey } from './csv';
+import { detectFieldKey, headingKey } from './csv';
 import type { CreateLeadPayload } from '../services/lead.service';
 import type { LeadSource, LeadStage, LeadPriority, CustomFieldDef } from '../types';
 
@@ -42,19 +42,33 @@ export function normalizeSourceValue(raw: string): string {
   return SOURCE_ALIASES[up] ?? up;
 }
 
-/** Auto-map CSV headers to field keys: standard aliases first, then custom
- *  field definitions by display name (tenant-scoped — defs come from the
- *  caller's tenant), everything else skipped. */
+/** Auto-map CSV headers to field keys. A custom field (tenant-scoped — defs come from the caller's tenant)
+ *  is matched by its name, which beats a built-in alias of the same word except First Name / Last Name, then
+ *  by its internal key. One column feeds one field; the rest are left out and reported (unimportedColumns). */
 export function buildAutoMap(headers: string[], fieldDefs: CustomFieldDef[]): Record<string, string> {
-  const autoMap: Record<string, string> = {};
-  for (const h of headers) {
+  const byName = new Map(fieldDefs.map(f => [headingKey(f.name), `cf:${f.id}`]));
+  const byKey = new Map(fieldDefs.map(f => [f.key, `cf:${f.id}`]));
+  const claimed = new Set<string>();
+  const claim = (target: string | null | undefined) => {
+    if (!target || claimed.has(target)) return null;
+    if (target !== '__skip__') claimed.add(target);
+    return target;
+  };
+  const named = headers.map(h => {
     const standard = detectFieldKey(h);
-    if (standard) { autoMap[h] = standard; continue; }
-    const norm = h.toLowerCase().trim();
-    const cf = fieldDefs.find(f => f.name.toLowerCase() === norm);
-    autoMap[h] = cf ? `cf:${cf.id}` : '__skip__';
-  }
-  return autoMap;
+    const custom = standard === 'firstName' || standard === 'lastName' ? undefined : byName.get(headingKey(h));
+    return claim(custom ?? standard);
+  });
+  // fromEntries, not assignment: a column headed "__proto__" must stay an ordinary column.
+  return Object.fromEntries(headers.map((h, i) => [h, named[i] ?? claim(byKey.get(headingKey(h))) ?? '__skip__']));
+}
+
+/** Columns that hold data but will not be imported, with the rows that have it. */
+export function unimportedColumns(parsed: ParseResult, map: Record<string, string>): { column: string; rows: number[] }[] {
+  return parsed.headers
+    .filter(h => map[h] === '__skip__')
+    .map(column => ({ column, rows: parsed.rows.flatMap((row, i) => (row[column]?.trim() ? [i + 1] : [])) }))
+    .filter(c => c.rows.length > 0);
 }
 
 /** Structural validation comes BEFORE field mapping and business validation:

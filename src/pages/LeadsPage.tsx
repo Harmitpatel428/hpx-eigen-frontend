@@ -890,7 +890,7 @@ export function LeadsPage() {
 
       {/* IMPORT WIZARD */}
       {showImportWizard && (
-        <LeadImportWizard onClose={() => setShowImportWizard(false)} fieldDefs={fieldDefs} />
+        <LeadImportWizard onClose={() => setShowImportWizard(false)} />
       )}
 
       {/* ASSIGN MODAL */}

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseCSV } from './csv';
-import { buildAutoMap, validateImportRows, rowToPayload, parseDateValue, normalizeStageValue } from './lead-import';
+import type { CustomFieldDef } from '../types';
+import { buildAutoMap, unimportedColumns, validateImportRows, rowToPayload, parseDateValue, normalizeStageValue } from './lead-import';
 
 const EXPORT_HEADERS = 'First Name,Last Name,Email,Phone,Company,Source,Status,Stage,Priority,Score,Expected Value,Expected Close Date,Follow-Up Date,Country,State,City,Area,Postal Code,Full Address,Owner ID,Owner Name,Owner Role,Assigned By (Manager ID),Tags,Notes,Notes Count,Created Date,Updated Date,Additional Numbers';
 
@@ -71,5 +72,34 @@ describe('lead import — payload', () => {
       firstName: 'Priya', source: 'SOCIAL_MEDIA', stage: 'CALL_BACK_REQUESTED', priority: 'HIGH',
       followUpDate: '2027-01-08', expectedCloseDate: '2027-03-31', area: 'Ring Road', tagNames: ['Surat', 'VIP'], notes: 'Asked for a quote.',
     });
+  });
+});
+
+// Custom field columns were silently skipped: only an exact lowercase match of the field's
+// name was recognised, built-in aliases beat it, and nothing reported a column left out.
+describe('lead import — custom field columns', () => {
+  const def = (id: string, name: string, key: string) => ({ id, name, key }) as CustomFieldDef;
+  const defs = [def('1', 'GST No', 'gst_no'), def('2', 'Remarks', 'remarks'), def('3', 'Café', 'caf')];
+  const map = (...headers: string[]) => buildAutoMap(headers, defs);
+
+  it.each(['  GST   No ', 'GST\u00a0No', '\uFEFFgst no\u200B', 'gst_no'])('matches %j to the field', (h) => {
+    expect(map(h)[h]).toBe('cf:1');
+  });
+  it('matches an accented name typed either way', () => {
+    expect(map('Cafe\u0301')['Cafe\u0301']).toBe('cf:3');
+  });
+  it('the firm\'s own field beats a built-in alias, but never First Name / Last Name', () => {
+    expect(map('Remarks', 'First Name')).toEqual({ Remarks: 'cf:2', 'First Name': 'firstName' });
+  });
+  it('lets one column feed a field and leaves the next to be reported', () => {
+    expect(map('GST No', 'gst no ', 'Phone', 'Mobile')).toEqual({ 'GST No': 'cf:1', 'gst no ': '__skip__', Phone: 'phone', Mobile: '__skip__' });
+  });
+  it('treats __proto__ / constructor headings as ordinary unknown columns', () => {
+    const m = map('__proto__', 'constructor');
+    expect(Object.entries(m)).toEqual([['__proto__', '__skip__'], ['constructor', '__skip__']]);
+  });
+  it('reports every left-out column that has data, with its rows', () => {
+    const parsed = parseCSV('First Name,Last Name,Mystery,Empty\nA,B,x,\nC,D,,\nE,F,y,');
+    expect(unimportedColumns(parsed, buildAutoMap(parsed.headers, []))).toEqual([{ column: 'Mystery', rows: [1, 3] }]);
   });
 });

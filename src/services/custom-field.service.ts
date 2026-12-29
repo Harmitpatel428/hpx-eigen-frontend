@@ -27,12 +27,9 @@ async function unwrap<T>(promise: Promise<{ data: unknown }>): Promise<T> {
 }
 
 export const customFieldService = {
+  // A failed load must reach the caller: an empty list would make an import leave every custom column out.
   async list(): Promise<CustomFieldDef[]> {
-    try {
-      return await unwrap<CustomFieldDef[]>(api.get('/api/v1/lead-fields'));
-    } catch {
-      return []; // graceful degradation until backend ships
-    }
+    return unwrap<CustomFieldDef[]>(api.get('/api/v1/lead-fields'));
   },
 
   async create(payload: CreateCustomFieldPayload): Promise<CustomFieldDef> {

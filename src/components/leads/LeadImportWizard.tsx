@@ -2,11 +2,12 @@ import { useState, useRef, useCallback } from 'react';
 import { Estimated } from '../../loading/Progress';
 import { guess, record } from '../../loading/timing';
 import { X, Upload, FileText, AlertTriangle, Check, ChevronRight, RotateCcw, EyeOff } from 'lucide-react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseCSV, parseTSV, IMPORTABLE_FIELDS, type ParseResult } from '../../utils/csv';
-import { buildAutoMap, validateImportRows, rowToPayload, type RowError } from '../../utils/lead-import';
+import { buildAutoMap, validateImportRows, rowToPayload, unimportedColumns, type RowError } from '../../utils/lead-import';
 import { leadService } from '../../services/lead.service';
 import type { CreateLeadPayload } from '../../services/lead.service';
+import { customFieldService } from '../../services/custom-field.service';
 import type { CustomFieldDef } from '../../types';
 
 // ── styles ────────────────────────────────────────────────────────────────────
@@ -28,6 +29,8 @@ interface ImportSummary {
   /** Rows not imported because of an error — preview rejections plus server rejections. */
   errorRows: number;
   outcomes: Outcome[];
+  /** Columns with data that were not imported. */
+  leftOut: { column: string; rows: number[] }[];
   /** Whole request failed (permission, rate limit, network) — nothing was imported. */
   fatal?: string;
 }
@@ -36,13 +39,34 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** The headings our own export writes — every one is recognised on import. */
 const RECOGNISED_HEADINGS = 'First Name, Last Name, Email, Phone, Company, Source, Stage, Priority, Score, Expected Value, Expected Close Date, Follow-Up Date, Country, State, City, Area, Postal Code, Full Address, Owner ID, Tags, Notes';
 
+const rowList = (rows: number[]) =>
+  `${rows.length === 1 ? 'row' : 'rows'} ${rows.slice(0, 10).join(', ')}${rows.length > 10 ? ` and ${rows.length - 10} more` : ''}`;
+
+/** Columns whose values are being left out. Never silent: each one is named with its rows. */
+function LeftOut({ columns, done }: { columns: { column: string; rows: number[] }[]; done?: boolean }) {
+  if (!columns.length) return null;
+  return (
+    <div role="alert" style={{ textAlign: 'left', marginBottom: '1rem', maxHeight: 140, overflowY: 'auto', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)', borderRadius: '0.5rem', padding: '0.625rem 0.75rem', fontSize: 12, color: '#92400e' }}>
+      {columns.map((c, i) => (
+        <div key={i}>Column <strong>{c.column || '(no heading)'}</strong> {done ? 'was' : 'will'} not {done ? '' : 'be '}imported — it has values in {rowList(c.rows)}.</div>
+      ))}
+    </div>
+  );
+}
+
 // ── main component ────────────────────────────────────────────────────────────
 
-interface Props { onClose: () => void; fieldDefs: CustomFieldDef[] }
+interface Props { onClose: () => void }
+const NO_FIELDS: CustomFieldDef[] = [];
 
-export function LeadImportWizard({ onClose, fieldDefs }: Props) {
+export function LeadImportWizard({ onClose }: Props) {
   const queryClient  = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Columns are matched when a file is read, so the firm's fields are loaded afresh and waited for.
+  const fields = useQuery<CustomFieldDef[]>({ queryKey: ['custom-fields'], queryFn: () => customFieldService.list(), staleTime: 0 });
+  const fieldsReady = fields.isFetchedAfterMount && !fields.isError;
+  const fieldDefs = fields.data ?? NO_FIELDS;
 
   const allFields = [
     ...IMPORTABLE_FIELDS,
@@ -79,6 +103,7 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
   }, [fieldDefs]);
 
   const handleFile = (file: File) => {
+    if (!fieldsReady) return;
     if (!file.name.endsWith('.csv') && file.type !== 'text/csv') {
       setParseError('Please upload a CSV file. To bring in data from Excel or Google Sheets, use "Paste" below.');
       return;
@@ -121,7 +146,7 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
     }));
     const serverErrors = (errs: { row: number; message: string }[]): Outcome[] =>
       errs.map(e => ({ row: toFileRow(e.row), kind: 'error', message: e.message }));
-    const base = { total: parsed.rows.length };
+    const base = { total: parsed.rows.length, leftOut: [] as ImportSummary['leftOut'] };
     try {
       const result = await leadService.importBatch(payloads);
       if (payloads.length) record('import', (Date.now() - since) / 1000 / payloads.length);
@@ -133,7 +158,7 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
           : 'Skipped — a lead with this email or phone already exists.',
       }));
       setSummary({
-        ...base, imported: result.imported, skipped: result.skipped,
+        ...base, leftOut: unimportedColumns(parsed, columnMap), imported: result.imported, skipped: result.skipped,
         errorRows: invalidRowNums.size + new Set(errs.map(e => e.row)).size,
         outcomes: [...previewOutcomes, ...errs, ...dupes].sort((a, b) => a.row - b.row),
       });
@@ -207,7 +232,14 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
         <div style={{ padding: '1.25rem 1.5rem', flex: 1 }}>
 
           {/* ── STEP 0: Upload ── */}
-          {step === 0 && (
+          {step === 0 && !fieldsReady && (
+            <div role="status" style={{ padding: '2rem 0', textAlign: 'center', fontSize: 13, color: '#64748b' }}>
+              {fields.isError ? (
+                <>Your custom fields could not be loaded, so a file cannot be read yet. <button type="button" onClick={() => fields.refetch()} style={{ color: '#2563eb', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Try again</button></>
+              ) : 'Loading your custom fields…'}
+            </div>
+          )}
+          {step === 0 && fieldsReady && (
             <div>
               {!pasteMode ? (
                 <>
@@ -397,6 +429,8 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
                 </table>
               </div>
 
+              <LeftOut columns={unimportedColumns(parsed, columnMap)} />
+
               {/* Errors */}
               {validationErrors.length > 0 && (
                 <div style={{ marginBottom: '1rem' }}>
@@ -440,12 +474,13 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
 
           {/* ── STEP 4: Done ── */}
           {step === 4 && summary && (() => {
-            const allIn = !summary.fatal && summary.imported === summary.total;
+            const allIn = !summary.fatal && summary.imported === summary.total && summary.leftOut.length === 0;
             const tone = summary.fatal ? '#dc2626' : allIn ? '#059669' : '#d97706';
             const toneBg = summary.fatal ? 'rgba(220,38,38,0.08)' : allIn ? 'rgba(5,150,105,0.1)' : 'rgba(245,158,11,0.1)';
             const message = summary.fatal
               ? summary.fatal
               : allIn ? 'All leads imported successfully.'
+              : summary.imported === summary.total ? `${plural(summary.imported, 'lead')} imported, but some columns were left out.`
               : summary.errorRows > 0 ? `${plural(summary.imported, 'lead')} imported. The rows listed below were not imported.`
               : summary.imported === 0 ? 'No new leads were imported — every row matches a lead that already exists.'
               : `${plural(summary.imported, 'lead')} imported. Rows that match an existing lead were skipped.`;
@@ -471,6 +506,8 @@ export function LeadImportWizard({ onClose, fieldDefs }: Props) {
                 ))}
               </div>
               )}
+
+              <LeftOut columns={summary.leftOut} done />
 
               {summary.outcomes.length > 0 && (
                 <>
