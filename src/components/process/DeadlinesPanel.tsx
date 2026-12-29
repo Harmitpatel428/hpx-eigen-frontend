@@ -6,15 +6,16 @@ import { LoadingRows, NotLoaded } from '../EmptyState';
 import { toast } from '../notifications/notify';
 import { AssignComponentModal } from './AssignComponentModal';
 import { ChangeDatesModal } from './ChangeDatesModal';
+import { ClosingWindow, type ClosingStep } from './ClosingWindow';
 import { ComponentHistoryModal } from './ComponentHistoryModal';
-import { DeadlineDates, STATE_WORDS } from './DeadlineDates';
+import { DeadlineDates, stateWords } from './DeadlineDates';
 import { EnterDatesModal } from './EnterDatesModal';
 import { NextStepForm } from './NextStepForm';
 import { COMPONENT_STATUS } from './componentStatus';
 import { invalidateComponentData, processKeys, processService } from '../../services/process.service';
 import { extractApiError } from '../../utils/extractApiError';
 import { displayName } from '../../utils/crm';
-import { deadlineState, dmy } from '../../domain/deadline';
+import { deadlineState, dmy, isOver } from '../../domain/deadline';
 import type { DeadlineLine, DeadlineList, DeadlineListName, DeadlineView } from '../../types';
 
 const LISTS: [DeadlineListName, string][] = [['decide', 'Decide today'], ['soon', 'Coming up'], ['undated', 'Undated'], ['closed', 'Closed']];
@@ -23,14 +24,18 @@ const stop = (text: string) => `${text.trim().replace(/\.$/, '')}.`;
 const client = (l: DeadlineLine) => l.companyName || l.clientName || 'Company not set';
 
 /** Who does the work and how far it is. The dates line below says the rest. */
-function why(l: DeadlineLine): string {
-  const h = l.holder, does = l.assignee?.name ?? null;
+function why(l: DeadlineLine, today: string): string {
+  const h = l.holder, c = l.closing, does = l.assignee?.name ?? null;
   const held = h?.holderName ? `Held by ${h.holding ? 'you' : h.holderName}.` : 'Nobody needs to act.';
   if (!h) return held;
+  if (c?.filed) return `${held} ${c.filed.byName ?? 'Somebody who has left'} filed it.${c.due ? ` The check is due ${c.due <= today ? 'today' : `by ${dmy(c.due)}`}.` : ''}`;
+  if (c?.stopAsked) return `${held} ${c.stopAsked.byName ?? 'Somebody who has left'} asks to stop it. ${c.stopAsked.reason ?? ''}`;
   if (h.ask) return `${held} ${h.ask.byName ?? 'Somebody who has left'} asks for ${dmy(h.ask.day)}${l.deadline?.proposedDate ? ` instead of ${dmy(l.deadline.proposedDate)}` : ''}. ${h.ask.reason}`;
+  if (c?.sentBack) return [held, does && !h.byAssignee && `${does} does the work.`, `The filing was sent back: ${c.sentBack}`].filter(Boolean).join(' ');
   return [
     held,
     !l.inProcess ? 'Process has not accepted the case yet.' : !does ? 'Nobody does the work yet.' : !h.byAssignee && `${does} does the work.`,
+    l.state === 'PAST_ACTUAL' && 'No filing is recorded.',
     l.processStatus === 'NOT_STARTED' && 'Not started.',
     l.total > 0 && (l.received === l.total ? 'All papers are here.' : `${l.received} of ${l.total} paper${l.total === 1 ? '' : 's'}.`),
     does && (l.assignee!.silentSince ? `${does} has not answered since ${dmy(l.assignee!.silentSince)}.` : !h.accepted && `${does} has not pressed “I have it” yet.`),
@@ -40,13 +45,17 @@ function why(l: DeadlineLine): string {
   ].filter(Boolean).join(' ');
 }
 
-function decided({ decision: d }: DeadlineLine): string {
+function decided({ decision: d, holder }: DeadlineLine): string {
   if (d?.kind === 'NEXT_STEP') return `${d.text}, on ${dmy(d.day!)}`;
   if (d?.kind === 'GIVEN') return `given to ${d.toName ?? 'somebody who has left'}`;
   if (d?.kind === 'DATED') return `Actual Date ${dmy(d.actualDate!)}`;
   if (d?.kind === 'PROPOSED_CHANGED' && d.proposedDate) return `Proposed Date moved to ${dmy(d.proposedDate)}`;
   if (d?.kind === 'ACTUAL_CHANGED') return `Actual Date is now ${dmy(d.actualDate!)}`;
   if (d?.kind === 'DAYS_REFUSED') return `no more days. ${d.text}`;
+  if (d?.kind === 'FILED') return `filed, number ${d.number}. ${holder?.holderName ?? 'Somebody else'} checks it`;
+  if (d?.kind === 'SENT_BACK') return `sent back. ${d.text}`;
+  if (d?.kind === 'STOP_REFUSED') return `kept open. ${d.text}`;
+  if (d?.kind === 'NEW_ROUND') return `new round, Actual Date ${dmy(d.actualDate!)}`;
   if (d?.kind === 'ACCEPTED') return `${d.who ?? 'the person who does the work'} has it`;
   return 'somebody worked on it today';
 }
@@ -59,7 +68,7 @@ function keepPlaces(before: DeadlineLine[], now: DeadlineLine[], keep: (l: Deadl
   return [...kept, ...now.filter(l => !known.has(l.selectionId))];
 }
 
-type Open = { what: 'assign' | 'dates' | 'change' | 'history'; line: DeadlineLine };
+type Open = { what: 'assign' | 'dates' | 'change' | 'history' | ClosingStep; line: DeadlineLine };
 
 /** The list of the day: what needs a decision, what comes, what has no date, what is finished. */
 export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAssign: boolean; /** Sees every Documentation case too. */ documentation: boolean; onOpenCase: (caseId: string) => void }) {
@@ -98,22 +107,27 @@ export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAs
   };
 
   const row = (l: DeadlineLine) => {
-    const isDone = l.state === 'COMPLETED', id = l.selectionId, called = `${l.componentName}, ${client(l)}`;
+    const isDone = isOver(l.state), id = l.selectionId, called = `${l.componentName}, ${client(l)}`;
     const words = said(id) ?? (list === 'decide' && l.decided ? decided(l) : null);
-    const [label, tone] = l.state === 'COMPLETED' ? ['Completed', 'good'] : STATE_WORDS[l.state];
+    const [label, tone] = stateWords(l.state, l.closing);
     const reach = l.inProcess || documentation;
     const button = (text: string, kind: string, press: () => void, more: object = {}) => <button key={text} type="button" className={`btn btn-${kind} dl-small`} aria-label={`${text}: ${called}`} onClick={press} {...more}>{text}</button>;
     const show = (what: Open['what']) => () => setOpen({ what, line: l });
     const step = (text: string, kind: string) => button(text, kind, () => setStepOf(stepOf === id ? null : id), { 'aria-expanded': stepOf === id });
-    const main = !canAssign ? null
+    // A check or an answer waits for one person, whatever else they may do.
+    const turn = l.closing?.filed ? (l.holder?.holding ? 'check' : 'other') : l.closing?.stopAsked ? (l.closing.stopAsked.myTurn ? 'agree' : 'other') : null;
+    const must = turn === 'agree' || !!l.holder?.ask, late = l.state === 'PAST_ACTUAL';
+    const main = turn === 'check' ? button('Check filing', 'primary', show('check')) : turn === 'agree' ? button('Answer request', 'primary', show('agree'))
+      : turn || !canAssign ? null
       : l.holder?.ask ? button('Answer request', 'primary', show('change'))
       : !l.deadline ? button('Enter date', 'primary', show(l.inProcess ? 'assign' : 'dates'))
       : l.closedDay || !l.inProcess ? button('Change dates', 'primary', show('change'))
+      : late || (l.total > 0 && l.received === l.total) ? button('Enter filing', 'primary', show('file'))
       : button('Give to…', 'primary', show('assign'));
     const acts = isDone || !reach ? null
-      : words ? (l.decision?.kind === 'NEXT_STEP' || said(id)) && !l.holder?.ask && step('Change', 'ghost')
-      : list === 'soon' ? canAssign && <>{button('Change dates', 'ghost', show('change'))}{l.inProcess && button(l.assignee ? 'Reassign' : 'Assign', 'ghost', show('assign'))}</>
-      : <>{main}{!l.holder?.ask && step('Next step', main ? 'secondary' : 'primary')}</>;
+      : words ? turn && turn !== 'other' && !said(id) ? main : (l.decision?.kind === 'NEXT_STEP' || said(id)) && !must && step('Change', 'ghost')
+      : list === 'soon' && !turn ? canAssign && <>{button('Change dates', 'ghost', show('change'))}{l.inProcess && button(l.assignee ? 'Reassign' : 'Assign', 'ghost', show('assign'))}</>
+      : <>{main}{!must && step('Next step', main ? 'secondary' : 'primary')}{canAssign && !turn && (late || !l.deadline) && !l.holder?.ask && button('Stop', 'ghost', show('stop'))}</>;
     return (
       <li key={id}>
         <div className="dl-line">
@@ -123,13 +137,13 @@ export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAs
               <button type="button" aria-label={`History of ${l.componentName}`} onClick={show('history')}>{l.componentName}</button>
               <span> · <button type="button" onClick={() => onOpenCase(l.caseId)}>{client(l)}</button></span>
             </div>
-            <p className="dl-why">{why(l)}</p>
+            <p className="dl-why">{why(l, cal.today)}</p>
           </div>
           <div className="dl-acts">{acts}</div>
         </div>
         {words && <p className="dl-done">Decided: {words}</p>}
         {stepOf === id && <NextStepForm selectionId={id} deadline={l.deadline} cal={cal} onStale={refresh} onDone={(text, day) => { toast.success(`Next step saved for ${dmy(day)}`); done(l, `${text}, on ${dmy(day)}`); }} />}
-        <DeadlineDates deadline={l.deadline} cal={cal} done={isDone} bare />
+        <DeadlineDates deadline={l.deadline} cal={cal} done={l.state === 'COMPLETED'} closing={l.closing} bare />
       </li>
     );
   };
@@ -176,11 +190,16 @@ export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAs
 
       {open?.what === 'history' && (
         <ComponentHistoryModal selectionId={open.line.selectionId} name={`${open.line.componentName} · ${client(open.line)}`} onClose={() => setOpen(null)}
-          now={{ deadline: open.line.deadline, cal, holder: open.line.holder, assigneeName: open.line.assignee?.name ?? null, done: open.line.state === 'COMPLETED' }} />
+          now={{ deadline: open.line.deadline, cal, holder: open.line.holder, assigneeName: open.line.assignee?.name ?? null, done: open.line.state === 'COMPLETED', closing: open.line.closing }} />
       )}
       {open?.what === 'change' && open.line.deadline && (
         <ChangeDatesModal selectionId={open.line.selectionId} name={`${open.line.componentName} · ${client(open.line)}`} deadline={open.line.deadline} cal={cal} ask={open.line.holder?.ask}
+          onStop={open.line.closing?.stopAsked ? undefined : () => setOpen({ what: 'stop', line: open.line })}
           onClose={() => setOpen(null)} onStale={() => { setOpen(null); refresh(); }} onDone={(words, now) => done(open.line, words, now && dated(now))} />
+      )}
+      {open && (open.what === 'file' || open.what === 'check' || open.what === 'stop' || open.what === 'agree') && (
+        <ClosingWindow what={open.what} cal={cal} onClose={() => setOpen(null)} onStale={refresh} onDone={words => done(open.line, words)}
+          part={{ selectionId: open.line.selectionId, name: `${open.line.componentName} · ${client(open.line)}`, deadline: open.line.deadline, closing: open.line.closing, received: open.line.received, total: open.line.total }} />
       )}
       {open?.what === 'dates' && (
         <EnterDatesModal selectionId={open.line.selectionId} name={[open.line.componentName, client(open.line), open.line.caseNumber].filter(Boolean).join(' · ')} cal={cal}

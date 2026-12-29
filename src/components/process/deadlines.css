@@ -1,7 +1,7 @@
 /* The two dates of a component. Colours read at 4.5:1 on both themes, which the shared warning colour does not. */
-:root { --dl-late: #b91c1c; --dl-warn: #92400e; --dl-good: #047857; }
-[data-theme='dark'] { --dl-late: #f87171; --dl-warn: #fbbf24; --dl-good: #34d399; }
-.dl-late { color: var(--dl-late); } .dl-warn { color: var(--dl-warn); } .dl-good { color: var(--dl-good); } .dl-calm { color: var(--text-secondary); }
+:root { --dl-late: #b91c1c; --dl-warn: #92400e; --dl-good: #047857; --dl-info: #1d4ed8; }
+[data-theme='dark'] { --dl-late: #f87171; --dl-warn: #fbbf24; --dl-good: #34d399; --dl-info: #7cb0ff; }
+.dl-late { color: var(--dl-late); } .dl-warn { color: var(--dl-warn); } .dl-good { color: var(--dl-good); } .dl-calm { color: var(--text-secondary); } .dl-info { color: var(--dl-info); }
 .dl-dates { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; margin-top: 6px; padding-left: 22px; }
 .dl-ours { min-width: 0; font-size: 13px; line-height: 18px; color: var(--text-secondary); }
 .dl-dates b { font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
@@ -28,6 +28,10 @@
 .dl-hist li { display: grid; grid-template-columns: 132px 1fr; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border-light); font-size: 13px; line-height: 19px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .dl-hist b { color: var(--text-primary); font-weight: 600; }
 
+.dl-facts { margin: 0 0 14px; font-size: 13px; line-height: 19px; }
+.dl-facts > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border-light); }
+.dl-facts dt { color: var(--text-secondary); } .dl-facts dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
+.dl-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .dl-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .dl-note { display: block; font-size: 12px; line-height: 16px; color: var(--text-secondary); }
 .dl-note.dl-warn { color: var(--dl-warn); }

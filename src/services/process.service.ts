@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import type { ActivityCounts } from './lead-activity.service';
-import type { DocCase, ProcessReturnReason, MyComponentRow, ComponentDetail, ComponentWriteResult, NewDates, DeadlineView, DeadlineHistoryLine, DeadlineList, DeadlineListName, HoldView, OfficeCalendar } from '../types';
+import type { DocCase, ProcessReturnReason, MyComponentRow, ComponentDetail, ComponentWriteResult, NewDates, DeadlineView, DeadlineHistoryLine, DeadlineList, DeadlineListName, HoldView, OfficeCalendar, ClosingFacts } from '../types';
 
 function unwrap<T>(res: { data: { data?: T; success?: boolean } & T }): T {
   const d = res.data;
@@ -82,6 +82,7 @@ export const processKeys = {
   myComponents: () => ['process-my-components'] as const,
   component: (id: string) => ['process-component', id] as const,
   componentHistory: (id: string) => ['process-component-history', id] as const,
+  closing: (id: string, number: string) => ['process-closing', id, number] as const,
   deadlines: (list: DeadlineListName, page: number) => ['process-deadlines', list, page] as const,
   calendar: () => ['process-calendar'] as const,
   activities: (caseId: string) => ['process-activities', caseId] as const,
@@ -91,7 +92,7 @@ export const processKeys = {
 // Every view of component data (Process case/queue, component detail, My components, Doc case):
 // one helper so a component write anywhere refreshes all of them.
 export function invalidateComponentData(qc: QueryClient) {
-  return Promise.all([['process-case'], ['process-cases'], ['process-component'], ['process-component-history'], ['process-deadlines'], processKeys.myComponents(), ['doc-case']]
+  return Promise.all([['process-case'], ['process-cases'], ['process-component'], ['process-component-history'], ['process-closing'], ['process-deadlines'], processKeys.myComponents(), ['doc-case']]
     .map(queryKey => qc.invalidateQueries({ queryKey })));
 }
 
@@ -171,6 +172,26 @@ export const processService = {
   },
   async refuseMoreDays(selectionId: string, reason: string): Promise<HoldView> {
     return unwrap(await api.post(`/api/v1/process/components/${selectionId}/more-days/refuse`, { reason }));
+  },
+
+  // The end of a component: filed and checked by somebody else, or stopped with a second person.
+  async closing(selectionId: string, number: string): Promise<ClosingFacts> {
+    return unwrap(await api.get(`/api/v1/process/components/${selectionId}/closing`, { params: number ? { number } : {} }));
+  },
+  async filingUploadUrl(selectionId: string, file: { fileName: string; contentType: string; fileSizeBytes: number }): Promise<{ uploadUrl: string; uploadId: string }> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/filing/upload-url`, file));
+  },
+  async enterFiling(selectionId: string, body: { number: string; filedOn: string; uploadId: string; fileName: string }): Promise<{ filingId: string; holderName: string | null }> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/filing`, body));
+  },
+  async checkFiling(selectionId: string, body: { filingId: string; right: boolean; wrong?: string }): Promise<{ right: boolean; holderName: string | null }> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/filing/check`, body));
+  },
+  async askToStop(selectionId: string, reason: string): Promise<{ stopId: string; answererName: string | null }> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/stop`, { reason }));
+  },
+  async answerStop(selectionId: string, body: { stopId: string; agree: boolean; refusal?: string }): Promise<{ stopped: boolean }> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/stop/answer`, body));
   },
 
   async deadlineList(list: DeadlineListName, page: number): Promise<DeadlineList> {

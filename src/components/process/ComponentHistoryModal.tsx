@@ -5,7 +5,7 @@ import { processKeys, processService } from '../../services/process.service';
 import { extractApiError } from '../../utils/extractApiError';
 import { DeadlineDates } from './DeadlineDates';
 import { dmy } from '../../domain/deadline';
-import type { DeadlineHistoryLine, DeadlineView, HoldView, OfficeCalendar } from '../../types';
+import type { ClosingView, DeadlineHistoryLine, DeadlineView, HoldView, OfficeCalendar } from '../../types';
 
 const when = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
@@ -36,6 +36,13 @@ function words(l: DeadlineHistoryLine): string {
   if (l.kind === 'NEXT_STEP') return `next step: ${l.text}, on ${dmy(l.day!)}.`;
   if (l.kind === 'DAYS_ASKED') return `asked for ${dmy(l.day!)} as Proposed Date.${reason}`;
   if (l.kind === 'DAYS_REFUSED') return `said no to ${dmy(l.day!)}.${reason}`;
+  if (l.kind === 'FILED') return `filed it: number ${l.number}, dated ${dmy(l.filedOn!)}, proof ${l.file}.`;
+  if (l.kind === 'CHECKED') return `checked number ${l.number} on the government site: right. ${l.late ? 'Completed late' : 'Completed'}.`;
+  if (l.kind === 'SENT_BACK') return `sent the filing back. Number ${l.number}. Wrong: ${stop(l.reason ?? '')}`;
+  if (l.kind === 'STOP_ASKED') return `asked to stop it.${reason}`;
+  if (l.kind === 'STOP_AGREED') return `agreed to stop it.${reason}`;
+  if (l.kind === 'STOP_REFUSED') return `did not agree to stop it.${reason}`;
+  if (l.kind === 'NEW_ROUND') return `started round ${l.round}.${datesOf(l)}`;
   if (l.kind === 'GIVEN') return `gave it to ${l.toName ?? 'somebody who has left'}.${l.fromName ? ` Before: ${l.fromName}.` : ''}${datesOf(l)}`;
   return `set the dates.${datesOf(l)}`;
 }
@@ -44,7 +51,7 @@ function words(l: DeadlineHistoryLine): string {
 export function ComponentHistoryModal({ selectionId, name, now, onClose }: {
   selectionId: string; name: string; onClose: () => void;
   /** How it stands today, above the lines. */
-  now?: { deadline?: DeadlineView | null; cal: OfficeCalendar; holder?: HoldView | null; assigneeName: string | null; done: boolean };
+  now?: { deadline?: DeadlineView | null; cal: OfficeCalendar; holder?: HoldView | null; assigneeName: string | null; done: boolean; closing?: ClosingView | null };
 }) {
   const { data, isLoading, error, refetch } = useQuery({ queryKey: processKeys.componentHistory(selectionId), queryFn: () => processService.componentHistory(selectionId) });
   return (
@@ -52,8 +59,8 @@ export function ComponentHistoryModal({ selectionId, name, now, onClose }: {
       <p className="dl-hint" style={{ margin: '0 0 8px' }}>{name}</p>
       {now && (
         <div className="dl-now" style={{ paddingBottom: 12, borderBottom: '1px solid var(--border-medium)' }}>
-          <DeadlineDates deadline={now.deadline} cal={now.cal} done={now.done} />
-          <p className="dl-hint" style={{ fontSize: 13 }}>{[now.holder?.holderName ? `Held by ${now.holder.holderName}` : 'Nobody needs to act', now.assigneeName && `${now.assigneeName} ${now.done ? 'did' : 'does'} the work`].filter(Boolean).join('. ')}.</p>
+          <DeadlineDates deadline={now.deadline} cal={now.cal} done={now.done} closing={now.closing} />
+          <p className="dl-hint" style={{ fontSize: 13 }}>{[now.holder?.holderName ? `Held by ${now.holder.holderName}` : 'Nobody needs to act', now.assigneeName && `${now.assigneeName} ${now.done || now.closing?.stopped ? 'did' : 'does'} the work`].filter(Boolean).join('. ')}.</p>
         </div>
       )}
       {isLoading ? <LoadingRows rows={4} />

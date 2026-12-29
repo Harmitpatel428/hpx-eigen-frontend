@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { DeadlineDates } from './DeadlineDates';
+import type { ClosingView } from '../../types';
 
 afterEach(cleanup);
 const cal = { safety: { suggested: 5, minimum: 3 }, today: '2027-01-18', workingWeekdays: [1, 2, 3, 4, 5], holidays: [{ date: '2027-01-26', name: 'Republic Day' }] };
@@ -29,6 +30,24 @@ describe('the two dates under a component', () => {
     const text = say();
     expect(text).toContain('Undated · No Proposed Date until the Actual Date is known');
     expect(text).toContain('GovernmentNo Actual Date');
+  });
+
+  const over = (closing: ClosingView, d: [string, string | null] | null = ['2027-01-29', '2027-01-21'], done = false) =>
+    render(<DeadlineDates cal={cal} done={done} closing={closing} deadline={d && { actualDate: d[0], proposedDate: d[1], version: 1 }} />).container.textContent;
+  const filed = { on: '2027-01-25', number: 'GJ-SAMPLE-001', byName: 'Ravi Kumar', mine: false, late: false };
+  it('filed: the number, and the clock of the government goes on', () => {
+    expect(over({ filed, due: '2027-01-26' })).toBe('Filed, to be checked · Filed 25/01/2027, number GJ-SAMPLE-001GovernmentActual Date 29/01/2027, 8 office days');
+    expect(over({ filed }, ['2027-01-15', '2027-01-08'])).toContain('Actual Date 15/01/2027, passed');
+  });
+  it('completed, completed late, and finished before the firm had deadlines', () => {
+    expect(over({ filed, checkedByName: 'Meera Shah', round: 1 }, undefined, true)).toBe('Completed · Filed 25/01/2027, number GJ-SAMPLE-001. Checked by Meera Shah.GovernmentActual Date 29/01/2027');
+    expect(over({ filed: { ...filed, late: true }, checkedByName: 'Meera Shah', round: 1 }, undefined, true)).toMatch(/^Completed late · Filed/);
+    expect(over({ beforeChecks: true, round: 1 }, null, true)).toBe('Completed before deadline checks');
+    expect(over({ beforeChecks: true, round: 1 }, ['2027-01-29', '2027-01-21'], true)).toBe('Completed before deadline checksGovernmentActual Date 29/01/2027');
+  });
+  it('stopped: the reason and who agreed; after the Actual Date it says so', () => {
+    expect(over({ stopped: { reason: 'The client withdrew.', agreedByName: 'Anand Joshi', late: false }, round: 1 })).toBe('Stopped · The client withdrew. Agreed by Anand Joshi.GovernmentActual Date 29/01/2027');
+    expect(over({ stopped: { reason: 'The client withdrew', agreedByName: 'Anand Joshi', late: true }, round: 1 }, null)).toBe('Stopped · After the Actual Date. The client withdrew. Agreed by Anand Joshi.');
   });
 
   it('a completed component shows its dates without counting on', () => {

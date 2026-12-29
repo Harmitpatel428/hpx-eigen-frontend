@@ -61,6 +61,8 @@ it('reads as sentences', () => {
   expect(read('MANDATE_EXPIRED_BATCH', null)).toBe('The system closed mandate links that ran out');
   expect(read('COMPONENT_DEADLINE_SET', 'Asha Rao', 'Indus Traders')).toBe('Asha Rao set the dates of a part of Indus Traders');
   expect(read('COMPONENT_DEADLINE_CHANGED', 'Asha Rao', 'Indus Traders')).toBe('Asha Rao changed the dates of a part of Indus Traders');
+  expect(read('COMPONENT_FILING_CHECKED', 'Asha Rao', 'Indus Traders')).toBe('Asha Rao checked the filing of a part of Indus Traders');
+  expect(read('PROCESS_CASE_REOPENED', 'Asha Rao', 'Indus Traders')).toBe('Asha Rao opened the file of Indus Traders again in Process');
   expect(read('SOMETHING_NEW', null, 'Indus Traders')).toBe('The system something new Indus Traders');
 });
 

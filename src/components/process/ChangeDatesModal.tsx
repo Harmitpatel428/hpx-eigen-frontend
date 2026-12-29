@@ -16,6 +16,8 @@ interface Props {
   cal: OfficeCalendar;
   /** Somebody asks for a later Proposed Date: saving a date is the yes. */
   ask?: HoldView['ask'];
+  /** "Will not be filed". Absent while somebody already asks to stop it. */
+  onStop?: () => void;
   onClose: () => void;
   /** The save was refused: what is on screen may be old. */
   onStale: () => void;
@@ -24,7 +26,7 @@ interface Props {
 }
 type Said = { say: string; tone?: 'bad' | 'wait' | 'ok'; ok?: boolean };
 
-export function ChangeDatesModal({ selectionId, name, deadline: d, cal, ask, onClose, onStale, onDone }: Props) {
+export function ChangeDatesModal({ selectionId, name, deadline: d, cal, ask, onStop, onClose, onStale, onDone }: Props) {
   const id = useId();
   const noFit = !suggestProposed(d.actualDate, cal);
   const [which, setWhich] = useState<'proposed' | 'actual'>(noFit ? 'actual' : 'proposed');
@@ -122,7 +124,8 @@ export function ChangeDatesModal({ selectionId, name, deadline: d, cal, ask, onC
         <textarea id={`${id}w`} className="input" rows={2} maxLength={300} style={{ height: 'auto', padding: '8px 12px' }} value={reason} onChange={e => setReason(e.target.value)} />
       </div>
       <p id={`${id}say`} className="dl-say" data-tone={tone} role="status">{say}</p>
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+      <div className="dl-foot">
+        {onStop && <button type="button" className="btn btn-ghost" style={{ marginRight: 'auto' }} onClick={onStop}>Will not be filed</button>}
         <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
         {ask && (
           <button type="button" className="btn btn-secondary" disabled={!reason.trim() || busy} onClick={() => refuse.mutate()}>

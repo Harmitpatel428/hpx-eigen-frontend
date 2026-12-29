@@ -8,6 +8,7 @@ import { leadService } from '../services/lead.service';
 import { leadContactsService } from '../services/lead-contacts.service';
 import { waChannelsService } from '../services/wa-channels.service';
 import { handoffService } from '../services/handoff.service';
+import { toast } from '../components/notifications/notify';
 import type { DocCase, DocCasePolicyAssignment } from '../types';
 
 // Mandate as the 3rd tab + Overview policies & components summary.
@@ -22,7 +23,7 @@ vi.mock('../auth/context/AuthContext', () => ({
 // Stub MandateSection so we can assert WHERE it renders without its own queries.
 vi.mock('../components/mandate/MandateSection', () => ({ MandateSection: () => <div>MANDATE_MARKER</div> }));
 vi.mock('../services/documentation.service', () => ({
-  documentationService: { getCase: vi.fn(), listCases: vi.fn(), getDashboardKPIs: vi.fn(), listPresets: vi.fn() },
+  documentationService: { getCase: vi.fn(), listCases: vi.fn(), getDashboardKPIs: vi.fn(), listPresets: vi.fn(), closeCaseWithoutDocs: vi.fn(), managerOverride: vi.fn() },
 }));
 vi.mock('../services/lead.service', () => ({ leadService: { findById: vi.fn() } }));
 vi.mock('../services/lead-contacts.service', () => ({ leadContactsService: { list: vi.fn() } }));
@@ -132,5 +133,23 @@ describe('CaseDetailPanel — Mandate tab + Overview policies summary', () => {
     await screen.findByRole('tab', { name: 'Mandate' });
     expect(screen.queryByText('Policies & components')).toBeNull();
     expect(screen.queryByText('Aatmanirbhar Bharat 2022')).toBeNull();
+  });
+});
+
+describe('a refusal says why', () => {
+  const why = 'Acme Inc still has 1 open component: Electricity Duty (held by Meera Shah).';
+  const no = { isAxiosError: true, response: { status: 422, data: { message: why } } };
+  it('"Close Without Docs" and "Manager Override" show the sentence of the server', async () => {
+    setup();
+    vi.mocked(documentationService.closeCaseWithoutDocs).mockRejectedValue(no);
+    vi.mocked(documentationService.managerOverride).mockRejectedValue(no);
+    fireEvent.click(await screen.findByRole('button', { name: 'Close Without Docs' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close Case' }));
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(why));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' }).at(-1)!);
+    fireEvent.click(screen.getByRole('button', { name: 'Manager Override' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /reason/i }), { target: { value: 'Papers are here' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Override' }));
+    expect(await screen.findByText(why)).toBeTruthy();
   });
 });

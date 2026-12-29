@@ -1225,7 +1225,7 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
       invalidate();
       qc.invalidateQueries({ queryKey: ['doc-dashboard'] });
     },
-    onError: () => toast.error('Failed to close case'),
+    onError: err => toast.error(extractApiError(err).message),
   });
 
   const reopenMutation = useMutation({
@@ -2012,7 +2012,7 @@ function CaseDetailPanel({ caseId, onClose, autoOpenMandateSend }: { caseId: str
           onClose={() => setShowOverrideDialog(false)}
           onConfirm={(reason) => overrideMutation.mutate(reason, { onSuccess: () => setShowOverrideDialog(false) })}
           submitting={overrideMutation.isPending}
-          error={overrideMutation.isError ? 'Manager override failed. Please try again.' : null}
+          error={overrideMutation.isError ? extractApiError(overrideMutation.error).message : null}
         />
       )}
       {showTransfer && (

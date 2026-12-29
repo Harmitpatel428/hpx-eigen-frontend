@@ -226,6 +226,15 @@ describe('ProcessQueuePage', () => {
       expect(screen.getByRole('tab', { name: /^Deadlines/ }).getAttribute('aria-selected')).toBe('true');
       expect(screen.getByTestId('department-summary').textContent).toContain('1 needs a decision today · 1 past the Actual Date · 1 undated');
     });
+    it('a case that still has open components: the window lists them instead of a message', async () => {
+      granted = [...granted, 'process:case:complete'];
+      vi.mocked(processService.listCases).mockResolvedValue({ cases: [{ ...aCase, status: 'TRANSFERRED_TO_PROCESS', processHandoffState: 'ACCEPTED', nearest: near }], counts: COUNTS, deadlines: true } as never);
+      vi.mocked(processService.complete).mockRejectedValueOnce({ isAxiosError: true, response: { status: 422, data: { code: 'COMPONENTS_OPEN', message: 'x', details: { open: [{ selectionId: 'a', componentName: 'Interest', clientName: 'Rao Exports', state: 'DUE_SOON', holderName: 'Meera Shah' }] } } } });
+      renderPage();
+      fireEvent.click(await screen.findByRole('button', { name: 'Complete' }));
+      expect((await screen.findByRole('dialog', { name: 'This case cannot be completed yet' })).textContent).toContain('InterestDue soon. Held by Meera Shah');
+      expect(toast.error).not.toHaveBeenCalled();
+    });
     it('firm off: no tab, no column, no question about deadlines', async () => {
       renderPage();
       await screen.findByText('Rao Exports');
@@ -752,6 +761,28 @@ describe('ProcessQueuePage', () => {
       ])('panel: no box when %s', async (_, over) => {
         const p = await open({ holder: hold(over) });
         expect(p.queryByLabelText('What happens next?')).toBeNull();
+      });
+      it('panel: "Enter filing" beside the first step; none without an Actual Date; never "Mark complete"', async () => {
+        let p = await open({ holder: fresh });
+        expect(p.getByRole('button', { name: 'Enter filing' }).className).toContain('btn-secondary');
+        cleanup(); p = await open({ processStatus: 'IN_PROGRESS' });
+        expect(p.getByRole('button', { name: 'Enter filing' }).className).toContain('btn-primary');
+        expect(p.queryByRole('button', { name: 'Mark complete' })).toBeNull();
+        cleanup(); p = await open({ deadline: null, processStatus: 'IN_PROGRESS' });
+        expect(p.queryByRole('button', { name: /Enter filing|Mark complete/ })).toBeNull();
+      });
+      it('panel: filed, finished and stopped say so and have nothing to press', async () => {
+        const filed = { on: '2027-01-05', number: 'GJ-1', byName: 'Me Exec', mine: true, late: false }, none = /Enter filing|Start work|Reopen|Ask for more|I have it/;
+        let p = await open({ processStatus: 'IN_PROGRESS', closing: { filed, due: '2027-01-06' }, holder: hold({ holding: false, byAssignee: false, holderName: 'Meera Shah' }) });
+        expect(p.getByText('You filed it. Meera Shah checks it. Filed 05/01/2027, number GJ-1.')).toBeTruthy();
+        expect(p.getByText('Filed')).toBeTruthy();
+        expect(p.queryByRole('button', { name: none })).toBeNull();
+        cleanup(); p = await open({ processStatus: 'COMPLETED', holder: null, closing: { filed, checkedByName: 'Meera Shah', round: 1 } });
+        expect(p.getByText('Filed 05/01/2027, number GJ-1. Checked by Meera Shah.')).toBeTruthy();
+        expect(p.queryByRole('button', { name: none })).toBeNull();
+        cleanup(); p = await open({ holder: null, closing: { stopped: { reason: 'Withdrew', agreedByName: 'Anand', late: false }, round: 1 } });
+        expect(p.getByText('Stopped. Withdrew')).toBeTruthy();
+        expect(p.queryByRole('button', { name: none })).toBeNull();
       });
       it('panel: a refusal shows its reason; no history and no manager’s word for staff', async () => {
         const p = await open({ holder: hold({ refused: 'Visit the bank' }) });

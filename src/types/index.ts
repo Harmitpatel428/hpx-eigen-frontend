@@ -664,6 +664,7 @@ export interface MyComponentRow {
   /** Only while the firm has deadlines switched on. */
   deadline?: DeadlineView | null;
   holder?: HoldView | null;
+  closing?: ClosingView | null;
 }
 export interface ComponentDetail {
   selectionId: string;
@@ -687,6 +688,7 @@ export interface ComponentDetail {
   /** Only while the firm has deadlines switched on. */
   deadline?: DeadlineView | null;
   holder?: HoldView | null;
+  closing?: ClosingView | null;
   calendar?: OfficeCalendar;
 }
 export interface SelectedPolicyComponent {
@@ -711,7 +713,7 @@ export interface DeadlineView {
   version: number;
 }
 /** null or absent while the firm has deadlines switched off. */
-export interface CaseDeadlines extends OfficeCalendar { bySelection: Record<string, DeadlineView>; holders: Record<string, HoldView> }
+export interface CaseDeadlines extends OfficeCalendar { bySelection: Record<string, DeadlineView>; holders: Record<string, HoldView>; closing?: Record<string, ClosingView> }
 /** Who has to act on a component now, as this reader may see it. `step` only for who sees every case. */
 export interface HoldView {
   holderName: string | null;
@@ -723,7 +725,31 @@ export interface HoldView {
   refused: string | null;
   step?: { text: string; day: string } | null;
 }
+/** What was filed or stopped in the present round. Only what applies is there. */
+export interface ClosingView {
+  filed?: { on: string; number: string; byName: string | null; mine: boolean; late: boolean };
+  checkedByName?: string | null;
+  due?: string | null;   // the day by which it has to be checked
+  round?: number;        // only on what is over
+  sentBack?: string;
+  beforeChecks?: true;   // finished before the firm had deadlines
+  stopped?: { reason: string; agreedByName: string | null; late: boolean };
+  /** `reason` only for who sees every case. */
+  stopAsked?: { reason: string | null; byName: string | null; answererName: string | null; myTurn: boolean };
+}
+/** What the windows to file, check and stop show. */
+export interface ClosingFacts {
+  secondName: string | null; // who checks a filing of the reader
+  agreesName: string | null; // who agrees to a stop
+  checkBy: string;
+  filing: { id: string; number: string; filedOn: string; byName: string | null; mine: boolean; file: string } | null;
+  stop: { id: string; reason: string; byName: string | null; mine: boolean } | null;
+  /** Another component with the same number; 'OTHER' when the reader may not know which. */
+  usedOn: { componentName: string; clientName: string } | 'OTHER' | null;
+}
+export interface OpenComponent { selectionId: string; componentName: string; clientName: string; state: ComponentState; holderName: string | null }
 export type DeadlineState = 'PAST_ACTUAL' | 'PAST_PROPOSED' | 'DUE_SOON' | 'UNDATED' | 'NOT_DUE';
+export type ComponentState = DeadlineState | 'FILED' | 'COMPLETED' | 'STOPPED';
 export interface DeadlineLine {
   selectionId: string;
   caseId: string;
@@ -733,7 +759,8 @@ export interface DeadlineLine {
   companyName: string | null;
   clientName: string;
   inProcess: boolean;
-  state: DeadlineState | 'COMPLETED';
+  state: ComponentState;
+  closing?: ClosingView | null;
   processStatus: ComponentProcessStatus;
   assignee: { id: string; name: string | null; silentSince: string | null } | null;
   deadline: DeadlineView | null;
@@ -744,7 +771,7 @@ export interface DeadlineLine {
   closedDay: boolean;     // the office is closed on the Proposed Date
   yearConfirmed: boolean; // the holidays of the year of the Actual Date
   decided: boolean;
-  decision: { kind: string; who: string | null; toName: string | null; text: string | null; day: string | null; actualDate: string | null; proposedDate: string | null } | null;
+  decision: { kind: string; who: string | null; toName: string | null; text: string | null; number?: string | null; day: string | null; actualDate: string | null; proposedDate: string | null } | null;
 }
 export type DeadlineListName = 'decide' | 'soon' | 'undated' | 'closed';
 export interface DeadlineList {
@@ -762,10 +789,15 @@ export interface DeadlineList {
   calendar: OfficeCalendar;
   lines: DeadlineLine[];
 }
-export interface NearestDeadline { componentName: string; state: DeadlineState; actualDate: string | null; proposedDate: string | null; more: number }
+export interface NearestDeadline { componentName: string; state: ComponentState; actualDate: string | null; proposedDate: string | null; more: number }
 export interface NewDates { actualDate: string; proposedDate: string | null; source: string; noRoomReason?: string }
 export interface DeadlineHistoryLine {
   id: string;
+  round?: number;
+  number?: string;
+  filedOn?: string;
+  file?: string;
+  late?: boolean;
   at: string;
   kind: string;
   who: string | null;

@@ -1,12 +1,15 @@
 import type { ReactNode } from 'react';
 import { countOffice, days, dmy, untilWords } from '../../domain/deadline';
-import type { DeadlineView, HoldView, OfficeCalendar } from '../../types';
+import type { ClosingView, DeadlineView, HoldView, OfficeCalendar } from '../../types';
 
 /** The one thing the person who does the work must know. Nothing when they hold it and all is normal. */
-export function myNote(h: HoldView | null | undefined): ReactNode {
+export function myNote(h: HoldView | null | undefined, c?: ClosingView | null): ReactNode {
   if (!h) return null;
+  if (c?.filed) return `${c.filed.mine ? 'You' : c.filed.byName ?? 'Somebody who has left'} filed it. ${h.holderName ?? 'Somebody else'} checks it.`;
+  if (c?.sentBack) return <><b className="dl-warn">Sent back:</b> {c.sentBack}</>;
   const held = h.holding ? null : `${h.holderName ?? 'Somebody else'} holds this now. `;
   if (!h.accepted) return held ? `${held}Press “I have it” to say that you do the work.` : <><b className="dl-warn">New for you.</b> Press “I have it”{h.answerBy ? ` ${untilWords(h.answerBy)}` : ''}.</>;
+  if (c?.stopAsked) return `${c.stopAsked.byName ?? 'Somebody who has left'} asks to stop it. ${c.stopAsked.answererName ?? 'Nobody'} has not answered yet.`;
   if (h.ask) return `You asked for ${dmy(h.ask.day)}. ${h.ask.answererName ?? 'Your manager'} has not answered yet.`;
   if (h.refused) return <><b className="dl-warn">No more days.</b> {h.refused}</>;
   return held && `${held}You still do the work.`;

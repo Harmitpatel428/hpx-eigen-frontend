@@ -3,7 +3,7 @@
  * A copy of the server's src/domain/deadline.ts, for an answer while typing; the server decides.
  * Both run against the same deadline.cases.json. Days are 'YYYY-MM-DD' and sort as text.
  */
-import type { DeadlineView, NewDates, OfficeCalendar } from '../types';
+import type { ClosingView, ComponentState, DeadlineState, DeadlineView, NewDates, OfficeCalendar } from '../types';
 
 const YEARS = 10, SOON = 3;
 
@@ -57,15 +57,19 @@ export function proposedError(proposed: string, actual: string, cal: OfficeCalen
   return proposed > latest ? `Keep at least ${cal.safety.minimum} safety days. The latest day you can choose is ${dmy(latest)}.` : null;
 }
 
-/** In the order of risk, which is also the order of the list. */
-export const STATES = ['PAST_ACTUAL', 'PAST_PROPOSED', 'DUE_SOON', 'UNDATED', 'NOT_DUE'] as const;
-export function deadlineState(d: DeadlineView | undefined, cal: OfficeCalendar): (typeof STATES)[number] {
+/** In the order of risk, which is also the order of the list; what is over comes last. */
+export const STATES: ComponentState[] = ['PAST_ACTUAL', 'PAST_PROPOSED', 'DUE_SOON', 'FILED', 'UNDATED', 'NOT_DUE', 'COMPLETED', 'STOPPED'];
+export function deadlineState(d: DeadlineView | undefined, cal: OfficeCalendar): DeadlineState {
   if (!d) return 'UNDATED';
   if (cal.today > d.actualDate) return 'PAST_ACTUAL';
   if (!d.proposedDate) return 'DUE_SOON';
   if (cal.today > d.proposedDate) return 'PAST_PROPOSED';
   return cal.today >= walk(d.proposedDate, -SOON, cal) ? 'DUE_SOON' : 'NOT_DUE';
 }
+
+export const componentState = (d: DeadlineView | undefined | null, cal: OfficeCalendar, done: boolean, c?: ClosingView | null): ComponentState =>
+  c?.stopped ? 'STOPPED' : done ? 'COMPLETED' : c?.filed ? 'FILED' : deadlineState(d ?? undefined, cal);
+export const isOver = (s: ComponentState) => s === 'COMPLETED' || s === 'STOPPED';
 
 /** The latest Proposed Date somebody can still ask for; null when none fits after the present one. */
 export function latestToAsk(d: DeadlineView | undefined | null, cal: OfficeCalendar): string | null {

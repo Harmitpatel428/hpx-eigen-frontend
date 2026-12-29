@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { myNote, StaffDates } from './StaffDates';
-import type { HoldView } from '../../types';
+import type { ClosingView, HoldView } from '../../types';
 
 afterEach(cleanup);
 const cal = { safety: { suggested: 5, minimum: 3 }, today: '2027-01-05', workingWeekdays: [1, 2, 3, 4, 5], holidays: [] };
@@ -16,6 +16,15 @@ it('the one thing the person must know', () => {
   expect(words(hold({ accepted: false, holding: false, byAssignee: false, holderName: 'Meera Shah' }))).toBe('Meera Shah holds this now. Press “I have it” to say that you do the work.');
   expect(words(hold({ ask: { day: '2027-02-10', reason: 'Bank', byName: 'Priya Nair', answererName: 'Meera Shah' } }))).toBe('You asked for 10/02/2027. Meera Shah has not answered yet.');
   expect(words(hold({ refused: 'Visit the bank' }))).toBe('No more days. Visit the bank');
+});
+it('filed, sent back, stopped and finished', () => {
+  const say = (c: ClosingView, h: HoldView | null = hold({ holderName: 'Meera Shah', holding: false, byAssignee: false })) => { render(<p data-testid="n">{myNote(h, c)}</p>); const t = screen.getByTestId('n').textContent; cleanup(); return t; };
+  const filed = { on: '2027-01-05', number: 'GJ-1', byName: 'Priya Nair', mine: true, late: false };
+  expect(say({ filed, due: '2027-01-06' })).toBe('You filed it. Meera Shah checks it.');
+  expect(say({ filed: { ...filed, mine: false, byName: 'Kavita Rao' } })).toBe('Kavita Rao filed it. Meera Shah checks it.');
+  expect(say({ sentBack: 'No such number' }, hold({ accepted: false }))).toBe('Sent back: No such number');
+  expect(say({ stopAsked: { reason: null, byName: 'Meera Shah', answererName: 'Anand Joshi', myTurn: false } }, hold())).toBe('Meera Shah asks to stop it. Anand Joshi has not answered yet.');
+  expect(say({ filed, checkedByName: 'Meera Shah', round: 1 }, null)).toBe('');
 });
 it('both dates, large, in words', () => {
   render(<StaffDates deadline={{ actualDate: '2027-01-29', proposedDate: '2027-01-21', version: 1 }} cal={cal} />);

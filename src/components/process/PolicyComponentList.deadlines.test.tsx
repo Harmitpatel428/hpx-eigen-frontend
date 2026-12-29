@@ -117,6 +117,59 @@ describe('who holds it', () => {
   });
 });
 
+describe('filed, asked to stop, finished', () => {
+  const filed = { on: '2027-01-15', number: 'GJ-1', byName: 'Ravi Kumar', mine: false, late: false };
+  const all = (closing: CaseDeadlines['closing'], holders: CaseDeadlines['holders'] = {}, over: object = {}) => {
+    const d = dl('2027-01-29', '2027-01-21');
+    return mount([comp('a', 'Alpha', { assignee }), comp('b', 'Beta', { assignee }), comp('c', 'Gamma', { assignee, processStatus: closing?.c?.filed ? 'COMPLETED' : 'NOT_STARTED' })], { ...deadlines({ a: d, b: d, c: d }, holders), closing }, over);
+  };
+  const acts = (name: string) => within(screen.getByRole('button', { name }).closest('li')!).queryAllByRole('button').map(b => b.textContent).slice(1);
+  it('buttons: the check only for whose turn it is, nothing on a filing somebody else checks or on what is over', () => {
+    all({ a: { filed }, b: { filed } }, { a: held({ holding: true }), b: held() });
+    expect([acts('Alpha'), acts('Beta'), acts('Gamma')]).toEqual([['Check filing'], [], ['Change dates', 'Reassign']]);
+    cleanup();
+    all({ b: { stopped: { reason: 'Withdrew', agreedByName: 'Anand', late: false }, round: 1 }, c: { filed, checkedByName: 'Meera Shah', round: 1 } });
+    expect([acts('Alpha'), acts('Beta'), acts('Gamma')]).toEqual([['Change dates', 'Reassign'], [], []]);
+  });
+  it('a request to stop: "Answer request" only for who is asked, and everybody reads who asks', () => {
+    const asked = (myTurn: boolean) => ({ stopAsked: { reason: 'Withdrew', byName: 'Kavita Rao', answererName: 'Meera Shah', myTurn } });
+    all({ a: asked(true), b: asked(false) }, { a: held(), b: held() });
+    expect([acts('Alpha'), acts('Beta')]).toEqual([['Answer request'], ['Change dates', 'Reassign']]);
+    expect(screen.getAllByText('Kavita Rao asks to stop it')).toHaveLength(2);
+  });
+  it('who may check but not assign still gets the button', () => {
+    all({ a: { filed } }, { a: held({ holding: true }) }, { canAssign: false });
+    expect(acts('Alpha')).toEqual(['Check filing']);
+  });
+  it('chips "Filed" and "Stopped"; filed stands after Due soon, what is over last', () => {
+    all({ a: { stopped: { reason: 'Withdrew', agreedByName: 'Anand', late: false }, round: 1 }, b: { filed } });
+    expect(screen.getAllByRole('listitem').map(li => within(li).getByRole('checkbox').getAttribute('aria-label'))).toEqual(['Select Gamma', 'Select Beta', 'Select Alpha']);
+    expect([screen.getByText('Filed'), screen.getAllByText('Stopped')]).toBeTruthy();
+  });
+  it('"Select all" leaves what is filed or over out', () => {
+    all({ a: { filed }, b: { stopped: { reason: 'Withdrew', agreedByName: 'Anand', late: false }, round: 1 } });
+    fireEvent.click(screen.getByLabelText('Select all in Policy'));
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    expect(field('Select Alpha').disabled).toBe(true);
+    expect(field('Select all in Policy').checked).toBe(true);
+  });
+  it('history: a sentence for each new kind, and the round it began', async () => {
+    const line = (kind: string, over: object) => ({ id: kind, round: 1, at: '2027-01-06T05:00:00.000Z', kind, who: 'Meera Shah', toName: null, fromName: null, ...over });
+    vi.mocked(processService.componentHistory).mockResolvedValue([
+      line('NEW_ROUND', { round: 2, actualDate: '2027-03-31', proposedDate: '2027-03-19', source: 'Letter 2' }), line('STOP_AGREED', { reason: 'Withdrew' }), line('STOP_REFUSED', { reason: 'They want it' }), line('STOP_ASKED', { reason: 'Withdrew' }),
+      line('CHECKED', { number: 'GJ-1', late: false }), line('SENT_BACK', { number: 'GJ-1', reason: 'No such number' }), line('FILED', { number: 'GJ-1', filedOn: '2027-01-05', file: 'slip.pdf' }),
+    ]);
+    mount([comp('a', 'Alpha', { assignee })], deadlines({ a: dl('2027-01-29', '2027-01-21') }, { a: held() }));
+    press('Alpha'); press('History of Alpha');
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText(/slip\.pdf/);
+    expect(within(dialog).getAllByRole('listitem').map(li => li.textContent!.replace('06/01/2027, 10:30Meera Shah ', ''))).toEqual([
+      'started round 2. Actual Date 31/03/2027, Proposed Date 19/03/2027. Source: Letter 2.', 'agreed to stop it. Reason: Withdrew.', 'did not agree to stop it. Reason: They want it.', 'asked to stop it. Reason: Withdrew.',
+      'checked number GJ-1 on the government site: right. Completed.', 'sent the filing back. Number GJ-1. Wrong: No such number.', 'filed it: number GJ-1, dated 05/01/2027, proof slip.pdf.',
+    ]);
+  });
+});
+
 describe('assign with both dates', () => {
   const open = async (components = [comp('a', 'Alpha')]) => { mount(components, deadlines()); press('Assign Alpha'); await screen.findByText('Priya Nair'); };
 

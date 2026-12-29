@@ -24,18 +24,20 @@ import { caseDocumentRows } from '../utils/caseDocuments';
 import { buildPendingNames } from '../utils/pendingReminder';
 import { caseRollup, fractionFromStatuses } from '../utils/componentProgress';
 import { DeadlinesPanel } from '../components/process/DeadlinesPanel';
+import { ClosingWindow, type ClosingStep } from '../components/process/ClosingWindow';
+import { OpenComponentsModal } from '../components/process/OpenComponentsModal';
 import { DeadlineDates, STATE_WORDS } from '../components/process/DeadlineDates';
 import { NextStepForm } from '../components/process/NextStepForm';
 import { StaffDates, myNote } from '../components/process/StaffDates';
 import { AskMoreDaysModal } from '../components/process/AskMoreDaysModal';
-import { STATES, days, deadlineState, dmy, latestToAsk, untilWords } from '../domain/deadline';
+import { STATES, componentState, days, dmy, isOver, latestToAsk, untilWords } from '../domain/deadline';
 import { ProcessActivitiesPanel } from '../components/process/ProcessActivitiesPanel';
 import { ProcessActivitiesTab, ProcessNotesTab } from '../components/process/LeadHistory';
 import { processService, processKeys, invalidateComponentData } from '../services/process.service';
 import { extractApiError } from '../utils/extractApiError';
 import { resolveDisplayContact, displayName, formatDateTime, formatDateDMY } from '../utils/crm';
 import { PROCESS_RETURN_REASON_LABELS } from '../types';
-import type { MyComponentRow, NearestDeadline, ComponentDetail, ComponentProcessStatus, DocCase, DocCaseDocument, ProcessReturnReason, SelectedPolicyComponent } from '../types';
+import type { CaseDeadlines, MyComponentRow, NearestDeadline, OpenComponent, ComponentDetail, ComponentProcessStatus, DocCase, DocCaseDocument, ProcessReturnReason, SelectedPolicyComponent } from '../types';
 
 // ─── Status badge (copy-adapted from DocumentationPage CASE_STATUS_META) ───────
 const CASE_STATUS_META: Record<string, { label: string; color: string; bg: string }> = {
@@ -229,6 +231,22 @@ function ComponentStatusButton({ sel, onDone, received, total }: { sel: Selected
         {cfg.label}
       </button>
       {cfg.action === 'complete' && received < total && <span style={MICRO}>{notReceived(total - received)}</span>}
+    </div>
+  );
+}
+
+/** The same place once the firm has deadlines: a component ends with a filing that somebody else checks, not with one press. */
+function ComponentSteps({ sel, deadlines, onDone, received, total }: { sel: SelectedPolicyComponent; deadlines: CaseDeadlines; onDone: () => void; received: number; total: number }) {
+  const [filing, setFiling] = useState(false);
+  const deadline = deadlines.bySelection[sel.selectionId], closing = deadlines.closing?.[sel.selectionId];
+  const mut = useMutation({ mutationFn: () => processService.componentAction(sel.selectionId, 'start'), onSuccess: onDone, onError: onSaveError(onDone) });
+  if (closing?.filed || isOver(componentState(deadline, deadlines, sel.processStatus === 'COMPLETED', closing))) return null;
+  const small = { height: 24, padding: '0 10px', fontSize: 12 };
+  return (
+    <div style={{ display: 'flex', gap: 8, marginTop: 'var(--space-2)' }}>
+      {(sel.processStatus ?? 'NOT_STARTED') === 'NOT_STARTED' && <button type="button" className="btn btn-secondary" style={small} disabled={mut.isPending} onClick={() => mut.mutate()}>Start work</button>}
+      {deadline && <button type="button" className="btn btn-secondary" style={small} onClick={() => setFiling(true)}>Enter filing</button>}
+      {filing && <ClosingWindow what="file" part={{ selectionId: sel.selectionId, name: sel.component.name, deadline, closing, received, total }} cal={deadlines} onClose={() => setFiling(false)} onStale={onDone} onDone={() => { setFiling(false); onDone(); }} />}
     </div>
   );
 }
@@ -483,7 +501,8 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
                   return (
                     <div style={{ marginTop: 'var(--space-2)' }}>
                       {linked.map(d => <RequirementRow key={d.id} caseId={caseId} d={d} readOnly={frozen} micro={provenance(d)} />)}
-                      {phase === 'window' && <ComponentStatusButton sel={sel} onDone={refreshCase} received={received} total={linked.length} />}
+                      {phase === 'window' && (docCase.deadlines ? <ComponentSteps sel={sel} deadlines={docCase.deadlines} onDone={refreshCase} received={received} total={linked.length} />
+                        : <ComponentStatusButton sel={sel} onDone={refreshCase} received={received} total={linked.length} />)}
                     </div>
                   );
                 }}
@@ -583,6 +602,7 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
     staleTime: 10_000,
   });
   const [asking, setAsking] = useState(false);
+  const [ending, setEnding] = useState<ClosingStep | null>(null);
   const refresh = () => invalidateComponentData(qc);
   const cfg = STATUS_BTN[data?.processStatus ?? 'NOT_STARTED'];
   const mut = useMutation({
@@ -601,13 +621,16 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
   const isAssignee = !!user && d.assignee?.id === user.id;
   const canAct = (isAssignee || viewAll) && d.case.windowOpen && !d.case.frozen;
   // Everything about deadlines is absent while the firm has them off.
-  const { calendar: cal, holder: hold } = d;
+  const { calendar: cal, holder: hold, closing } = d;
+  const over = !!cal && isOver(componentState(d.deadline, cal, d.processStatus === 'COMPLETED', closing)), filed = !!closing?.filed && !over;
   const needsYes = !!cal && isAssignee && canAct && !!hold && !hold.accepted;
   const dated = d.deadline?.proposedDate ? { ...d.deadline, proposedDate: d.deadline.proposedDate } : null;
-  const mayAsk = !!cal && isAssignee && canAct && !!hold && !hold.ask && !!dated;
+  const mayAsk = !!cal && isAssignee && canAct && !!hold && !hold.ask && !!dated && !filed;
   const later = mayAsk && !!latestToAsk(dated, cal);
   const mustSay = !!cal && isAssignee && canAct && !!hold?.holding && hold.accepted && !hold.ask && hold.answerBy;
-  const note = cal && isAssignee ? myNote(hold) : null;
+  const note = cal && isAssignee ? myNote(hold, closing) : null;
+  const ends = !closing || !(filed || over) ? null : closing.stopped ? `Stopped. ${closing.stopped.reason}` : closing.filed ? `Filed ${dmy(closing.filed.on)}, number ${closing.filed.number}.${closing.checkedByName ? ` Checked by ${closing.checkedByName}.` : ''}` : null;
+  const step = needsYes || d.processStatus === 'NOT_STARTED';
   const subtitle = [d.policyName, d.case.company, d.case.caseNumber].filter(Boolean).join(' · ');
 
   return (
@@ -615,7 +638,7 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
       <div style={{ padding: 'var(--space-6)', flexShrink: 0 }}>
         <div className="sm-wrap" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', minWidth: 0 }}>
           <h2 title={d.componentName} className="type-h1 sm-line sm-text" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{d.componentName}</h2>
-          <ComponentStatusChip status={d.processStatus} />
+          <ComponentStatusChip status={d.processStatus} closing={closing} />
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0 }}>
             {viewAll && (
               <button type="button" className="btn btn-ghost" onClick={() => onOpenCase(d.case.id)}>Open case</button>
@@ -627,23 +650,26 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
         </div>
         {subtitle && <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-tertiary)', marginTop: 'var(--space-1)' }}>{subtitle}</div>}
 
-        {cal && <StaffDates deadline={d.deadline} cal={cal} done={d.processStatus === 'COMPLETED'} />}
-        {note && <p className="dl-say" data-tone={hold?.refused && !hold.ask ? 'wait' : undefined}>{note}</p>}
+        {cal && <StaffDates deadline={d.deadline} cal={cal} done={over || filed} />}
+        {(note || ends) && <p className="dl-say" data-tone={(closing?.sentBack || (hold?.refused && !hold.ask)) && !ends ? 'wait' : undefined}>{note}{note && ends && ' '}{ends}</p>}
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', marginTop: 'var(--space-4)', ...(cal && { flexWrap: 'wrap' as const }) }}>
           <div style={{ flex: cal ? '1 1 140px' : 1, minWidth: 0 }}>
             {total === 0 ? <span style={MICRO}>No requirements</span> : (
               <ProgressBar pct={Math.round((received / total) * 100)} ready={received === total}
                 label={`${received}/${total}`} ariaValueText={`${received} of ${total} requirements received`} />
             )}
-            {total > 0 && cal && <p style={{ ...MICRO, marginTop: 4 }}>requirements received{d.processStatus !== 'COMPLETED' && received < total && `, ${total - received} not yet`}</p>}
+            {total > 0 && cal && <p style={{ ...MICRO, marginTop: 4 }}>requirements received{!over && !filed && received < total && `, ${total - received} not yet`}</p>}
           </div>
           {total > 0 && !cal && <span style={MICRO}>requirements received</span>}
           {later && <button type="button" className="btn btn-ghost" onClick={() => setAsking(true)}>Ask for more days</button>}
-          {needsYes ? <AcceptButton selectionId={selectionId} /> : canAct && (
+          {cal && canAct && !over && !filed && d.deadline && <button type="button" className={`btn ${step ? 'btn-secondary' : 'btn-primary'}`} onClick={() => setEnding('file')}>Enter filing</button>}
+          {cal && filed && hold?.holding && <button type="button" className="btn btn-primary" onClick={() => setEnding('check')}>Check filing</button>}
+          {needsYes ? <AcceptButton selectionId={selectionId} /> : canAct && (!cal || (d.processStatus === 'NOT_STARTED' && !over && !filed)) && (
             <button type="button" className={`btn ${cfg.cls}`} disabled={mut.isPending} onClick={() => mut.mutate()}>{cfg.label}</button>
           )}
         </div>
         {mayAsk && !later && <p className="dl-hint">There is no later day to ask for: {days(cal.safety.minimum, 'safety day')} must stay before the Actual Date.</p>}
+        {ending && cal && <ClosingWindow what={ending} part={{ selectionId, name: `${d.componentName} · ${d.case.company ?? d.case.caseNumber ?? ''}`, deadline: d.deadline, closing, received, total }} cal={cal} onClose={() => setEnding(null)} onStale={refresh} onDone={() => { setEnding(null); void refresh(); }} />}
         {asking && later && <AskMoreDaysModal selectionId={selectionId} name={`${d.componentName} · ${d.case.company ?? d.case.caseNumber ?? ''}`} deadline={dated} cal={cal} onClose={() => setAsking(false)} onStale={refresh} onDone={() => { setAsking(false); void refresh(); }} />}
         {canAct && !cal && cfg.action === 'complete' && received < total && (
           <div style={{ ...MICRO, marginTop: 'var(--space-2)', textAlign: 'right' }}>{notReceived(total - received)}</div>
@@ -719,7 +745,7 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
     const mine = (data ?? []).filter(r => caseId === null || r.case.id === caseId);
     if (!on || !cal) return mine.sort((a, b) => (a.case.frozen ? 3 : 0) + COMP_ORDER[a.processStatus] - ((b.case.frozen ? 3 : 0) + COMP_ORDER[b.processStatus]));
     // The riskiest first, finished ones last.
-    const risk = (r: MyComponentRow) => r.case.frozen ? STATES.length + 1 : r.processStatus === 'COMPLETED' ? STATES.length : STATES.indexOf(deadlineState(r.deadline ?? undefined, cal));
+    const risk = (r: MyComponentRow) => r.case.frozen ? STATES.length : STATES.indexOf(componentState(r.deadline, cal, r.processStatus === 'COMPLETED', r.closing));
     return mine.sort((a, b) => risk(a) - risk(b) || (a.deadline?.actualDate ?? '').localeCompare(b.deadline?.actualDate ?? ''));
   }, [data, caseId, on, cal]);
 
@@ -777,7 +803,7 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
         const { received, total, blocked } = fractionFromStatuses(r.requirementStatuses);
         const ellipsis = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
         if (on && cal) {
-          const note = myNote(r.holder), called = `${r.componentName}, ${r.case.company || r.case.caseNumber || ''}`;
+          const note = myNote(r.holder, r.closing), called = `${r.componentName}, ${r.case.company || r.case.caseNumber || ''}`;
           return (
             <div key={r.selectionId} className="dense-row dl-mine" onClick={() => onOpen(r.selectionId)}>
               <div className="dl-mine-top dl-mine-grid">
@@ -789,7 +815,7 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)', ...ellipsis }}>{r.policyName}</div>
                   <button type="button" className="dl-mine-name" onClick={e => { e.stopPropagation(); onOpen(r.selectionId); }}>{r.componentName}</button>
                 </div>
-                <div><ComponentStatusChip status={r.processStatus} /></div>
+                <div><ComponentStatusChip status={r.processStatus} closing={r.closing} /></div>
                 <div className="dl-mine-prog">
                   {total === 0 ? <span style={MICRO}>No requirements</span>
                     : <ProgressBar pct={Math.round((received / total) * 100)} ready={received === total} label={`${received}/${total}`} ariaValueText={`${received} of ${total} requirements received`} />}
@@ -801,7 +827,7 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
                   <ChevronRight size={14} style={{ color: 'var(--text-tertiary)' }} />
                 </div>
               </div>
-              <DeadlineDates deadline={r.deadline} cal={cal} done={r.processStatus === 'COMPLETED' || r.case.frozen} />
+              <DeadlineDates deadline={r.deadline} cal={cal} done={r.processStatus === 'COMPLETED' || r.case.frozen} closing={r.closing} />
               {note && <p className="dl-mine-note">{note}</p>}
             </div>
           );
@@ -959,7 +985,7 @@ export const ProcessQueuePage: React.FC = () => {
   });
   const { data: ownCal } = useQuery({ queryKey: processKeys.calendar(), queryFn: () => processService.officeCalendar(), staleTime: 300_000, enabled: !!own?.some(r => r.deadline !== undefined) });
   const ownBlocked = own?.filter(isBlocked).length ?? 0;
-  const ownLate = own?.filter(r => r.processStatus !== 'COMPLETED' && !r.case.frozen && r.deadline && ownCal && r.deadline.actualDate < ownCal.today).length ?? 0;
+  const ownLate = own?.filter(r => r.processStatus !== 'COMPLETED' && !r.closing?.filed && !r.closing?.stopped && !r.case.frozen && r.deadline && ownCal && r.deadline.actualDate < ownCal.today).length ?? 0;
   const known = (n: number | undefined, failed: boolean, what: string) => n !== undefined ? `${n} ${what}${n !== 1 ? 's' : ''}` : failed ? 'Not loaded' : 'Loading…';
 
   // Phase 2b — operational metrics (last 30 days), same view-all/self scope as the queue.
@@ -989,10 +1015,11 @@ export const ProcessQueuePage: React.FC = () => {
     onError: (err) => { toast.error(extractApiError(err).message); invalidate(); },
   });
 
+  const [stillOpen, setStillOpen] = useState<OpenComponent[] | null>(null);
   const completeMut = useMutation({
     mutationFn: (id: string) => processService.complete(id),
     onSuccess: () => { toast.success('Case marked complete'); invalidate(); },
-    onError: (err) => { toast.error(extractApiError(err).message); invalidate(); },
+    onError: (err) => { const { message, details } = extractApiError(err); if (details?.open?.length) setStillOpen(details.open); else toast.error(message); invalidate(); },
   });
 
   const canAccept = permissions.can('process:accept') && permissions.can('process:case:view-all');
@@ -1133,6 +1160,7 @@ export const ProcessQueuePage: React.FC = () => {
         {openCase && <ProcessCaseDetailPanel key={openCase.link} caseId={openCase.id} initialTab={openCase.tab} onClose={() => setSelectedCaseId(null)} />}
       </ContextPanel>
 
+      {stillOpen && <OpenComponentsModal open={stillOpen} onClose={() => setStillOpen(null)} />}
       {returning && (
         <ReturnToDocumentationDialog
           docCase={returning}

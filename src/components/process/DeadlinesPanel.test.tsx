@@ -9,7 +9,7 @@ import type { DeadlineLine, DeadlineList, HoldView } from '../../types';
 vi.mock('../notifications/notify', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('../../services/process.service', async (original) => {
   const real = await original<typeof import('../../services/process.service')>();
-  return { ...real, processService: { deadlineList: vi.fn(), closeDeadlineList: vi.fn(), nextStep: vi.fn(), changeDates: vi.fn(), refuseMoreDays: vi.fn(), assignComponent: vi.fn(), listAssignees: vi.fn(), firstDates: vi.fn(), componentHistory: vi.fn() } };
+  return { ...real, processService: { deadlineList: vi.fn(), closeDeadlineList: vi.fn(), nextStep: vi.fn(), changeDates: vi.fn(), refuseMoreDays: vi.fn(), assignComponent: vi.fn(), listAssignees: vi.fn(), firstDates: vi.fn(), componentHistory: vi.fn(), closing: vi.fn(), askToStop: vi.fn() } };
 });
 const service = vi.mocked(processService);
 const calendar = { safety: { suggested: 5, minimum: 3 }, today: '2027-01-18', workingWeekdays: [1, 2, 3, 4, 5], holidays: [] };
@@ -49,10 +49,49 @@ describe('the lines', () => {
     press(/^Coming up/);
     await waitFor(() => expect(service.deadlineList).toHaveBeenLastCalledWith('soon', 1));
   });
-  it('the main button fits the line; a next step on every line but a request; nothing of stage 3 yet', async () => {
-    await mount(list([line('Asked', { holder: asked }), line('Undated', { state: 'UNDATED', deadline: null }), line('Holiday', { closedDay: true }), line('Near'), line('Late', { state: 'PAST_ACTUAL', deadline: { actualDate: '2027-01-15', proposedDate: '2027-01-08', version: 1 } })]));
-    expect(lines().map(li => labels(li).slice(2))).toEqual([['Answer request'], ['Enter date', 'Next step'], ['Change dates', 'Next step'], ['Give to…', 'Next step'], ['Give to…', 'Next step']]);
-    expect(screen.queryByRole('button', { name: /filing|Stop/ })).toBeNull();
+  it('the main button fits the line; a next step on every line but a request; "Enter filing" when it is late or all papers are here; "Stop" when it is late or undated', async () => {
+    await mount(list([line('Asked', { holder: asked }), line('Undated', { state: 'UNDATED', deadline: null }), line('Holiday', { closedDay: true }), line('Near'), line('Papers', { received: 2 }), line('Late', { state: 'PAST_ACTUAL', deadline: { actualDate: '2027-01-15', proposedDate: '2027-01-08', version: 1 } })]));
+    expect(lines().map(li => labels(li).slice(2))).toEqual([['Answer request'], ['Enter date', 'Next step', 'Stop'], ['Change dates', 'Next step'], ['Give to…', 'Next step'], ['Enter filing', 'Next step'], ['Enter filing', 'Next step', 'Stop']]);
+  });
+  const filed = { on: '2027-01-15', number: 'GJ-1', byName: 'Ravi Kumar', mine: false, late: false };
+  it('a check and an answer wait for the right person; the others may give a next step', async () => {
+    const ask = (myTurn: boolean) => ({ stopAsked: { reason: 'Withdrew', byName: 'Kavita Rao', answererName: 'Meera Shah', myTurn } });
+    await mount(list([
+      line('Mine', { state: 'FILED', closing: { filed, due: '2027-01-18' }, holder: hold({ holding: true }) }), line('Theirs', { state: 'FILED', closing: { filed, due: '2027-01-19' } }),
+      line('Asked', { closing: ask(true) }), line('Waits', { closing: ask(false) }), line('Back', { closing: { sentBack: 'No such number' } }),
+    ]));
+    expect(lines().map(li => labels(li).slice(2))).toEqual([['Check filing', 'Next step'], ['Next step'], ['Answer request'], ['Next step'], ['Give to…', 'Next step']]);
+    expect(lines().map(li => li.querySelector('.dl-why')!.textContent)).toEqual([
+      'Held by you. Ravi Kumar filed it. The check is due today.', 'Held by Meera Shah. Ravi Kumar filed it. The check is due by 19/01/2027.',
+      'Held by Meera Shah. Kavita Rao asks to stop it. Withdrew', 'Held by Meera Shah. Kavita Rao asks to stop it. Withdrew',
+      'Held by Meera Shah. Ravi Kumar does the work. The filing was sent back: No such number',
+    ]);
+  });
+  it('a decided line keeps the button of the person whose turn it is', async () => {
+    const done = { decided: true, decision: { kind: 'FILED', who: null, toName: null, text: null, number: 'GJ-1', day: null, actualDate: null, proposedDate: null } }, ask = { stopAsked: { reason: 'Withdrew', byName: 'Kavita Rao', answererName: 'Meera Shah', myTurn: true } };
+    await mount(list([
+      line('Mine', { ...done, state: 'FILED', closing: { filed }, holder: hold({ holding: true }) }), line('Theirs', { ...done, state: 'FILED', closing: { filed } }),
+      line('Asked', { decided: true, decision: { ...done.decision, kind: 'NEXT_STEP', text: 'Phone', day: '2027-01-19' }, closing: ask }),
+    ]));
+    expect(lines().map(li => labels(li).slice(2))).toEqual([['Check filing'], [], ['Answer request']]);
+  });
+  it('Closed: completed late and stopped, without buttons', async () => {
+    await mount(list([]));
+    service.deadlineList.mockResolvedValue(list([line('A', { state: 'COMPLETED', processStatus: 'COMPLETED', holder: null, closing: { filed: { ...filed, late: true }, checkedByName: 'Meera Shah', round: 1 } }), line('B', { state: 'STOPPED', holder: null, deadline: null, closing: { stopped: { reason: 'Withdrew', agreedByName: 'Anand Joshi', late: false }, round: 1 } })]));
+    press(/^Closed/);
+    await screen.findByText('Completed late');
+    expect(lines().map(li => labels(li).slice(2))).toEqual([[], []]);
+    expect(lines()[1]!.textContent).toContain('Withdrew. Agreed by Anand Joshi.');
+  });
+  it('Stop: asked from the line; it stays open until the other person agrees', async () => {
+    service.closing.mockResolvedValue({ secondName: 'Anand Joshi', agreesName: 'Anand Joshi', checkBy: '2027-01-19', filing: null, stop: null, usedOn: null });
+    service.askToStop.mockResolvedValue({ stopId: 'x', answererName: 'Anand Joshi' });
+    await mount(list([line('Late', { state: 'PAST_ACTUAL', deadline: { actualDate: '2027-01-15', proposedDate: '2027-01-08', version: 1 } })]));
+    press('Stop: Late, Late Ltd');
+    fireEvent.change(await screen.findByLabelText('Why will it not be filed?'), { target: { value: 'Withdrew' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask Anand to agree' }));
+    await waitFor(() => expect(service.askToStop).toHaveBeenCalledWith('s-Late', 'Withdrew'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
   it('says who holds it, who does the work and how far it is', async () => {
     await mount(list([
@@ -127,10 +166,12 @@ describe('deciding', () => {
     await mount(list([
       line('A', { decided: true, decision: d('GIVEN', { toName: 'Priya Nair' }) }), line('B', { decided: true, decision: d('DATED', { actualDate: '2027-02-10' }) }), line('C', { decided: true, decision: d('PROPOSED_CHANGED', { proposedDate: '2027-01-25', text: 'Bank' }) }),
       line('D', { decided: true, decision: d('ACTUAL_CHANGED', { actualDate: '2027-02-10' }) }), line('E', { decided: true, decision: d('DAYS_REFUSED', { text: 'Visit the bank' }) }), line('F', { decided: true, decision: d('ACCEPTED') }), line('G', { decided: true }),
+      line('H', { decided: true, decision: d('FILED', { number: 'GJ-1' }) }), line('I', { decided: true, decision: d('SENT_BACK', { text: 'No such number' }) }), line('J', { decided: true, decision: d('STOP_REFUSED', { text: 'They want it' }) }), line('K', { decided: true, decision: d('NEW_ROUND', { actualDate: '2027-02-10' }) }),
     ]));
     expect(lines().map(li => li.querySelector('.dl-done')!.textContent)).toEqual([
       'Decided: given to Priya Nair', 'Decided: Actual Date 10/02/2027', 'Decided: Proposed Date moved to 25/01/2027', 'Decided: Actual Date is now 10/02/2027',
       'Decided: no more days. Visit the bank', 'Decided: Meera Shah has it', 'Decided: somebody worked on it today',
+      'Decided: filed, number GJ-1. Meera Shah checks it', 'Decided: sent back. No such number', 'Decided: kept open. They want it', 'Decided: new round, Actual Date 10/02/2027',
     ]);
   });
   it('Give to…: the approved window, then the line is decided', async () => {
@@ -145,7 +186,7 @@ describe('deciding', () => {
   it('Enter date before Process accepts: both dates, the last look, then the line is decided', async () => {
     const early = line('Early', { inProcess: false, state: 'UNDATED', deadline: null, assignee: null });
     await mount(list([early]));
-    expect(labels(lines()[0]!).slice(2)).toEqual(['Enter date', 'Next step']);
+    expect(labels(lines()[0]!).slice(2)).toEqual(['Enter date', 'Next step', 'Stop']);
     press(/^Enter date: Early/);
     const win = within(await screen.findByRole('dialog', { name: 'Enter dates' }));
     expect(win.getByText('Process has not accepted this case yet. The person who does the work is chosen after that.')).toBeTruthy();

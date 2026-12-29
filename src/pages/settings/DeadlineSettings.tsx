@@ -61,7 +61,7 @@ function PersonWindow({ s, win: { place }, send, close }: Props<'person'>) {
   return (
     <Window title={`Change the ${PLACE[place]}`} ok="Save" bad={!id} close={close} say={!id ? 'Choose a person.' : other ? `${now?.name} becomes the ${PLACE[other]}.` : null}
       save={() => send({ said: `${name} is now the ${PLACE[place]}.`, run: () => deadlineSettingsService.people(ids) })}>
-      <p className="dl-hint" style={{ margin: '0 0 12px', fontSize: 13 }}>{now ? `Now ${now.name}. ` : ''}Only people who see every case in Documentation and Process can be chosen.</p>
+      <p className="dl-hint" style={{ margin: '0 0 12px', fontSize: 13 }}>{now ? `Now ${now.name}. ` : ''}Only people who see every case in Documentation and Process, and may complete a case, can be chosen.</p>
       <div className="dl-people">
         {s.candidates.map(c => {
           const p = has(c.id), until = awayUntil(c.id);
