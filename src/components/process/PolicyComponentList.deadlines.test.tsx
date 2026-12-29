@@ -4,12 +4,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PolicyComponentList } from './PolicyComponentList';
 import { processService } from '../../services/process.service';
 import { toast } from '../notifications/notify';
-import type { CaseDeadlines, DocCasePolicyAssignment } from '../../types';
+import type { CaseDeadlines, DocCasePolicyAssignment, HoldView } from '../../types';
 
 vi.mock('../notifications/notify', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('../../services/process.service', () => ({
   processKeys: { assignees: (p: string) => ['process-assignees', p], componentHistory: (id: string) => ['process-component-history', id] },
-  processService: { listAssignees: vi.fn(), assignComponent: vi.fn(), bulkAssignComponents: vi.fn(), changeDates: vi.fn(), componentHistory: vi.fn() },
+  processService: { listAssignees: vi.fn(), assignComponent: vi.fn(), bulkAssignComponents: vi.fn(), changeDates: vi.fn(), refuseMoreDays: vi.fn(), componentHistory: vi.fn() },
 }));
 
 const ravi = { id: 'u1', firstName: 'Ravi', lastName: 'Kumar', email: 'ravi@x.com' };
@@ -20,8 +20,8 @@ const comp = (selectionId: string, name: string, extra: object = {}) => ({
   component: { id: `c-${selectionId}`, name, description: null, isMandatory: true, displayOrder: 0, isActive: true, deletedAt: null }, ...extra,
 });
 const dl = (actualDate: string, proposedDate: string | null, version = 1) => ({ actualDate, proposedDate, version });
-const deadlines = (bySelection: CaseDeadlines['bySelection'] = {}): CaseDeadlines => ({
-  today: '2027-01-18', workingWeekdays: [1, 2, 3, 4, 5], holidays: [{ date: '2027-01-26', name: 'Republic Day' }], bySelection,
+const deadlines = (bySelection: CaseDeadlines['bySelection'] = {}, holders: CaseDeadlines['holders'] = {}): CaseDeadlines => ({
+  safety: { suggested: 5, minimum: 3 }, today: '2027-01-18', workingWeekdays: [1, 2, 3, 4, 5], holidays: [{ date: '2027-01-26', name: 'Republic Day' }], bySelection, holders,
 });
 const onAssigned = vi.fn();
 const mount = (components: object[], d: CaseDeadlines | undefined, over: object = {}) => render(
@@ -67,6 +67,53 @@ describe('the list', () => {
     press('Alpha');
     expect(screen.queryByRole('button', { name: /Change dates|History/ })).toBeNull();
     expect(screen.getByText('papers')).toBeTruthy();
+  });
+});
+
+const held = (over: Partial<HoldView> = {}): HoldView => ({ holderName: 'Meera Shah', holding: false, byAssignee: false, answerBy: null, accepted: true, ask: null, refused: null, step: null, ...over });
+
+describe('who holds it', () => {
+  const row = (h?: HoldView) => { mount([comp('a', 'Alpha', { assignee })], deadlines({ a: dl('2027-01-29', '2027-01-21') }, h ? { a: h } : {})); return screen.getByRole('listitem').textContent!; };
+  it('is said on the row when it is somebody else than who does the work', () => {
+    expect(row(held())).toContain('Ravi KumarHeld by Meera Shah');
+  });
+  it('is not said twice for the same person, and a new one has a day to press "I have it"', () => {
+    expect(row(held({ holderName: 'Ravi Kumar', byAssignee: true }))).not.toContain('Held by');
+    cleanup();
+    expect(row(held({ byAssignee: true, accepted: false, answerBy: '2027-01-19T18:30:00.000Z' }))).toContain('Not accepted yet, asked by the end of 19/01/2027');
+  });
+  it('Change dates with a request: "Use" fills it in, "Say no" needs a reason', async () => {
+    const ask = { day: '2027-01-25', reason: 'The bank gives it on 24/01', byName: 'Ravi Kumar', answererName: 'Meera Shah' };
+    mount([comp('a', 'Alpha', { assignee })], deadlines({ a: dl('2027-01-29', '2027-01-21') }, { a: held({ ask }) }));
+    press('Change dates of Alpha');
+    expect(screen.getByText('Ravi Kumar asks for 25/01/2027')).toBeTruthy();
+    expect(button('Say no').disabled).toBe(true);
+    press('Use 25/01/2027');
+    expect(field('Our new Proposed Date').value).toBe('2027-01-25');
+    type('Reason', 'Visit the bank today');
+    vi.mocked(processService.refuseMoreDays).mockResolvedValue({} as never);
+    press('Say no');
+    await waitFor(() => expect(processService.refuseMoreDays).toHaveBeenCalledWith('a', 'Visit the bank today'));
+    await waitFor(() => expect(onAssigned).toHaveBeenCalled());
+    expect(processService.changeDates).not.toHaveBeenCalled();
+  });
+  it('history: a sentence for each new kind', async () => {
+    const line = (kind: string, over: object) => ({ id: kind + JSON.stringify(over), at: '2027-01-06T05:00:00.000Z', kind, who: 'Meera Shah', toName: null, fromName: null, ...over });
+    vi.mocked(processService.componentHistory).mockResolvedValue([
+      line('HOLDER_CHANGED', { who: null, fromName: 'Ravi Kumar', toName: 'Meera Shah', why: 'NO_ANSWER' }), line('HOLDER_CHANGED', { who: null, fromName: null, toName: 'Anand Joshi', why: 'DAY' }),
+      line('HOLDER_CHANGED', { fromName: 'Meera Shah', toName: null, why: 'ACT' }), line('ACCEPTED', {}), line('NEXT_STEP', { text: 'Phone the client', day: '2027-01-12' }),
+      line('DAYS_ASKED', { day: '2027-01-25', reason: 'Bank' }), line('DAYS_REFUSED', { day: '2027-01-25', reason: 'Visit the bank.' }),
+    ]);
+    mount([comp('a', 'Alpha', { assignee })], deadlines({ a: dl('2027-01-29', '2027-01-21') }, { a: held() }));
+    press('Alpha'); press('History of Alpha');
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText(/pressed “I have it”/);
+    expect(within(dialog).getByText('Held by Meera Shah. Ravi Kumar does the work.')).toBeTruthy();
+    expect(within(dialog).getAllByRole('listitem').map(li => li.textContent!.replace('06/01/2027, 10:30', ''))).toEqual([
+      'Holder changed from Ravi Kumar to Meera Shah. Ravi Kumar did not answer in time.', 'Holder is Anand Joshi. The day came for it.',
+      'Holder Meera Shah does not have to act on it any more.', 'Meera Shah pressed “I have it”.', 'Meera Shah next step: Phone the client, on 12/01/2027.',
+      'Meera Shah asked for 25/01/2027 as Proposed Date. Reason: Bank.', 'Meera Shah said no to 25/01/2027. Reason: Visit the bank.',
+    ]);
   });
 });
 

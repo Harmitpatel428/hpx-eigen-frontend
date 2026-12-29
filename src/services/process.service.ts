@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import type { ActivityCounts } from './lead-activity.service';
-import type { DocCase, ProcessReturnReason, MyComponentRow, ComponentDetail, ComponentWriteResult, NewDates, DeadlineView, DeadlineHistoryLine } from '../types';
+import type { DocCase, ProcessReturnReason, MyComponentRow, ComponentDetail, ComponentWriteResult, NewDates, DeadlineView, DeadlineHistoryLine, DeadlineList, DeadlineListName, HoldView, OfficeCalendar } from '../types';
 
 function unwrap<T>(res: { data: { data?: T; success?: boolean } & T }): T {
   const d = res.data;
@@ -21,6 +21,7 @@ export interface ProcessQueue {
   // `overdue` added alongside the original three so the queue response and the
   // /dashboard counts share one shape (same frozen contract).
   counts: ProcessCounts;
+  deadlines?: true; // only while the firm has them switched on
 }
 
 // Phase 2b — Process operational reporting (/process/reports/summary), view-all/self scoped.
@@ -81,6 +82,8 @@ export const processKeys = {
   myComponents: () => ['process-my-components'] as const,
   component: (id: string) => ['process-component', id] as const,
   componentHistory: (id: string) => ['process-component-history', id] as const,
+  deadlines: (list: DeadlineListName, page: number) => ['process-deadlines', list, page] as const,
+  calendar: () => ['process-calendar'] as const,
   activities: (caseId: string) => ['process-activities', caseId] as const,
   activitiesGlobal: (filter: string) => ['process-activities-global', filter] as const,
 };
@@ -88,7 +91,7 @@ export const processKeys = {
 // Every view of component data (Process case/queue, component detail, My components, Doc case):
 // one helper so a component write anywhere refreshes all of them.
 export function invalidateComponentData(qc: QueryClient) {
-  return Promise.all([['process-case'], ['process-cases'], ['process-component'], ['process-component-history'], processKeys.myComponents(), ['doc-case']]
+  return Promise.all([['process-case'], ['process-cases'], ['process-component'], ['process-component-history'], ['process-deadlines'], processKeys.myComponents(), ['doc-case']]
     .map(queryKey => qc.invalidateQueries({ queryKey })));
 }
 
@@ -149,6 +152,31 @@ export const processService = {
 
   async changeDates(selectionId: string, body: { version: number; reason: string; actualDate?: string; proposedDate: string | null }): Promise<DeadlineView> {
     return unwrap(await api.patch(`/api/v1/process/components/${selectionId}/deadline`, body));
+  },
+
+  // Answers to "what happens with this one?". Each returns who holds it now.
+  async acceptComponent(selectionId: string): Promise<HoldView> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/accept`));
+  },
+  async nextStep(selectionId: string, text: string, day: string): Promise<HoldView> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/next-step`, { text, day }));
+  },
+  async askMoreDays(selectionId: string, day: string, reason: string): Promise<HoldView> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/more-days`, { day, reason }));
+  },
+  async refuseMoreDays(selectionId: string, reason: string): Promise<HoldView> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/more-days/refuse`, { reason }));
+  },
+
+  async deadlineList(list: DeadlineListName, page: number): Promise<DeadlineList> {
+    return unwrap(await api.get('/api/v1/process/deadlines', { params: { list, page } }));
+  },
+  async closeDeadlineList(day: string, total: number): Promise<DeadlineList> {
+    return unwrap(await api.post('/api/v1/process/deadlines/close', { day, total }));
+  },
+  /** Office days, holidays and safety days; null while the firm has deadlines off. */
+  async officeCalendar(): Promise<OfficeCalendar | null> {
+    return unwrap(await api.get('/api/v1/process/calendar'));
   },
 
   async componentHistory(selectionId: string): Promise<DeadlineHistoryLine[]> {

@@ -661,6 +661,9 @@ export interface MyComponentRow {
   processStatus: ComponentProcessStatus;
   case: { id: string; caseNumber: string | null; company: string | null; frozen: boolean };
   requirementStatuses: ProcessReqStatus[];
+  /** Only while the firm has deadlines switched on. */
+  deadline?: DeadlineView | null;
+  holder?: HoldView | null;
 }
 export interface ComponentDetail {
   selectionId: string;
@@ -681,6 +684,10 @@ export interface ComponentDetail {
     /** Its newest stored file; absent from a backend older than this field. */
     file?: { id: string; uploadedAt: string } | null;
   }[];
+  /** Only while the firm has deadlines switched on. */
+  deadline?: DeadlineView | null;
+  holder?: HoldView | null;
+  calendar?: OfficeCalendar;
 }
 export interface SelectedPolicyComponent {
   selectionId: string;
@@ -695,6 +702,8 @@ export interface OfficeCalendar {
   today: string;
   workingWeekdays: number[]; // 0 = Sunday
   holidays: { date: string; name: string }[];
+  /** Office days between the Proposed Date and the last office day before the Actual Date. */
+  safety: { suggested: number; minimum: number };
 }
 export interface DeadlineView {
   actualDate: string;
@@ -702,7 +711,58 @@ export interface DeadlineView {
   version: number;
 }
 /** null or absent while the firm has deadlines switched off. */
-export interface CaseDeadlines extends OfficeCalendar { bySelection: Record<string, DeadlineView> }
+export interface CaseDeadlines extends OfficeCalendar { bySelection: Record<string, DeadlineView>; holders: Record<string, HoldView> }
+/** Who has to act on a component now, as this reader may see it. `step` only for who sees every case. */
+export interface HoldView {
+  holderName: string | null;
+  holding: boolean;    // the reader is the Holder
+  byAssignee: boolean; // the Holder is the person who does the work
+  answerBy: string | null;
+  accepted: boolean;   // "I have it", by the present assignee
+  ask: { day: string; reason: string; byName: string | null; answererName: string | null } | null;
+  refused: string | null;
+  step?: { text: string; day: string } | null;
+}
+export type DeadlineState = 'PAST_ACTUAL' | 'PAST_PROPOSED' | 'DUE_SOON' | 'UNDATED' | 'NOT_DUE';
+export interface DeadlineLine {
+  selectionId: string;
+  caseId: string;
+  componentName: string;
+  policyName: string;
+  caseNumber: string | null;
+  companyName: string | null;
+  clientName: string;
+  inProcess: boolean;
+  state: DeadlineState | 'COMPLETED';
+  processStatus: ComponentProcessStatus;
+  assignee: { id: string; name: string | null; silentSince: string | null } | null;
+  deadline: DeadlineView | null;
+  noRoomReason: string | null;
+  holder: HoldView | null;
+  received: number;
+  total: number;
+  closedDay: boolean;     // the office is closed on the Proposed Date
+  yearConfirmed: boolean; // the holidays of the year of the Actual Date
+  decided: boolean;
+  decision: { kind: string; who: string | null; toName: string | null; text: string | null; day: string | null; actualDate: string | null; proposedDate: string | null } | null;
+}
+export type DeadlineListName = 'decide' | 'soon' | 'undated' | 'closed';
+export interface DeadlineList {
+  day: string;
+  counts: { decide: number; soon: number; undated: number; closed: number; late: number; open: number };
+  total: number;
+  decided: number;
+  page: number;
+  pageSize: number;
+  complete: boolean;
+  closed: { by: string | null; mine: boolean; at: string; lines: number } | null;
+  mayClose: boolean;
+  closers: string[];
+  then: { at: string; name: string } | null;
+  calendar: OfficeCalendar;
+  lines: DeadlineLine[];
+}
+export interface NearestDeadline { componentName: string; state: DeadlineState; actualDate: string | null; proposedDate: string | null; more: number }
 export interface NewDates { actualDate: string; proposedDate: string | null; source: string; noRoomReason?: string }
 export interface DeadlineHistoryLine {
   id: string;
@@ -717,6 +777,9 @@ export interface DeadlineHistoryLine {
   source?: string;
   reason?: string;
   before?: { actualDate: string; proposedDate: string | null };
+  why?: string;
+  text?: string;
+  day?: string;
 }
 export interface PolicyCaseTypeSummary {
   id: string;
@@ -805,6 +868,8 @@ export interface DocCase {
   processHandoffByName?: string | null;
   /** Process case view only; null while the firm has deadlines switched off. */
   deadlines?: CaseDeadlines | null;
+  /** Process queue only, while the firm has deadlines switched on. */
+  nearest?: NearestDeadline | null;
   processHandoffState?: 'NONE' | 'PENDING_REVIEW' | 'ACCEPTED' | 'COMPLETED' | 'RETURNED' | null;
   processCompletedAt?: string | null;
   caseType?: { id: string; name: string } | null;

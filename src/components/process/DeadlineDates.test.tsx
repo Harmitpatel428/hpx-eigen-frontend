@@ -3,7 +3,7 @@ import { cleanup, render } from '@testing-library/react';
 import { DeadlineDates } from './DeadlineDates';
 
 afterEach(cleanup);
-const cal = { today: '2027-01-18', workingWeekdays: [1, 2, 3, 4, 5], holidays: [{ date: '2027-01-26', name: 'Republic Day' }] };
+const cal = { safety: { suggested: 5, minimum: 3 }, today: '2027-01-18', workingWeekdays: [1, 2, 3, 4, 5], holidays: [{ date: '2027-01-26', name: 'Republic Day' }] };
 const say = (actualDate?: string, proposedDate: string | null = null) => {
   const deadline = actualDate ? { actualDate, proposedDate, version: 1 } : undefined;
   return render(<DeadlineDates deadline={deadline} cal={cal} />).container.textContent!.replace(/\s+/g, ' ');

@@ -5,7 +5,7 @@
  */
 import type { DeadlineView, NewDates, OfficeCalendar } from '../types';
 
-const MIN_SAFETY = 3, SUGGESTED = 5, YEARS = 10;
+const YEARS = 10, SOON = 3;
 
 export const dmy = (day: string) => day.split('-').reverse().join('/');
 export const days = (n: number, what = 'office day') => `${n} ${what}${n === 1 ? '' : 's'}`;
@@ -31,7 +31,7 @@ export const lastOfficeDay = (actual: string, cal: OfficeCalendar) => isOffice(a
 export const safetyDays = (proposed: string, actual: string, cal: OfficeCalendar) => countOffice(proposed, lastOfficeDay(actual, cal), cal);
 /** Safety days not used up yet, today included. */
 export const safetyLeft = (actual: string, cal: OfficeCalendar) => countOffice(shift(cal.today, -1), lastOfficeDay(actual, cal), cal);
-const latestProposed = (actual: string, cal: OfficeCalendar) => walk(lastOfficeDay(actual, cal), -MIN_SAFETY, cal);
+const latestProposed = (actual: string, cal: OfficeCalendar) => walk(lastOfficeDay(actual, cal), -cal.safety.minimum, cal);
 
 /** Ask these two before anything that counts days: a year like 9999 is counted day by day, one like 20261 for ever. */
 export function actualError(actual: string, cal: OfficeCalendar): string | null {
@@ -39,7 +39,7 @@ export function actualError(actual: string, cal: OfficeCalendar): string | null 
   return actual.length !== 10 || actual < edge(-YEARS) || actual > edge(YEARS) ? 'Check the year of the Actual Date.' : null;
 }
 export function suggestProposed(actual: string, cal: OfficeCalendar): string | null {
-  const wished = walk(lastOfficeDay(actual, cal), -SUGGESTED, cal);
+  const wished = walk(lastOfficeDay(actual, cal), -cal.safety.suggested, cal);
   if (wished >= cal.today) return wished;
   if (latestProposed(actual, cal) < cal.today) return null;
   return isOffice(cal.today, cal) ? cal.today : walk(cal.today, 1, cal);
@@ -54,7 +54,7 @@ export function proposedError(proposed: string, actual: string, cal: OfficeCalen
     return `The office is closed on ${dmy(proposed)}${name ? `, ${name}` : ''}. Choose a working day.`;
   }
   const latest = latestProposed(actual, cal);
-  return proposed > latest ? `Keep at least ${MIN_SAFETY} safety days. The latest day you can choose is ${dmy(latest)}.` : null;
+  return proposed > latest ? `Keep at least ${cal.safety.minimum} safety days. The latest day you can choose is ${dmy(latest)}.` : null;
 }
 
 /** In the order of risk, which is also the order of the list. */
@@ -64,7 +64,24 @@ export function deadlineState(d: DeadlineView | undefined, cal: OfficeCalendar):
   if (cal.today > d.actualDate) return 'PAST_ACTUAL';
   if (!d.proposedDate) return 'DUE_SOON';
   if (cal.today > d.proposedDate) return 'PAST_PROPOSED';
-  return cal.today >= walk(d.proposedDate, -3, cal) ? 'DUE_SOON' : 'NOT_DUE';
+  return cal.today >= walk(d.proposedDate, -SOON, cal) ? 'DUE_SOON' : 'NOT_DUE';
+}
+
+/** The latest Proposed Date somebody can still ask for; null when none fits after the present one. */
+export function latestToAsk(d: DeadlineView | undefined | null, cal: OfficeCalendar): string | null {
+  if (!d?.proposedDate) return null;
+  const latest = latestProposed(d.actualDate, cal);
+  return latest > d.proposedDate && latest > cal.today ? latest : null;
+}
+/** The last day a next step may name: any day while it is Not due yet, then the next office day. */
+export const lastStepDay = (d: DeadlineView | undefined | null, cal: OfficeCalendar) =>
+  deadlineState(d ?? undefined, cal) === 'NOT_DUE' ? walk(d!.proposedDate!, -SOON, cal) : walk(cal.today, 1, cal);
+export const nextOfficeDay = (cal: OfficeCalendar) => walk(cal.today, 1, cal);
+
+/** "by the end of 05/01/2027", or "by 13:00 on 29/01/2027" on the last days. */
+export function untilWords(moment: string): string {
+  const india = new Date(Date.parse(moment) + 330 * 60_000).toISOString();
+  return india.slice(11, 16) === '00:00' ? `by the end of ${dmy(shift(india.slice(0, 10), -1))}` : `by ${india.slice(11, 16)} on ${dmy(india.slice(0, 10))}`;
 }
 
 /** What a manager is typing for a component that has no dates yet. */

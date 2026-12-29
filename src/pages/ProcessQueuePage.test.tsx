@@ -25,6 +25,8 @@ vi.mock('../services/process.service', async (importOriginal) => ({
     activities: (id: string) => ['process-activities', id],
     myComponents: () => ['process-my-components'],
     component: (id: string) => ['process-component', id],
+    calendar: () => ['process-calendar'],
+    deadlines: (l: string, p: number) => ['process-deadlines', l, p],
   },
   processService: {
     listCases: vi.fn(),
@@ -42,6 +44,9 @@ vi.mock('../services/process.service', async (importOriginal) => ({
     listCaseActivities: vi.fn().mockResolvedValue([]),
     componentAction: vi.fn().mockResolvedValue({}),
     listMyComponents: vi.fn().mockResolvedValue([]),
+    officeCalendar: vi.fn(),
+    acceptComponent: vi.fn(),
+    deadlineList: vi.fn(),
     getComponent: vi.fn(),
     annotateRequirement: vi.fn().mockResolvedValue({}),
   },
@@ -192,6 +197,43 @@ describe('ProcessQueuePage', () => {
     });
   });
 
+  describe('deadlines on', () => {
+    const calendar = { safety: { suggested: 5, minimum: 3 }, today: '2027-01-18', workingWeekdays: [1, 2, 3, 4, 5], holidays: [] };
+    const empty = { day: '2027-01-18', counts: { decide: 2, soon: 0, undated: 1, closed: 0, late: 1, open: 3 }, total: 2, decided: 1, page: 1, pageSize: 50, complete: true, closed: null, mayClose: false, closers: [], then: null, calendar, lines: [] };
+    const near = { componentName: 'Interest', state: 'DUE_SOON', actualDate: '2027-01-29', proposedDate: '2027-01-21', more: 2 };
+    const on = (nearest: unknown = near) => vi.mocked(processService.listCases).mockResolvedValue({ cases: [{ ...aCase, nearest }], counts: COUNTS, deadlines: true } as never);
+    beforeEach(() => { vi.mocked(processService.deadlineList).mockResolvedValue(empty as never); });
+
+    it('the queue names the nearest component, its date by name, and how many more', async () => {
+      on();
+      renderPage();
+      expect(await screen.findByText('Nearest deadline')).toBeTruthy();
+      expect(screen.getByTestId('nearest').textContent).toBe('Due soon · InterestProposed Date 21/01/2027 · 2 more open');
+      cleanup(); on({ ...near, state: 'PAST_PROPOSED', proposedDate: '2027-01-13', more: 0 });
+      renderPage();
+      expect((await screen.findByTestId('nearest')).textContent).toBe('Past Proposed · InterestActual Date 29/01/2027');
+      cleanup(); on(null);
+      renderPage();
+      expect((await screen.findByTestId('nearest')).textContent).toBe('No open component');
+    });
+    it('the Deadlines tab has a dot while a line needs a decision, and the sentence leads to what is late', async () => {
+      on();
+      renderPage();
+      expect(await screen.findByRole('img', { name: 'needs a decision' })).toBeTruthy();
+      expect(processService.deadlineList).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole('button', { name: '1 component past the Actual Date' }));
+      expect(screen.getByRole('tab', { name: /^Deadlines/ }).getAttribute('aria-selected')).toBe('true');
+      expect(screen.getByTestId('department-summary').textContent).toContain('1 needs a decision today · 1 past the Actual Date · 1 undated');
+    });
+    it('firm off: no tab, no column, no question about deadlines', async () => {
+      renderPage();
+      await screen.findByText('Rao Exports');
+      expect(screen.queryByRole('tab', { name: /^Deadlines/ })).toBeNull();
+      expect(screen.queryByText('Nearest deadline')).toBeNull();
+      expect(processService.deadlineList).not.toHaveBeenCalled();
+    });
+  });
+
   describe('return dialog (client-side mirror of checkReturnReason)', () => {
     const openDialog = async () => {
       renderPage();
@@ -315,7 +357,7 @@ describe('ProcessQueuePage', () => {
 
     it('shows both dates of a component once the firm has deadlines on, and nothing about them before', async () => {
       await open(detail({ deadlines: {
-        today: '2027-01-18', workingWeekdays: [1, 2, 3, 4, 5], holidays: [],
+        safety: { suggested: 5, minimum: 3 }, today: '2027-01-18', workingWeekdays: [1, 2, 3, 4, 5], holidays: [],
         bySelection: { sel1: { actualDate: '2027-01-29', proposedDate: '2027-01-21', version: 1 } },
       } }));
       fireEvent.click(screen.getByRole('tab', { name: 'Components (2)' }));
@@ -618,6 +660,74 @@ describe('ProcessQueuePage', () => {
       fireEvent.click(await screen.findByText('GreenVolt Pvt Ltd'));
       await waitFor(() => expect(processService.getComponent).toHaveBeenCalledWith(UUID));
       expect(await screen.findByText('Requirements')).toBeTruthy();
+    });
+
+    describe('deadlines on', () => {
+      const calendar = { safety: { suggested: 5, minimum: 3 }, today: '2027-01-05', workingWeekdays: [1, 2, 3, 4, 5], holidays: [] };
+      const hold = (over: object = {}) => ({ holderName: 'Me Exec', holding: true, byAssignee: true, answerBy: null, accepted: true, ask: null, refused: null, ...over });
+      const dates = (actualDate: string, proposedDate: string | null) => ({ actualDate, proposedDate, version: 1 });
+      const fresh = hold({ accepted: false, answerBy: '2027-01-05T18:30:00.000Z' });
+      beforeEach(() => { vi.mocked(processService.officeCalendar).mockResolvedValue(calendar); vi.mocked(processService.acceptComponent).mockResolvedValue({} as never); });
+
+      it('My components: the riskiest first, both dates and one note on each row', async () => {
+        vi.mocked(processService.listMyComponents).mockResolvedValue([
+          row('s1', { deadline: dates('2027-03-19', '2027-03-12'), holder: hold({ holding: false, byAssignee: false, holderName: 'Meera Shah' }) }, { company: 'Far' }),
+          row('s2', { deadline: dates('2027-01-29', '2027-01-21'), holder: fresh }, { company: 'New' }), row('s3', { deadline: null, holder: hold() }, { company: 'Bare' }),
+          row('s4', { deadline: dates('2027-01-04', '2026-12-28'), holder: hold() }, { company: 'Late' }), row('s5', { deadline: dates('2027-01-04', '2026-12-28'), holder: null, processStatus: 'COMPLETED' }, { company: 'Done' }),
+        ] as never);
+        renderPage();
+        await screen.findByText('New for you.');
+        expect(screen.getAllByText(/^(Far|New|Bare|Late|Done)$/).map(e => e.textContent)).toEqual(['Late', 'Bare', 'New', 'Far', 'Done']);
+        expect(screen.getByText('New for you.').parentElement!.textContent).toBe('New for you. Press “I have it” by the end of 05/01/2027.');
+        expect(screen.getByText('Meera Shah holds this now. You still do the work.')).toBeTruthy();
+        expect(screen.getByTestId('department-summary').textContent).toContain('1 past the Actual Date');
+      });
+      it('"I have it" on the row: pressed without opening the panel', async () => {
+        vi.mocked(processService.listMyComponents).mockResolvedValue([row('s2', { deadline: dates('2027-01-29', '2027-01-21'), holder: fresh })] as never);
+        renderPage();
+        fireEvent.click(await screen.findByRole('button', { name: 'I have it: Power Connection Charges, GreenVolt Pvt Ltd' }));
+        await waitFor(() => expect(processService.acceptComponent).toHaveBeenCalledWith('s2'));
+        expect(processService.getComponent).not.toHaveBeenCalled();
+      });
+
+      const open = async (over: object = {}) => {
+        vi.mocked(processService.getComponent).mockResolvedValue(detail({ deadline: dates('2027-01-29', '2027-01-21'), holder: hold(), calendar, ...over }) as never);
+        renderPage(`/process?component=${UUID}`);
+        return screen.findByRole('dialog', { name: 'Component' }).then(async d => { await within(d).findByText('Our Proposed Date'); return within(d); });
+      };
+      it('panel: first "I have it" with both dates above it, then the work', async () => {
+        const p = await open({ holder: fresh });
+        expect(p.getByText('29/01/2027')).toBeTruthy();
+        expect(p.queryByRole('button', { name: 'Start work' })).toBeNull();
+        fireEvent.click(p.getByRole('button', { name: 'I have it' }));
+        await waitFor(() => expect(processService.acceptComponent).toHaveBeenCalledWith(UUID));
+      });
+      it.each([[409, 'This component was changed meanwhile.'], [404, 'This component is not available.']])('"I have it" refused with %i: says so and loads again', async (status, message) => {
+        const p = await open({ holder: fresh });
+        vi.mocked(processService.acceptComponent).mockRejectedValueOnce({ isAxiosError: true, response: { status, data: { error: { message } } } });
+        fireEvent.click(p.getByRole('button', { name: 'I have it' }));
+        await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(processService.getComponent).toHaveBeenCalledTimes(2));
+      });
+      it('panel: "Ask for more days" while a later day fits, a hint when none does, nothing while one is open', async () => {
+        let p = await open();
+        expect(p.getByRole('button', { name: 'Start work' })).toBeTruthy();
+        fireEvent.click(p.getByRole('button', { name: 'Ask for more days' }));
+        expect(await screen.findByText('Now 21/01/2027. The latest you can ask for is 26/01/2027.')).toBeTruthy();
+        cleanup();
+        p = await open({ deadline: dates('2027-01-29', '2027-01-26') });
+        expect(p.queryByRole('button', { name: 'Ask for more days' })).toBeNull();
+        expect(p.getByText('There is no later day to ask for: 3 safety days must stay before the Actual Date.')).toBeTruthy();
+        cleanup();
+        p = await open({ holder: hold({ ask: { day: '2027-01-25', reason: 'x', byName: 'Me', answererName: 'Meera Shah' } }) });
+        expect(p.queryByRole('button', { name: 'Ask for more days' })).toBeNull();
+        expect(p.getByText('You asked for 25/01/2027. Meera Shah has not answered yet.')).toBeTruthy();
+      });
+      it('panel: a refusal shows its reason; no history and no manager’s word for staff', async () => {
+        const p = await open({ holder: hold({ refused: 'Visit the bank' }) });
+        expect(p.getByText('No more days.').parentElement!.textContent).toBe('No more days. Visit the bank');
+        expect(p.queryByRole('button', { name: /History/ })).toBeNull();
+      });
     });
 
     describe('component panel', () => {

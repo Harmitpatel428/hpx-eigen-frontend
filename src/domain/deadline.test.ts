@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import cases from './deadline.cases.json';
-import { actualError, countOffice, deadlineState, longDay, proposedError, suggestProposed } from './deadline';
+import { actualError, countOffice, deadlineState, lastStepDay, latestToAsk, longDay, proposedError, suggestProposed, untilWords } from './deadline';
 
-const cal = { today: '2027-01-18', workingWeekdays: cases.calendar.workingWeekdays, holidays: cases.calendar.holidays.map(date => ({ date, name: '' })) };
+const cal = { safety: { suggested: 5, minimum: 3 }, today: '2027-01-18', workingWeekdays: cases.calendar.workingWeekdays, holidays: cases.calendar.holidays.map(date => ({ date, name: '' })) };
 const view = (actualDate: string, proposedDate: string | null) => ({ actualDate, proposedDate, version: 1 });
 
 describe('the same table as the server', () => {
@@ -35,4 +35,27 @@ it('says a day in words', () => expect(longDay('2027-01-29')).toBe('Friday, 29 J
 
 it('refuses a Proposed Date with five digits in its year, which sorts between two years as text', () => {
   expect(proposedError('20261-01-25', '2027-01-29', { ...cal, today: '2026-12-28' })).toBe('Check the year of the Proposed Date.');
+});
+
+it('safety days come from the firm, not from the code', () => {
+  const strict = { ...cal, safety: { suggested: 7, minimum: 6 } };
+  expect(suggestProposed('2027-02-19', cal)).toBe('2027-02-12');
+  expect(suggestProposed('2027-02-19', strict)).toBe('2027-02-10');
+  expect(proposedError('2027-02-12', '2027-02-19', strict)).toBe('Keep at least 6 safety days. The latest day you can choose is 11/02/2027.');
+});
+it('the latest day to ask for, and none when no later day fits', () => {
+  expect(latestToAsk(view('2027-01-29', '2027-01-21'), cal)).toBe('2027-01-25');
+  expect(latestToAsk(view('2027-01-29', '2027-01-25'), cal)).toBeNull();
+  expect(latestToAsk(view('2027-01-21', '2027-01-13'), cal)).toBeNull();
+  expect(latestToAsk(view('2027-01-20', null), cal)).toBeNull();
+  expect(latestToAsk(undefined, cal)).toBeNull();
+});
+it('a next step: until Due soon, or the next office day', () => {
+  expect(lastStepDay(view('2027-02-19', '2027-02-12'), cal)).toBe('2027-02-09');
+  expect(lastStepDay(view('2027-01-29', '2027-01-21'), cal)).toBe('2027-01-19');
+  expect(lastStepDay(undefined, { ...cal, today: '2027-01-22' })).toBe('2027-01-25');
+});
+it('until when an answer is awaited, in Indian time', () => {
+  expect(untilWords('2027-01-05T18:30:00.000Z')).toBe('by the end of 05/01/2027');
+  expect(untilWords('2027-01-29T07:30:00.000Z')).toBe('by 13:00 on 29/01/2027');
 });

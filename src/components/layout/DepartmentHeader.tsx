@@ -6,7 +6,7 @@ import './department-header.css';
  * The top of a department page (Sales, Documentation, Process): name, tabs and main button, then one sentence.
  * The same boxes on every tab, so nothing moves. A figure that is not known is left out, never written as 0.
  */
-export function DepartmentHeader<V extends string>({ title, tabs = [], view, onView, facts, work, hideWork, taskWord = '', slotRef, children }: {
+export function DepartmentHeader<V extends string>({ title, tabs = [], view, onView, facts, work, hideWork, taskWord = '', dots, slotRef, children }: {
   title: string;
   tabs?: readonly (readonly [V, string])[];
   view?: V;
@@ -16,6 +16,7 @@ export function DepartmentHeader<V extends string>({ title, tabs = [], view, onV
   work?: ActivityCounts;
   hideWork?: boolean;           // keep those figures out of the sentence
   taskWord?: string;            // "2 tasks overdue" where the page has another kind of overdue too
+  dots?: Partial<Record<V, string>>; // a red dot on a tab, and what it means
   slotRef?: Ref<HTMLDivElement>; // where the Activities tab puts its Schedule button
   children?: ReactNode;         // the main button of the other tabs
 }) {
@@ -45,6 +46,7 @@ export function DepartmentHeader<V extends string>({ title, tabs = [], view, onV
               <button key={v} ref={el => { buttons.current[i] = el; }} type="button" role="tab" aria-selected={view === v} tabIndex={view === v ? 0 : -1} className="sh-tab" onClick={() => go(v)}>
                 {label}
                 {v === 'activities' && urgent && <span className={`sh-dot${work?.overdue ? ' sh-dot--late' : ''}`} role="img" aria-label={work?.overdue ? 'has overdue work' : 'has work due today'} />}
+                {dots?.[v] && <span className="sh-dot sh-dot--late" role="img" aria-label={dots[v]} />}
               </button>
             ))}
           </div>

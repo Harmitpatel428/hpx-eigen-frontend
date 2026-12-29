@@ -2,15 +2,17 @@ import { useRef, useState, type ReactNode } from 'react';
 import { toast } from '../notifications/notify';
 import { ProgressBar } from '../ui/ProgressBar';
 import { AssigneeSelectModal } from './AssigneeSelectModal';
+import { AssignComponentModal } from './AssignComponentModal';
+import { COMPONENT_STATUS } from './componentStatus';
 import { processService, type BulkAssignResult } from '../../services/process.service';
 import { DeadlineDates } from './DeadlineDates';
-import { DateFields, DateRow } from './DateFields';
+import { DateRow } from './DateFields';
 import { ChangeDatesModal } from './ChangeDatesModal';
 import { ComponentHistoryModal } from './ComponentHistoryModal';
-import { NO_DATES, STATES, checkDates, deadlineState, readyInList, toNewDates, type DraftDates } from '../../domain/deadline';
+import { NO_DATES, STATES, untilWords, deadlineState, readyInList, toNewDates, type DraftDates } from '../../domain/deadline';
 import { componentFraction } from '../../utils/componentProgress';
 import { displayName } from '../../utils/crm';
-import type { CaseDeadlines, ComponentProcessStatus, DocCaseDocument, DocCasePolicyAssignment, SelectedPolicyComponent } from '../../types';
+import type { CaseDeadlines, ComponentProcessStatus, DocCaseDocument, DocCasePolicyAssignment, HoldView, SelectedPolicyComponent } from '../../types';
 
 type Phase = 'doc' | 'pending' | 'window' | 'frozen';
 
@@ -31,14 +33,8 @@ interface Props {
   canSeeHistory?: boolean;
 }
 
-const STATUS: Record<ComponentProcessStatus, { label: string; bg: string; color: string }> = {
-  NOT_STARTED: { label: 'Not started', bg: 'var(--color-neutral-tint)', color: 'var(--text-secondary)' },
-  IN_PROGRESS: { label: 'In progress', bg: 'var(--color-info-tint)', color: 'var(--color-info)' },
-  COMPLETED: { label: 'Completed', bg: 'var(--color-success-tint)', color: 'var(--color-success)' },
-};
-
 export function ComponentStatusChip({ status }: { status?: ComponentProcessStatus }) {
-  const st = STATUS[status ?? 'NOT_STARTED'];
+  const st = COMPONENT_STATUS[status ?? 'NOT_STARTED'];
   return <span style={{ justifySelf: 'start', padding: '3px 8px', borderRadius: 'var(--radius-full)', fontSize: 11, fontWeight: 600, background: st.bg, color: st.color }}>{st.label}</span>;
 }
 
@@ -48,6 +44,13 @@ const ROW = { display: 'block', margin: '0 calc(var(--space-4) * -1)', padding: 
 const CHECK = { width: 14, height: 14, margin: 0, flexShrink: 0, cursor: 'pointer', accentColor: 'var(--color-primary)' } as const;
 
 const components = (n: number) => `${n} component${n === 1 ? '' : 's'}`;
+
+/** Who has to act, when that is not plain from the name above it. */
+function HolderNote({ holder: h }: { holder?: HoldView }) {
+  if (!h) return null;
+  if (!h.byAssignee) return h.holderName ? <small className="dl-note">Held by {h.holderName}</small> : null;
+  return h.accepted || !h.answerBy ? null : <small className="dl-note dl-warn">Not accepted yet, asked {untilWords(h.answerBy)}</small>;
+}
 
 const compact = { height: 24, padding: '0 10px', fontSize: 12 } as const;
 
@@ -154,6 +157,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
                           <div className="sm-line" style={{ fontSize: 12, minWidth: 0, color: name$ ? 'var(--text-secondary)' : 'var(--text-tertiary)' }}>
                             {name$ ?? 'Unassigned'}
                             {sel.assignee?.eligible === false && <span style={{ fontSize: 11, color: 'var(--color-warning)', marginLeft: 6 }}>Not eligible</span>}
+                            {deadlines && sel.processStatus !== 'COMPLETED' && <HolderNote holder={deadlines.holders?.[sel.selectionId]} />}
                           </div>
                           <div className="sm-after"><ComponentStatusChip status={sel.processStatus} /></div>
                           {total === 0 ? (
@@ -246,48 +250,21 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
         </AssigneeSelectModal>
       )}
       {changing && deadlines?.bySelection[changing.selectionId] && (
-        <ChangeDatesModal selectionId={changing.selectionId} name={changing.component.name} deadline={deadlines.bySelection[changing.selectionId]} cal={deadlines}
+        <ChangeDatesModal selectionId={changing.selectionId} name={changing.component.name} deadline={deadlines.bySelection[changing.selectionId]} cal={deadlines} ask={deadlines.holders?.[changing.selectionId]?.ask}
           onClose={() => setChanging(null)} onStale={onAssigned} onDone={() => { setChanging(null); onAssigned(); }} />
       )}
-      {historyOf && <ComponentHistoryModal selectionId={historyOf.selectionId} name={historyOf.component.name} onClose={() => setHistoryOf(null)} />}
-      {assigning && (() => {
-        const { sel, policyName } = assigning;
-        const re = !!sel.assignee && !undated(sel);
-        return (
-          <AssigneeSelectModal
-            title={re ? 'Reassign component' : 'Assign component'}
-            subtitle={`${sel.component.name} · ${policyName}`}
-            note={re ? `Status (${STATUS[sel.processStatus ?? 'NOT_STARTED'].label}) and requirement annotations are kept.` : undefined}
-            pool="component"
-            current={sel.assignee ? { id: sel.assignee.id, name: assigneeName(sel)! } : null}
-            submitLabel={re ? 'Reassign' : 'Assign'}
-            onSubmit={async id => {
-              try {
-                await processService.assignComponent(sel.selectionId, id, ...(deadlines && undated(sel) ? [toNewDates(draft(sel.selectionId), deadlines)] : []));
-              } catch (e) {
-                if (deadlines) onAssigned(); // somebody may have dated it meanwhile: load the case again, the window stays open
-                throw e;
-              }
-            }}
-            onClose={() => setAssigning(null)}
-            onDone={user => {
-              toast.success(`${re ? 'Reassigned' : 'Assigned'} to ${displayName(user)}`);
-              setAssigning(null);
-              onAssigned();
-            }}
-            dates={newDates([sel], (v, cal) => checkDates(v, cal).ready)}
-          >
-            {deadlines && (undated(sel)
-              ? <DateFields value={draft(sel.selectionId)} onChange={setDraft(sel.selectionId)} cal={deadlines} />
-              : (
-                <div style={{ marginBottom: 14 }}>
-                  <DeadlineDates deadline={deadlines.bySelection[sel.selectionId]} cal={deadlines} done={sel.processStatus === 'COMPLETED'} />
-                  <p className="dl-hint">The dates stay as they are. To move one, use Change dates and give the reason.</p>
-                </div>
-              ))}
-          </AssigneeSelectModal>
-        );
-      })()}
+      {historyOf && deadlines && (
+        <ComponentHistoryModal selectionId={historyOf.selectionId} name={historyOf.component.name} onClose={() => setHistoryOf(null)}
+          now={{ deadline: deadlines.bySelection[historyOf.selectionId], cal: deadlines, holder: deadlines.holders?.[historyOf.selectionId], assigneeName: assigneeName(historyOf), done: historyOf.processStatus === 'COMPLETED' }} />
+      )}
+      {assigning && (
+        <AssignComponentModal deadline={deadlines?.bySelection[assigning.sel.selectionId]} cal={deadlines ?? undefined}
+          part={{ selectionId: assigning.sel.selectionId, name: assigning.sel.component.name, policyName: assigning.policyName, statusLabel: COMPONENT_STATUS[assigning.sel.processStatus ?? 'NOT_STARTED'].label,
+            done: assigning.sel.processStatus === 'COMPLETED', assignee: assigning.sel.assignee ? { id: assigning.sel.assignee.id, name: assigneeName(assigning.sel)! } : null }}
+          draft={draft(assigning.sel.selectionId)} onDraft={setDraft(assigning.sel.selectionId)}
+          onClose={() => setAssigning(null)} onStale={deadlines ? onAssigned : undefined} // somebody may have dated it meanwhile
+          onDone={() => { setAssigning(null); onAssigned(); }} />
+      )}
     </>
   );
 }

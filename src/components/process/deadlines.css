@@ -26,6 +26,50 @@
 .dl-hist li { display: grid; grid-template-columns: 132px 1fr; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border-light); font-size: 13px; line-height: 19px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .dl-hist b { color: var(--text-primary); font-weight: 600; }
 
+.dl-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.dl-note { display: block; font-size: 12px; line-height: 16px; color: var(--text-secondary); }
+.dl-note.dl-warn { color: var(--dl-warn); }
+.dl-small { height: 28px; padding: 0 10px; font-size: 13px; white-space: nowrap; }
+
+/* The person who does the work: rows and side panel. */
+.dl-big { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+.dl-big > div { padding: 14px 16px; border-radius: 8px; border: 1px solid var(--border-medium); }
+.dl-big > .dl-big-gov { border: 2px solid var(--text-primary); }
+.dl-big p { min-height: 18px; margin: 0; font-size: 13px; line-height: 18px; color: var(--text-secondary); }
+.dl-big strong { display: block; margin: 2px 0; font-size: 24px; line-height: 30px; font-weight: 500; letter-spacing: -.02em; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.dl-mine { padding: 10px 12px; border-bottom: 1px solid var(--border-light); cursor: pointer; }
+.dl-mine-top { display: grid; grid-template-columns: minmax(130px, 1.4fr) minmax(150px, 1.4fr) 96px minmax(90px, 150px) 116px; align-items: center; gap: 12px; }
+.dl-mine-act { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.dl-mine-name { display: block; max-width: 100%; padding: 0; border: 0; background: none; font-size: 13px; text-align: left; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.dl-mine .dl-dates { padding-left: 0; }
+.dl-mine-note { margin: 4px 0 0; font-size: 13px; line-height: 18px; color: var(--text-primary); }
+.dl-mine-note b { font-weight: 600; }
+
+/* The daily list. */
+.dl-close { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 4px 12px 0; padding: 12px 0; border-bottom: 1px solid var(--border-medium); font-size: 14px; color: var(--text-secondary); }
+.dl-close b { font-weight: 600; color: var(--text-primary); }
+.dl-close .btn { margin-left: auto; }
+.dl-list { list-style: none; margin: 0 12px; padding: 0; }
+.dl-list > li { padding: 14px 0; border-bottom: 1px solid var(--border-medium); }
+.dl-line { display: grid; grid-template-columns: 148px minmax(0, 1fr) auto; column-gap: 20px; align-items: start; }
+.dl-state { font-size: 13px; line-height: 20px; font-weight: 600; }
+.dl-what { min-width: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
+.dl-what span { font-weight: 400; color: var(--text-secondary); }
+.dl-what button { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.dl-what button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.dl-why { margin: 2px 0 0; font-size: 13px; line-height: 19px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.dl-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.dl-list .dl-dates { margin: 8px 0 0 168px; padding-left: 0; }
+.dl-done { margin: 8px 0 0 168px; font-size: 13px; line-height: 18px; color: var(--dl-good); overflow-wrap: anywhere; }
+.dl-ans { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 10px 0 0; }
+.dl-list .dl-ans { margin-left: 168px; }
+.dl-ans .dl-field { flex: 1 1 260px; margin: 0; }
+.dl-ans .dl-ans-day { flex: 0 1 160px; }
+.dl-ans .dl-hint { flex: 0 0 100%; margin: 0; }
+.dl-near { min-width: 0; font-size: 12px; line-height: 17px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; }
+.dl-near b { font-weight: 600; } .dl-near span { display: block; color: var(--text-secondary); }
+[data-theme='dark'] .dl-field .input, [data-theme='dark'] .dl-row .input { color-scheme: dark; }
+
 @media (max-width: 719px) {
   .dl-dates { grid-template-columns: minmax(0, 1fr); row-gap: 8px; padding-left: 0; order: 1; flex: 0 0 100%; }
   .dl-gov { justify-self: start; flex-wrap: wrap; line-height: 20px; white-space: normal; max-width: 100%; }
@@ -35,4 +79,17 @@
   .dl-two, .dl-row { grid-template-columns: minmax(0, 1fr); }
   .dl-row > .dl-src { grid-column: auto; }
   .dl-hist li { grid-template-columns: 1fr; gap: 0; }
+  .dl-small { height: 36px; }
+  .dl-big { grid-template-columns: 1fr; }
+  .dl-mine-top { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+  .dl-mine-top > .dl-mine-text { flex: 0 0 100%; }
+  .dl-mine-top > .dl-mine-prog { flex: 1 1 90px; max-width: 160px; }
+  .dl-mine-act { margin-left: auto; }
+  .dl-line { grid-template-columns: 1fr; row-gap: 4px; }
+  .dl-acts { margin-top: 6px; justify-content: flex-start; }
+  .dl-acts .btn-ghost { border: 1px solid var(--border-medium); }
+  .dl-list, .dl-close { margin-left: 0; margin-right: 0; }
+  .dl-list .dl-dates, .dl-done, .dl-list .dl-ans { margin-left: 0; }
+  .dl-close .btn { margin-left: 0; width: 100%; }
+  .dl-near { flex: 0 0 100%; order: 1; }
 }

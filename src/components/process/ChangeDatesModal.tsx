@@ -7,21 +7,24 @@ import { ConfirmDates } from './ConfirmDates';
 import { processService } from '../../services/process.service';
 import { extractApiError } from '../../utils/extractApiError';
 import { actualError, days, dmy, longDay, proposedError, safetyDays, suggestProposed } from '../../domain/deadline';
-import type { DeadlineView, OfficeCalendar } from '../../types';
+import type { DeadlineView, HoldView, OfficeCalendar } from '../../types';
 
 interface Props {
   selectionId: string;
   name: string;
   deadline: DeadlineView;
   cal: OfficeCalendar;
+  /** Somebody asks for a later Proposed Date: saving a date is the yes. */
+  ask?: HoldView['ask'];
   onClose: () => void;
   /** The save was refused: what is on screen may be old. */
   onStale: () => void;
-  onDone: () => void;
+  /** In words, for a list that shows what was decided. */
+  onDone: (words: string) => void;
 }
 type Said = { say: string; tone?: 'bad' | 'wait' | 'ok'; ok?: boolean };
 
-export function ChangeDatesModal({ selectionId, name, deadline: d, cal, onClose, onStale, onDone }: Props) {
+export function ChangeDatesModal({ selectionId, name, deadline: d, cal, ask, onClose, onStale, onDone }: Props) {
   const id = useId();
   const noFit = !suggestProposed(d.actualDate, cal);
   const [which, setWhich] = useState<'proposed' | 'actual'>(noFit ? 'actual' : 'proposed');
@@ -71,13 +74,26 @@ export function ChangeDatesModal({ selectionId, name, deadline: d, cal, onClose,
       version: d.version, reason: reason.trim(),
       ...(isActual ? { actualDate: day, proposedDate: after || null } : { proposedDate: day }),
     }),
-    onSuccess: () => { toast.success(`${isActual ? 'Actual Date' : 'Proposed Date'} is now ${dmy(day)}`); onDone(); },
+    onSuccess: () => { const words = `${isActual ? 'Actual Date' : 'Proposed Date'} is now ${dmy(day)}`; toast.success(words); onDone(words); },
     onError: err => { toast.error(extractApiError(err).message); onStale(); },
   });
+
+  const refuse = useMutation({
+    mutationFn: () => processService.refuseMoreDays(selectionId, reason.trim()),
+    onSuccess: () => { toast.success(`No more days for ${name}. The reason is shown to who asked.`); onDone(`no more days. ${reason.trim()}`); },
+    onError: err => { toast.error(extractApiError(err).message); onStale(); },
+  });
+  const busy = save.isPending || refuse.isPending;
 
   return (
     <Modal isOpen onClose={onClose} title="Change a date" size="sm">
       <p className="dl-hint" style={{ margin: '0 0 12px' }}>{name}</p>
+      {ask && (
+        <div className="dl-say" data-tone="wait">
+          <b style={{ fontWeight: 600 }}>{`${ask.byName ?? 'Somebody who has left'} asks for ${dmy(ask.day)}`}</b>{d.proposedDate ? ` instead of ${dmy(d.proposedDate)}` : ''}.<br />“{ask.reason}”<br />
+          <button type="button" className="btn btn-secondary dl-small" style={{ marginTop: 8 }} onClick={() => { pick('proposed'); setDay(ask.day); }}>{`Use ${dmy(ask.day)}`}</button>
+        </div>
+      )}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }} role="group" aria-label="Which date">
         {([['proposed', 'Proposed Date'], ['actual', 'Actual Date']] as const).map(([w, label]) => (
           <button key={w} type="button" className={`stage-pill${which === w ? ' stage-pill--active' : ''}`} aria-pressed={which === w} onClick={() => pick(w)}>{label}</button>
@@ -108,7 +124,12 @@ export function ChangeDatesModal({ selectionId, name, deadline: d, cal, onClose,
       <p id={`${id}say`} className="dl-say" data-tone={tone} role="status">{say}</p>
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-        <button type="button" className="btn btn-primary" disabled={!ok || !reason.trim() || save.isPending} onClick={() => isActual ? setAsking(true) : save.mutate()}>
+        {ask && (
+          <button type="button" className="btn btn-secondary" disabled={!reason.trim() || busy} onClick={() => refuse.mutate()}>
+            <Busy on={refuse.isPending} say="Saving">Say no</Busy>
+          </button>
+        )}
+        <button type="button" className="btn btn-primary" disabled={!ok || !reason.trim() || busy} onClick={() => isActual ? setAsking(true) : save.mutate()}>
           <Busy on={save.isPending} say="Saving">Save</Busy>
         </button>
       </div>
