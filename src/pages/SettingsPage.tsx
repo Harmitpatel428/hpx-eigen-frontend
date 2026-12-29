@@ -94,7 +94,7 @@ export function SettingsPage() {
   const workspaceTabs = [
     ...(ownsFirm ? ['firm', 'client-portal'] : []),
     'general',
-    ...(permissions.can('role:manage') && engineSettings?.deadlinesOn ? ['deadlines'] : []),
+    ...(permissions.can('role:manage') ? ['deadlines'] : []), // also while off: it is switched on there
     ...(permissions.can('user:view') ? ['members'] : []),
     ...(permissions.can('role:manage') ? ['org-management'] : []),
     ...(permissions.can('audit:view') ? ['activity'] : []),

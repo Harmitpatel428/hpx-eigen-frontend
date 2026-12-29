@@ -43,6 +43,7 @@ const DID: Record<string, string> = {
   // firm
   FIRM_OPENED: 'opened the firm', FIRM_RENAMED: 'renamed the firm to', FIRM_RENAME_HELD: 'asked to rename the firm to', FIRM_UPDATED: 'changed the firm’s details', FIRM_LOGO_CHANGED: 'changed the logo', FIRM_LOGO_REMOVED: 'removed the logo',
   FIRM_EXPORTED: 'downloaded all', CASE_PREFIX_APPLIED: 'put the new letters on older Case IDs', TENANT_SETTINGS_UPDATED: 'changed the settings', TENANT_ENGINE_FLAG_UPDATED: 'switched case planning on or off',
+  DEADLINES_SWITCHED_ON: 'switched deadlines on',
   DEADLINE_PEOPLE_CHANGED: 'changed who stands behind the deadlines', DEADLINE_SAFETY_DAYS_CHANGED: 'changed the safety days', DEADLINE_YEAR_CONFIRMED: 'confirmed the holidays of a year', LEAVE_ADDED: 'added a leave', LEAVE_ENDED: 'ended a leave', DEADLINE_LIST_CLOSED: 'closed the deadline list of the day',
   CASE_CALENDAR_UPDATED: 'changed the working days', CASE_CALENDAR_HOLIDAY_ADDED: 'added a holiday', CASE_CALENDAR_HOLIDAY_REMOVED: 'removed a holiday',
   DOC_PRESET_CREATED: 'added the document list', DOC_PRESET_UPDATED: 'changed the document list', DOC_PRESET_DELETED: 'deleted the document list',

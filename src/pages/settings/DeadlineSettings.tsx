@@ -27,7 +27,7 @@ function weekText(week: number[]): string {
 }
 
 type Save = { said: string; run: () => Promise<Settings & { moved: number }> };
-type Win = { kind: 'person'; place: DeadlinePlace } | { kind: 'week' | 'safety' | 'holiday' | 'leave' } | { kind: 'year'; year: number };
+type Win = { kind: 'person'; place: DeadlinePlace } | { kind: 'week' | 'safety' | 'holiday' | 'leave' | 'on' } | { kind: 'year'; year: number };
 
 /** One window: what is wrong, or what the server answered, stands above the buttons; it closes only after the save. */
 function Window({ title, ok, go = 'Cancel', say, bad, save, close, children }: {
@@ -158,18 +158,27 @@ export function DeadlineSettings() {
     qc.setQueryData(KEY, now);
     toast.success(moved ? `${said} ${days(moved, 'component')} ${moved === 1 ? 'has' : 'have'} a new Holder.` : said);
     void invalidateComponentData(qc);
+    void qc.invalidateQueries({ queryKey: ['crm-settings'] }); // "deadlines on" is read from it
     void qc.invalidateQueries({ queryKey: processKeys.calendar() });
   };
   // The buttons that need no window: remove a holiday, end a leave.
   const quick = useMutation({ mutationFn: send, onError: e => { toast.error(extractApiError(e).message); void refetch(); } });
 
   if (!s) return <Page title="Deadlines" lead="Who stands behind the deadlines, and which days count."><Waiting failed={isError} again={() => void refetch()} /></Page>;
+  const named = PLACES.every(([k]) => s.people[k]?.able);
   const year = picked ?? s.years[0]!.year, state = s.years.find(y => y.year === year)!, holidays = s.holidays.filter(h => h.date.startsWith(String(year)));
   const change = (label: string, w: Win) => <button type="button" className="btn btn-secondary dl-small" aria-label={`Change the ${label}`} onClick={() => setWin(w)}>Change</button>;
   const close = () => setWin(null);
 
   return (
-    <Page title="Deadlines" lead={`${s.since ? `On since ${dmy(s.since)}. ` : ''}${s.open} open component${s.open === 1 ? ' is' : 's are'} being watched. Every change here is kept in the Activity log.`}>
+    <Page title="Deadlines" lead={`${s.since ? `On since ${dmy(s.since)}. ${s.open} open component${s.open === 1 ? ' is' : 's are'} being watched.` : 'Who stands behind the deadlines, and which days count.'} Every change here is kept in the Activity log.`}>
+      {!s.since && (
+        <section className="dl-set">
+          <h3>Deadlines are off for your firm</h3>
+          <p>Nobody sees an Actual Date or a Proposed Date until they are on.{!named && ' Name the Keeper, the Deputy and the Administrator first.'}</p>
+          <button type="button" className="btn btn-primary" style={{ marginTop: 12 }} disabled={!named} onClick={() => setWin({ kind: 'on' })}>Switch on deadlines</button>
+        </section>
+      )}
       <section className="dl-set">
         <h3>Who stands behind the deadlines</h3>
         <p>Three different people. If one is away, the next one stands in.</p>
@@ -218,6 +227,18 @@ export function DeadlineSettings() {
         <button type="button" className="btn btn-secondary" style={{ marginTop: 16 }} onClick={() => setWin({ kind: 'leave' })}>Add leave</button>
       </section>
 
+      {win?.kind === 'on' && (
+        <Window title="Switch deadlines on?" ok="Switch on" bad={false} close={close} save={() => send({ said: 'Deadlines are on.', run: () => deadlineSettingsService.switchOn() })}>
+          <p style={{ margin: '0 0 8px' }}>From today, for everybody in your firm:</p>
+          <ul style={{ margin: '0 0 12px', paddingLeft: 18, listStyle: 'disc', display: 'grid', gap: 6 }}>
+            <li>Every component has a person who holds it, and can carry an Actual Date and a Proposed Date.</li>
+            <li>A component is completed only by entering the filing, and a second person checks it.</li>
+            <li>A case cannot be completed, closed or deleted while a component is open.</li>
+          </ul>
+          {!s.years[0]!.confirmedAt && <p className="dl-warn" style={{ margin: '0 0 12px' }}>The {s.years[0]!.year} holidays are not confirmed: the Keeper will hold every component dated in {s.years[0]!.year}.</p>}
+          <p style={{ margin: '0 0 12px', fontWeight: 600 }}>This cannot be switched off.</p>
+        </Window>
+      )}
       {win?.kind === 'person' && <PersonWindow s={s} win={win} send={send} close={close} />}
       {win?.kind === 'week' && <WeekWindow s={s} win={win as never} send={send} close={close} />}
       {win?.kind === 'safety' && <SafetyWindow s={s} win={win as never} send={send} close={close} />}

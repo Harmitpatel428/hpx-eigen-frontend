@@ -37,6 +37,35 @@ const box = () => within(screen.getByRole('dialog'));
 beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
+describe('switching on', () => {
+  const off = { since: null, open: 0 };
+  it('off: says so, and asks once more before anything is sent', async () => {
+    get.mockResolvedValue(answer(settings(off)));
+    post.mockResolvedValue(answer({ ...settings(), moved: 0 }));
+    const client = new QueryClient();
+    client.setQueryData(['crm-settings'], { deadlinesOn: false }); // kept for the whole visit otherwise
+    render(<QueryClientProvider client={client}><DeadlineSettings /></QueryClientProvider>);
+    expect(await screen.findByText('Deadlines are off for your firm')).toBeInTheDocument();
+    expect(screen.queryByText(/being watched/)).toBeNull();
+    press('Switch on deadlines');
+    expect(box().getByText('This cannot be switched off.')).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(box().getByRole('button', { name: 'Switch on' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/settings/deadlines/on'));
+    expect(await screen.findByText(/On since 04\/01\/2027/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Switch on deadlines' })).toBeNull();
+    expect(toast.success).toHaveBeenCalledWith('Deadlines are on.');
+    expect(client.getQueryState(['crm-settings'])?.isInvalidated).toBe(true);
+  });
+  it('cannot be pressed until all three are named', async () => {
+    get.mockResolvedValue(answer(settings({ ...off, people: { keeperId: null, deputyId: null, administratorId: null } })));
+    render(<QueryClientProvider client={new QueryClient()}><DeadlineSettings /></QueryClientProvider>);
+    expect(await screen.findByText(/Name the Keeper, the Deputy and the Administrator first/)).toBeInTheDocument();
+    expect(button('Switch on deadlines').disabled).toBe(true);
+  });
+  it('the activity log has words for it', () => expect(sentence({ eventType: 'DEADLINES_SWITCHED_ON' } as never)).toContain('switched deadlines on'));
+});
+
 describe('the three people', () => {
   it('says who they are, what they hold, and when one is away or can no longer do it', async () => {
     await mount({ leave: [{ id: 'l', userId: 'm', name: 'Meera Shah', from: '2027-01-18', to: '2027-01-20' }], people: { ...settings().people, deputyId: person('s', 'Sunita Rao', 0, false) } });

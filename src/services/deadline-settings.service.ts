@@ -24,6 +24,7 @@ const of = async <T>(answer: Promise<{ data: { data: T } }>): Promise<T> => (awa
 /** Every change answers with the whole of the settings, as they stand after it. */
 export const deadlineSettingsService = {
   read: () => of<DeadlineSettings>(api.get(URL)),
+  switchOn: () => of<Saved>(api.post(`${URL}/on`)),
   people: (ids: Record<DeadlinePlace, string>) => of<Saved>(api.put(`${URL}/people`, ids)),
   officeDays: (workingWeekdays: number[]) => of<Saved>(api.put(`${URL}/office-days`, { workingWeekdays })),
   safetyDays: (suggested: number, minimum: number) => of<Saved>(api.put(`${URL}/safety-days`, { suggested, minimum })),
