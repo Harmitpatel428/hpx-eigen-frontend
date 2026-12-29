@@ -783,6 +783,8 @@ describe('ProcessQueuePage', () => {
         cleanup(); p = await open({ holder: null, closing: { stopped: { reason: 'Withdrew', agreedByName: 'Anand', late: false }, round: 1 } });
         expect(p.getByText('Stopped. Withdrew')).toBeTruthy();
         expect(p.queryByRole('button', { name: none })).toBeNull();
+        cleanup(); p = await open({ holder: null, closing: { stopped: { reason: null, agreedByName: 'Anand', late: false }, round: 1 } });
+        expect(p.getByText('Stopped.')).toBeTruthy();
       });
       it('panel: asked to agree to a stop, that answer comes first; the own filing is never offered to check', async () => {
         const until = '2027-01-05T18:30:00.000Z';

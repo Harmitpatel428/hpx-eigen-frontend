@@ -12,7 +12,10 @@ export const stateWords = (s: ComponentState, c?: ClosingView | null): readonly 
 
 /** What was filed, or why it was stopped, in place of our date. */
 function closed(s: ComponentState, c: ClosingView): string {
-  if (s === 'STOPPED') return `${c.stopped!.late ? 'After the Actual Date. ' : ''}${c.stopped!.reason.trim().replace(/\.$/, '')}.${c.stopped!.agreedByName ? ` Agreed by ${c.stopped!.agreedByName}.` : ''}`;
+  if (s === 'STOPPED') {
+    const { late, reason, agreedByName } = c.stopped!; // staff are not told the reason
+    return [late && 'After the Actual Date.', reason && `${reason.trim().replace(/\.$/, '')}.`, agreedByName && `Agreed by ${agreedByName}.`].filter(Boolean).join(' ');
+  }
   if (!c.filed) return '';
   const filed = `Filed ${dmy(c.filed.on)}, number ${c.filed.number}`;
   return s === 'FILED' ? filed : `${filed}.${c.checkedByName ? ` Checked by ${c.checkedByName}.` : ''}`;

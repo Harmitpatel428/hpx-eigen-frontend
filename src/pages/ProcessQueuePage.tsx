@@ -629,7 +629,7 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
   const later = mayAsk && !!latestToAsk(dated, cal);
   const mustSay = !!cal && isAssignee && canAct && !!hold?.holding && hold.accepted && !hold.ask && !closing?.stopAsked?.myTurn && hold.answerBy;
   const note = cal && isAssignee ? myNote(hold, closing) : null;
-  const ends = !closing || !(filed || over) ? null : closing.stopped ? `Stopped. ${closing.stopped.reason}` : closing.filed ? `Filed ${dmy(closing.filed.on)}, number ${closing.filed.number}.${closing.checkedByName ? ` Checked by ${closing.checkedByName}.` : ''}` : null;
+  const ends = !closing || !(filed || over) ? null : closing.stopped ? `Stopped.${closing.stopped.reason ? ` ${closing.stopped.reason}` : ''}` : closing.filed ? `Filed ${dmy(closing.filed.on)}, number ${closing.filed.number}.${closing.checkedByName ? ` Checked by ${closing.checkedByName}.` : ''}` : null;
   const step = needsYes || d.processStatus === 'NOT_STARTED';
   const subtitle = [d.policyName, d.case.company, d.case.caseNumber].filter(Boolean).join(' · ');
 

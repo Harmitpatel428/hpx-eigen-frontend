@@ -733,7 +733,7 @@ export interface ClosingView {
   round?: number;        // only on what is over
   sentBack?: string;
   beforeChecks?: true;   // finished before the firm had deadlines
-  stopped?: { reason: string; agreedByName: string | null; late: boolean };
+  stopped?: { reason: string | null; agreedByName: string | null; late: boolean };
   /** `reason` only for who sees every case. */
   stopAsked?: { reason: string | null; byName: string | null; answererName: string | null; myTurn: boolean };
 }

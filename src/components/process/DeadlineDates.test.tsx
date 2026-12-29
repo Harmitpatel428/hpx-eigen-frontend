@@ -45,6 +45,11 @@ describe('the two dates under a component', () => {
     expect(over({ beforeChecks: true, round: 1 }, null, true)).toBe('Completed before deadline checks');
     expect(over({ beforeChecks: true, round: 1 }, ['2027-01-29', '2027-01-21'], true)).toBe('Completed before deadline checksGovernmentActual Date 29/01/2027');
   });
+  it('stopped, as staff are told it: no reason, no stray full stop', () => {
+    expect(over({ stopped: { reason: null, agreedByName: 'Anand Joshi', late: false }, round: 1 })).toMatch(/^Stopped · Agreed by Anand Joshi\.Government/);
+    cleanup();
+    expect(over({ stopped: { reason: null, agreedByName: null, late: false }, round: 1 })).toMatch(/^StoppedGovernment/);
+  });
   it('stopped: the reason and who agreed; after the Actual Date it says so', () => {
     expect(over({ stopped: { reason: 'The client withdrew.', agreedByName: 'Anand Joshi', late: false }, round: 1 })).toBe('Stopped · The client withdrew. Agreed by Anand Joshi.GovernmentActual Date 29/01/2027');
     expect(over({ stopped: { reason: 'The client withdrew', agreedByName: 'Anand Joshi', late: true }, round: 1 }, null)).toBe('Stopped · After the Actual Date. The client withdrew. Agreed by Anand Joshi.');
