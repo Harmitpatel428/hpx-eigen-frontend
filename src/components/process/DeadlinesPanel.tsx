@@ -31,7 +31,7 @@ function why(l: DeadlineLine): string {
     held,
     !l.inProcess ? 'Process has not accepted the case yet.' : !does ? 'Nobody does the work yet.' : !h.byAssignee && `${does} does the work.`,
     l.processStatus === 'NOT_STARTED' && 'Not started.',
-    l.total > 0 && (l.received === l.total ? 'All papers are here.' : `${l.received} of ${l.total} papers.`),
+    l.total > 0 && (l.received === l.total ? 'All papers are here.' : `${l.received} of ${l.total} paper${l.total === 1 ? '' : 's'}.`),
     does && (l.assignee!.silentSince ? `${does} has not answered since ${dmy(l.assignee!.silentSince)}.` : !h.accepted && `${does} has not pressed “I have it” yet.`),
     l.deadline && !l.deadline.proposedDate && l.noRoomReason && `No room: ${stop(l.noRoomReason)}`,
     l.closedDay && 'The office is closed on the Proposed Date: move it.',

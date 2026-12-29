@@ -56,14 +56,14 @@ describe('the lines', () => {
     await mount(list([
       line('A', { holder: hold({ holding: true }), assignee: { id: 'u1', name: 'Ravi Kumar', silentSince: '2027-01-04' } }), line('B', { holder: asked }),
       line('C', { assignee: null, processStatus: 'IN_PROGRESS', received: 2, closedDay: true, yearConfirmed: false }), line('D', { inProcess: false, assignee: null, total: 0 }),
-      line('E', { holder: hold({ holderName: 'Ravi Kumar', byAssignee: true, accepted: false }), deadline: { actualDate: '2027-01-20', proposedDate: null, version: 1 }, noRoomReason: 'The client came today.' }),
+      line('E', { total: 1, holder: hold({ holderName: 'Ravi Kumar', byAssignee: true, accepted: false }), deadline: { actualDate: '2027-01-20', proposedDate: null, version: 1 }, noRoomReason: 'The client came today.' }),
     ]));
     expect(lines().map(li => li.querySelector('.dl-why')!.textContent)).toEqual([
       'Held by you. Ravi Kumar does the work. Not started. 0 of 2 papers. Ravi Kumar has not answered since 04/01/2027.',
       'Held by Meera Shah. Ravi Kumar asks for 25/01/2027 instead of 21/01/2027. Bank',
       'Held by Meera Shah. Nobody does the work yet. All papers are here. The office is closed on the Proposed Date: move it. The holidays of 2027 are not confirmed yet.',
       'Held by Meera Shah. Process has not accepted the case yet. Not started.',
-      'Held by Ravi Kumar. Not started. 0 of 2 papers. Ravi Kumar has not pressed “I have it” yet. No room: The client came today.',
+      'Held by Ravi Kumar. Not started. 0 of 1 paper. Ravi Kumar has not pressed “I have it” yet. No room: The client came today.',
     ]);
   });
   it('somebody who only looks gets no buttons that change a date or a person, and none at all for a case they cannot reach', async () => {

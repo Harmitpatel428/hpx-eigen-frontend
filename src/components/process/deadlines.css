@@ -38,7 +38,7 @@
 .dl-big p { min-height: 18px; margin: 0; font-size: 13px; line-height: 18px; color: var(--text-secondary); }
 .dl-big strong { display: block; margin: 2px 0; font-size: 24px; line-height: 30px; font-weight: 500; letter-spacing: -.02em; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .dl-mine { padding: 10px 12px; border-bottom: 1px solid var(--border-light); cursor: pointer; }
-.dl-mine-top { display: grid; grid-template-columns: minmax(130px, 1.4fr) minmax(150px, 1.4fr) 96px minmax(90px, 150px) 116px; align-items: center; gap: 12px; }
+.dl-mine-grid { display: grid; grid-template-columns: minmax(130px, 1.4fr) minmax(150px, 1.4fr) 96px minmax(90px, 150px) 116px; align-items: center; gap: 12px; }
 .dl-mine-act { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .dl-mine-name { display: block; max-width: 100%; padding: 0; border: 0; background: none; font-size: 13px; text-align: left; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .dl-mine .dl-dates { padding-left: 0; }

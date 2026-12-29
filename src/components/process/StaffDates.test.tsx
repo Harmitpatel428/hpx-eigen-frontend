@@ -13,7 +13,7 @@ it('the one thing the person must know', () => {
   expect(words(hold())).toBe('');
   expect(words(hold({ accepted: false, answerBy: '2027-01-05T18:30:00.000Z' }))).toBe('New for you. Press “I have it” by the end of 05/01/2027.');
   expect(words(hold({ holding: false, byAssignee: false, holderName: 'Meera Shah' }))).toBe('Meera Shah holds this now. You still do the work.');
-  expect(words(hold({ accepted: false, holding: false, byAssignee: false, holderName: 'Meera Shah' }))).toBe('Meera Shah holds this now. Press “I have it” to take it back.');
+  expect(words(hold({ accepted: false, holding: false, byAssignee: false, holderName: 'Meera Shah' }))).toBe('Meera Shah holds this now. Press “I have it” to say that you do the work.');
   expect(words(hold({ ask: { day: '2027-02-10', reason: 'Bank', byName: 'Priya Nair', answererName: 'Meera Shah' } }))).toBe('You asked for 10/02/2027. Meera Shah has not answered yet.');
   expect(words(hold({ refused: 'Visit the bank' }))).toBe('No more days. Visit the bank');
 });

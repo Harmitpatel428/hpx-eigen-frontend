@@ -641,7 +641,7 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
         </div>
         {mayAsk && !later && <p className="dl-hint">There is no later day to ask for: {days(cal.safety.minimum, 'safety day')} must stay before the Actual Date.</p>}
         {asking && later && <AskMoreDaysModal selectionId={selectionId} name={`${d.componentName} · ${d.case.company ?? d.case.caseNumber ?? ''}`} deadline={dated} cal={cal} onClose={() => setAsking(false)} onStale={refresh} onDone={() => { setAsking(false); void refresh(); }} />}
-        {canAct && cfg.action === 'complete' && received < total && (
+        {canAct && !needsYes && cfg.action === 'complete' && received < total && (
           <div style={{ ...MICRO, marginTop: 'var(--space-2)', textAlign: 'right' }}>{notReceived(total - received)}</div>
         )}
         {d.case.frozen && (
@@ -758,8 +758,8 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
           Case {caseLabel} <X size={12} aria-hidden="true" />
         </button>
       )}
-      <div className="sm-hide" style={{ display: 'grid', gridTemplateColumns: COMP_GRID, ...LIST_HEADER }}>
-        {['Case', 'Policy · Component', 'Status', 'Received', '', ''].map((h, i) => (
+      <div className={on ? 'sm-hide dl-mine-grid' : 'sm-hide'} style={{ display: 'grid', ...(!on && { gridTemplateColumns: COMP_GRID }), ...LIST_HEADER }}>
+        {['Case', 'Policy · Component', 'Status', 'Received', '', ...(on ? [] : [''])].map((h, i) => (
           <div key={i} style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.02em', color: 'var(--text-tertiary)' }}>{h}</div>
         ))}
       </div>
@@ -770,7 +770,7 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
           const note = myNote(r.holder), called = `${r.componentName}, ${r.case.company || r.case.caseNumber || ''}`;
           return (
             <div key={r.selectionId} className="dense-row dl-mine" onClick={() => onOpen(r.selectionId)}>
-              <div className="dl-mine-top">
+              <div className="dl-mine-top dl-mine-grid">
                 <div className="dl-mine-text" style={{ minWidth: 0 }}>
                   <div title={r.case.company ?? undefined} style={{ fontWeight: 600, fontSize: 13, color: 'var(--text-primary)', ...ellipsis }}>{r.case.company || 'Company not set'}</div>
                   {r.case.caseNumber && <div style={{ fontFamily: 'monospace', fontSize: 11, color: 'var(--text-tertiary)', ...ellipsis }}>{r.case.caseNumber}</div>}
