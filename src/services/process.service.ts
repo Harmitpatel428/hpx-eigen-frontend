@@ -1,3 +1,4 @@
+import type { Two as TwoDates } from '../components/process/TwoDates';
 import type { QueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import type { ActivityCounts } from './lead-activity.service';
@@ -142,12 +143,12 @@ export const processService = {
   },
 
   /** `dates` only for a component that has none yet, in a firm with deadlines switched on. */
-  async assignComponent(selectionId: string, assigneeUserId: string, dates?: NewDates): Promise<ComponentWriteResult> {
+  async assignComponent(selectionId: string, assigneeUserId: string, dates?: NewDates | TwoDates): Promise<ComponentWriteResult> {
     return unwrap(await api.post(`/api/v1/process/components/${selectionId}/assign`, { assigneeUserId, dates }));
   },
 
   // All or nothing: a rejection (422) assigns none of them.
-  async bulkAssignComponents(caseId: string, selectionIds: string[], assigneeUserId: string, dates?: (NewDates & { selectionId: string })[]): Promise<BulkAssignResult> {
+  async bulkAssignComponents(caseId: string, selectionIds: string[], assigneeUserId: string, dates?: ((NewDates | TwoDates) & { selectionId: string })[]): Promise<BulkAssignResult> {
     return unwrap(await api.post(`/api/v1/process/cases/${caseId}/components/bulk-assign`, { selectionIds, assigneeUserId, dates }));
   },
 

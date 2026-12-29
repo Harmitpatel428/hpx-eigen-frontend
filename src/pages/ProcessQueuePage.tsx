@@ -27,6 +27,7 @@ import { DeadlinesPanel } from '../components/process/DeadlinesPanel';
 import { ClosingWindow, type ClosingStep } from '../components/process/ClosingWindow';
 import { OpenComponentsModal } from '../components/process/OpenComponentsModal';
 import { DeadlineDates, STATE_WORDS } from '../components/process/DeadlineDates';
+import { DatesLine } from '../components/process/TwoDates';
 import { NextStepForm } from '../components/process/NextStepForm';
 import { StaffDates, myNote } from '../components/process/StaffDates';
 import { AskMoreDaysModal } from '../components/process/AskMoreDaysModal';
@@ -494,7 +495,7 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose }: { 
               <PolicyComponentList
                 assignments={assignments} documents={requirements} phase={phase} showBlocked
                 canAssign={permissions.can('process:assign')} caseId={caseId} expandable onAssigned={refreshCase}
-                deadlines={docCase.deadlines} canSeeHistory={permissions.can('process:case:view-all')}
+                deadlines={docCase.deadlines} componentDates={docCase.componentDates} canSeeHistory={permissions.can('process:case:view-all')}
                 renderExpanded={sel => {
                   const linked = requirements.filter(d => d.componentSources?.some(s => s.policyComponentId === sel.selectionId));
                   const received = linked.filter(d => d.processRequirementStatus === 'RECEIVED_BY_PROCESS').length;
@@ -651,6 +652,7 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
         {subtitle && <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-tertiary)', marginTop: 'var(--space-1)' }}>{subtitle}</div>}
 
         {cal && <StaffDates deadline={d.deadline} cal={cal} done={over || filed} />}
+        {!cal && <DatesLine dates={d.deadline} />}
         {(note || ends) && <p className="dl-say" data-tone={(closing?.sentBack || (hold?.refused && !hold.ask)) && !ends ? 'wait' : undefined}>{note}{note && ends && ' '}{ends}</p>}
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', marginTop: 'var(--space-4)', ...(cal && { flexWrap: 'wrap' as const }) }}>
           <div style={{ flex: cal ? '1 1 140px' : 1, minWidth: 0 }}>
@@ -829,6 +831,7 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
                 </div>
               </div>
               <DeadlineDates deadline={r.deadline} cal={cal} done={r.processStatus === 'COMPLETED' || r.case.frozen} closing={r.closing} />
+              <DatesLine dates={r.deadline} />
               {note && <p className="dl-mine-note">{note}</p>}
             </div>
           );
@@ -857,6 +860,7 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
               {blocked > 0 ? `⚠ ${blocked}` : null}
             </span>
             <ChevronRight size={14} style={{ color: 'var(--text-tertiary)' }} />
+            <DatesLine dates={r.deadline} />
           </div>
         );
       })}

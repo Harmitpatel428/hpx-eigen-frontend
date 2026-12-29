@@ -47,14 +47,20 @@ describe('the list', () => {
     expect(screen.getAllByRole('listitem').map(li => within(li).getByRole('checkbox').getAttribute('aria-label')))
       .toEqual(['Select Missed', 'Select Soon', 'Select Undated', 'Select Safe', 'Select Finished']);
   });
-  it('a firm that is off sees the list and the window as they were', async () => {
+  it('with the two dates alone, Assign asks them first, then the person', async () => {
     mount([comp('b', 'Beta'), comp('a', 'Alpha')], undefined);
     expect(screen.queryByText(/Actual Date/)).toBeNull();
     press('Assign Beta');
+    expect(screen.queryByText('Priya Nair')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Next' })).toHaveProperty('disabled', true);
+    fireEvent.change(screen.getByLabelText('Actual Date'), { target: { value: '2027-01-29' } });
+    fireEvent.change(screen.getByLabelText('Proposed Date'), { target: { value: '2027-01-29' } });
+    expect(screen.getByRole('alert').textContent).toMatch('before the Actual Date');
+    fireEvent.change(screen.getByLabelText('Proposed Date'), { target: { value: '2027-01-21' } });
+    press('Next');
     fireEvent.click(await screen.findByText('Priya Nair'));
-    expect(screen.queryByLabelText(/Actual Date/)).toBeNull();
     press('Assign');
-    await waitFor(() => expect(processService.assignComponent).toHaveBeenCalledWith('b', 'u2'));
+    await waitFor(() => expect(processService.assignComponent).toHaveBeenCalledWith('b', 'u2', { actualDate: '2027-01-29', proposedDate: '2027-01-21' }));
   });
   it('Change dates only for a dated one and only for people who assign; History only for managers', () => {
     const d = deadlines({ a: dl('2027-01-29', '2027-01-21') });

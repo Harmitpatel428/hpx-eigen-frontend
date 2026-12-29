@@ -8,7 +8,6 @@ import { LeadIdentitySettings } from './settings/LeadIdentitySettings';
 import { MembersSettings } from './settings/MembersSettings';
 import { OrgManagement } from './settings/OrgManagement';
 import { Devices } from './settings/Devices';
-import { DeadlineSettings } from './settings/DeadlineSettings';
 import { FirmSettings } from './settings/FirmSettings';
 import { ClientPortalSettings } from './settings/ClientPortalSettings';
 import { ActivityLog } from './settings/ActivityLog';
@@ -94,7 +93,6 @@ export function SettingsPage() {
   const workspaceTabs = [
     ...(ownsFirm ? ['firm', 'client-portal'] : []),
     'general',
-    ...(permissions.can('role:manage') ? ['deadlines'] : []), // also while off: it is switched on there
     ...(permissions.can('user:view') ? ['members'] : []),
     ...(permissions.can('role:manage') ? ['org-management'] : []),
     ...(permissions.can('audit:view') ? ['activity'] : []),
@@ -225,7 +223,6 @@ export function SettingsPage() {
           </div>
         )}
 
-        {activeTab === 'deadlines' && <DeadlineSettings />}
 
         {activeTab === 'members' && <MembersSettings />}
 

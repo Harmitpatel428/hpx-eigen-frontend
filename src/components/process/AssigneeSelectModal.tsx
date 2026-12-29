@@ -26,11 +26,13 @@ interface Props {
   /** New dates go along: whether they can be saved, and what the last look says. The person who has it now may then stay. */
   dates?: { ready: boolean; items: DateToConfirm[]; cal: OfficeCalendar };
   size?: 'sm' | 'lg';
+  /** The person who has it may be picked again: something else is being saved. */
+  keep?: boolean;
 }
 
 // Single-select over a Process assignee pool (GET /process/assignees?pool=). Errors toast and keep
 // the modal open; success is reported to the caller via onDone (the caller toasts/invalidates/closes).
-export function AssigneeSelectModal({ title, subtitle, note, pool, current, submitLabel, onSubmit, onClose, onDone, children, dates, size = 'sm' }: Props) {
+export function AssigneeSelectModal({ title, subtitle, note, pool, current, submitLabel, onSubmit, onClose, onDone, children, dates, size = 'sm', keep }: Props) {
   const [asking, setAsking] = useState(false);
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
@@ -120,7 +122,7 @@ export function AssigneeSelectModal({ title, subtitle, note, pool, current, subm
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
         <button type="button" className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-          disabled={!selectedId || (dates ? !dates.ready : selectedId === current?.id) || mut.isPending}
+          disabled={!selectedId || (dates ? !dates.ready : !keep && selectedId === current?.id) || mut.isPending}
           onClick={dates ? () => setAsking(true) : submit}>
           <Busy on={mut.isPending} say="Assigning"><UserCheck size={13} /> {submitLabel}</Busy>
         </button>

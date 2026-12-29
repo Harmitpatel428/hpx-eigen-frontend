@@ -46,12 +46,6 @@ it('opens the section that the address names, and the profile for one this perso
   for (const tab of ['activity', 'firm', 'export', 'constructor', '']) { expect(open([], `/settings?tab=${tab}`)).toHaveValue('profile'); cleanup(); }
 });
 
-it('has Deadlines for an administrator, on or off: it is where they are switched on', () => {
-  for (const on of [true, false]) {
-    deadlinesOn = on;
-    expect(sections(open(['role:manage'], '/settings?tab=deadlines'))).toContain('Deadlines');
-    expect(screen.getByRole('combobox', { name: 'Settings section' })).toHaveValue('deadlines');
-    cleanup();
-  }
-  expect(open(['user:view'], '/settings?tab=deadlines')).toHaveValue('profile');
+it('has no Deadlines section: the two dates need no setting up', () => {
+  expect(sections(open(['role:manage']))).not.toContain('Deadlines');
 });

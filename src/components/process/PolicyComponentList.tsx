@@ -3,6 +3,7 @@ import { toast } from '../notifications/notify';
 import { ProgressBar } from '../ui/ProgressBar';
 import { AssigneeSelectModal } from './AssigneeSelectModal';
 import { AssignComponentModal } from './AssignComponentModal';
+import { AskTwoDates, DatesLine, type Two } from './TwoDates';
 import { COMPONENT_STATUS } from './componentStatus';
 import { processService, type BulkAssignResult } from '../../services/process.service';
 import { DeadlineDates } from './DeadlineDates';
@@ -30,6 +31,8 @@ interface Props {
   onAssigned: () => void;
   /** The two dates of each component. Absent while the firm has deadlines switched off: then the list is as it was. */
   deadlines?: CaseDeadlines | null;
+  /** The two dates alone, by component. */
+  componentDates?: Record<string, { actualDate: string; proposedDate: string | null }>;
   /** Managers only; the server refuses everyone else. */
   canSeeHistory?: boolean;
 }
@@ -56,7 +59,7 @@ function HolderNote({ holder: h, closing: c }: { holder?: HoldView; closing?: Cl
 
 const compact = { height: 24, padding: '0 10px', fontSize: 12 } as const;
 
-export function PolicyComponentList({ assignments, documents, phase, showBlocked, canAssign, caseId, expandable, renderExpanded, onAssigned, deadlines, canSeeHistory }: Props) {
+export function PolicyComponentList({ assignments, documents, phase, showBlocked, canAssign, caseId, expandable, renderExpanded, onAssigned, deadlines, componentDates, canSeeHistory }: Props) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [assigning, setAssigning] = useState<{ sel: SelectedPolicyComponent; policyName: string } | null>(null);
 
@@ -206,6 +209,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
                         </button>
                       )}
                       {deadlines && detailed && <DeadlineDates deadline={deadlines.bySelection[sel.selectionId]} cal={deadlines} done={sel.processStatus === 'COMPLETED'} closing={closing} />}
+                      <DatesLine dates={componentDates?.[sel.selectionId]} />
                     </div>
                     {open && renderExpanded && (
                       <div id={panelId}>
@@ -231,7 +235,8 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
           <button type="button" className="btn btn-primary" style={compact} onClick={() => setBulkOpen(true)}>Assign to…</button>
         </div>
       )}
-      {caseId && bulkOpen && selected.length > 0 && (
+      {caseId && bulkOpen && selected.length > 0 && (() => {
+        const people = (two?: Two) => (
         <AssigneeSelectModal
           title="Assign components"
           subtitle={components(selected.length)}
@@ -240,9 +245,10 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
           submitLabel={`Assign ${components(selected.length)}`}
           onSubmit={async id => {
             try {
-              const dates = deadlines ? selected.filter(undated).map(sel => ({ selectionId: sel.selectionId, ...toNewDates(draft(sel.selectionId), deadlines) })) : [];
+              const dates = deadlines ? selected.filter(undated).map(sel => ({ selectionId: sel.selectionId, ...toNewDates(draft(sel.selectionId), deadlines) }))
+                : selected.map(sel => ({ selectionId: sel.selectionId, ...two! }));
               const result = await processService.bulkAssignComponents(caseId, selected.map(sel => sel.selectionId), id, ...(dates.length ? [dates] : []));
-              bulkResult.current = { ...result, dated: dates.length };
+              bulkResult.current = { ...result, dated: deadlines ? dates.length : 0 };
             } catch (e) {
               onAssigned(); // our copy of the case is stale: refresh it, the picker stays open
               throw e;
@@ -259,6 +265,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
             onAssigned();
           }}
           dates={newDates(selected, readyInList)}
+          keep={!!two}
           size={deadlines ? 'lg' : 'sm'}
         >
           {deadlines && (
@@ -270,7 +277,9 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
             </div>
           )}
         </AssigneeSelectModal>
-      )}
+        );
+        return deadlines ? people() : <AskTwoDates title={`Dates for ${components(selected.length)}`} onClose={() => setBulkOpen(false)}>{people}</AskTwoDates>;
+      })()}
       {changing && deadlines?.bySelection[changing.selectionId] && (
         <ChangeDatesModal selectionId={changing.selectionId} name={changing.component.name} deadline={deadlines.bySelection[changing.selectionId]} cal={deadlines} ask={deadlines.holders?.[changing.selectionId]?.ask}
           onStop={closingOf(changing)?.stopAsked ? undefined : () => { setChanging(null); setEnding({ what: 'stop', sel: changing }); }}
@@ -285,7 +294,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
           now={{ deadline: deadlines.bySelection[historyOf.selectionId], cal: deadlines, holder: deadlines.holders?.[historyOf.selectionId], assigneeName: assigneeName(historyOf), done: historyOf.processStatus === 'COMPLETED', closing: closingOf(historyOf) }} />
       )}
       {assigning && (
-        <AssignComponentModal deadline={deadlines?.bySelection[assigning.sel.selectionId]} cal={deadlines ?? undefined}
+        <AssignComponentModal deadline={deadlines?.bySelection[assigning.sel.selectionId]} cal={deadlines ?? undefined} was={componentDates?.[assigning.sel.selectionId]}
           part={{ selectionId: assigning.sel.selectionId, name: assigning.sel.component.name, policyName: assigning.policyName, statusLabel: COMPONENT_STATUS[assigning.sel.processStatus ?? 'NOT_STARTED'].label,
             done: assigning.sel.processStatus === 'COMPLETED', assignee: assigning.sel.assignee ? { id: assigning.sel.assignee.id, name: assigneeName(assigning.sel)! } : null }}
           draft={draft(assigning.sel.selectionId)} onDraft={setDraft(assigning.sel.selectionId)}

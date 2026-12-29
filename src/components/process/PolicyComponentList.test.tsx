@@ -123,6 +123,11 @@ describe('PolicyComponentList', () => {
   });
 
   describe('bulk selection', () => {
+    const TWO = { actualDate: '2027-01-29', proposedDate: '2027-01-21' };
+    const giveDates = () => {
+      for (const [label, value] of [['Actual Date', TWO.actualDate], ['Proposed Date', TWO.proposedDate]]) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    };
     const policy = (id: string, name: string, components: object[]) => ({ ...assignments(components)[0], id, caseType: { id, name, key: id, status: 'ACTIVE', deletedAt: null } }) as unknown as DocCasePolicyAssignment;
     const two = () => [
       policy('pa1', 'Health', [comp('s1', 'Medical'), comp('s2', 'Dental', { assignee: ana, processStatus: 'IN_PROGRESS' })]),
@@ -145,6 +150,7 @@ describe('PolicyComponentList', () => {
     const bar = () => screen.queryByRole('group', { name: 'Selected components' });
     const assignTo = async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Assign to…' }));
+      giveDates();
       fireEvent.click(await screen.findByRole('button', { name: /Meera Shah/ }));
       fireEvent.click(screen.getByRole('button', { name: /^Assign \d+ components?$/ }));
     };
@@ -178,12 +184,13 @@ describe('PolicyComponentList', () => {
       fireEvent.click(box('Select Duty'));
       expect(bar()!.textContent).toContain('3 selected');
       fireEvent.click(screen.getByRole('button', { name: 'Assign to…' }));
+      giveDates();
       expect(screen.getByText('1 of 3 already has an assignee and will be reassigned. Status and requirement annotations are kept.')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       await assignTo();
       await waitFor(() => expect(toast.success).toHaveBeenCalledWith('3 components assigned to Meera Shah'));
       expect(processService.bulkAssignComponents).toHaveBeenCalledTimes(1);
-      expect(processService.bulkAssignComponents).toHaveBeenCalledWith('c1', ['s1', 's2', 's3'], 'u2');
+      expect(processService.bulkAssignComponents).toHaveBeenCalledWith('c1', ['s1', 's2', 's3'], 'u2', ['s1', 's2', 's3'].map(selectionId => ({ selectionId, ...TWO })));
       expect(onAssigned).toHaveBeenCalledTimes(1);
       expect(bar()).toBeNull();
       expect(box('Select Medical').checked).toBe(false);
@@ -218,6 +225,7 @@ describe('PolicyComponentList', () => {
       const { rerender } = mount();
       fireEvent.click(box('Select Medical'));
       fireEvent.click(screen.getByRole('button', { name: 'Assign to…' }));
+      giveDates();
       rerender({ phase: 'frozen' });
       expect(screen.queryByRole('checkbox')).toBeNull();
       expect(bar()).toBeNull();
@@ -228,6 +236,7 @@ describe('PolicyComponentList', () => {
       const { rerender } = mount();
       fireEvent.click(box('Select Duty'));
       fireEvent.click(screen.getByRole('button', { name: 'Assign to…' }));
+      giveDates();
       rerender({ assignments: two().slice(0, 1) });
       expect(screen.queryByRole('dialog')).toBeNull();
       fireEvent.click(box('Select Medical'));

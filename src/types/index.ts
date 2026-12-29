@@ -904,6 +904,7 @@ export interface DocCase {
   processHandoffByName?: string | null;
   /** Process case view only; null while the firm has deadlines switched off. */
   deadlines?: CaseDeadlines | null;
+  componentDates?: Record<string, { actualDate: string; proposedDate: string | null }>;
   /** Process queue only, while the firm has deadlines switched on. */
   nearest?: NearestDeadline | null;
   processHandoffState?: 'NONE' | 'PENDING_REVIEW' | 'ACCEPTED' | 'COMPLETED' | 'RETURNED' | null;
