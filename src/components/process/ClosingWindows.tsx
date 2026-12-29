@@ -31,7 +31,7 @@ export function ClosingWindow({ what, ...props }: Props & { what: ClosingStep })
 }
 
 const useFacts = ({ selectionId }: Part, number = '') =>
-  useQuery({ queryKey: processKeys.closing(selectionId, number), queryFn: () => processService.closing(selectionId, number), placeholderData: keepPreviousData });
+  useQuery({ queryKey: processKeys.closing(selectionId, number), queryFn: () => processService.closing(selectionId, number), placeholderData: keepPreviousData, staleTime: 0 }); // somebody else may have acted since
 
 /** The reason at the field where the server found one, otherwise as a message; the page loads again unless only a field is wrong. */
 function useRefusal(onStale: () => void, /** The window shows them. */ atFields = false) {
@@ -88,7 +88,9 @@ function EnterFiling({ part, cal, onClose, onStale, onDone }: Props) {
     onSuccess: ({ holderName }) => { const who = holderName ?? 'Somebody else'; toast.success(`Saved. ${who} is asked to check it.`); onDone(`filed, number ${no}. ${who} checks it`); },
     onError: err => {
       if (leave.current.signal.aborted) return;
-      if (extractApiError(err).details?.fields?.proof) sent.current = null;
+      const { status = 0, details } = extractApiError(err);
+      // The server may have thrown the upload away. No answer, too many tries or a fault of its own: it is still there.
+      if (details?.fields ? details.fields.proof : status >= 400 && status < 500 && status !== 429) sent.current = null;
       refused(err);
     },
     onSettled: () => setPct(null),

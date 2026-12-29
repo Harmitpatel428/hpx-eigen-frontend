@@ -76,7 +76,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
   /** The check or the answer that waits for this reader. */
   const turnOf = (sel: SelectedPolicyComponent): ClosingStep | null => {
     const c = closingOf(sel);
-    return c?.stopAsked?.myTurn ? 'agree' : c?.filed && !c.checkedByName && !isOver(stateOf(sel, deadlines!)) && deadlines!.holders?.[sel.selectionId]?.holding ? 'check' : null;
+    return c?.stopAsked?.myTurn ? 'agree' : c?.filed && !c.filed.mine && !c.checkedByName && !isOver(stateOf(sel, deadlines!)) && deadlines!.holders?.[sel.selectionId]?.holding ? 'check' : null;
   };
   const showAction = phase === 'window' && (canAssign || assignments.some(pa => pa.components.some(turnOf)));
   /** Filed or over: nobody is chosen for it any more. With deadlines off everything is as it was. */

@@ -5,6 +5,7 @@ import type { ClosingView, DeadlineView, HoldView, OfficeCalendar } from '../../
 /** The one thing the person who does the work must know. Nothing when they hold it and all is normal. */
 export function myNote(h: HoldView | null | undefined, c?: ClosingView | null): ReactNode {
   if (!h) return null;
+  if (c?.filed?.mine && h.holding) return 'You filed it. Somebody else has to check it.';
   if (c?.filed) return `${c.filed.mine ? 'You' : c.filed.byName ?? 'Somebody who has left'} filed it. ${h.holderName ?? 'Somebody else'} checks it.`;
   if (c?.sentBack) return <><b className="dl-warn">Sent back:</b> {c.sentBack}</>;
   const held = h.holding ? null : `${h.holderName ?? 'Somebody else'} holds this now. `;

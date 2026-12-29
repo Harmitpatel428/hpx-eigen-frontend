@@ -784,6 +784,15 @@ describe('ProcessQueuePage', () => {
         expect(p.getByText('Stopped. Withdrew')).toBeTruthy();
         expect(p.queryByRole('button', { name: none })).toBeNull();
       });
+      it('panel: asked to agree to a stop, that answer comes first; the own filing is never offered to check', async () => {
+        const until = '2027-01-05T18:30:00.000Z';
+        let p = await open({ holder: hold({ answerBy: until }), closing: { stopAsked: { reason: 'Withdrew', byName: 'Anand Joshi', answererName: 'Me Exec', myTurn: true } } });
+        expect(p.getByRole('button', { name: 'Answer request' })).toBeTruthy();
+        expect(p.queryByLabelText('What happens next?')).toBeNull();
+        cleanup(); p = await open({ processStatus: 'IN_PROGRESS', holder: hold(), closing: { filed: { on: '2027-01-05', number: 'GJ-1', byName: 'Me Exec', mine: true, late: false } } });
+        expect(p.queryByRole('button', { name: 'Check filing' })).toBeNull();
+        expect(p.getByText(/^You filed it\. Somebody else has to check it\./)).toBeTruthy();
+      });
       it('panel: a refusal shows its reason; no history and no manager’s word for staff', async () => {
         const p = await open({ holder: hold({ refused: 'Visit the bank' }) });
         expect(p.getByText('No more days.').parentElement!.textContent).toBe('No more days. Visit the bank');

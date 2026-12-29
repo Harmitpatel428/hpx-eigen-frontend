@@ -28,6 +28,7 @@ function why(l: DeadlineLine, today: string): string {
   const h = l.holder, c = l.closing, does = l.assignee?.name ?? null;
   const held = h?.holderName ? `Held by ${h.holding ? 'you' : h.holderName}.` : 'Nobody needs to act.';
   if (!h) return held;
+  if (c?.filed?.mine && h.holding) return 'You filed it. Somebody else has to check it.';
   if (c?.filed) return `${held} ${c.filed.byName ?? 'Somebody who has left'} filed it.${c.due ? ` The check is due ${c.due <= today ? 'today' : `by ${dmy(c.due)}`}.` : ''}`;
   if (c?.stopAsked) return `${held} ${c.stopAsked.byName ?? 'Somebody who has left'} asks to stop it. ${c.stopAsked.reason ?? ''}`;
   if (h.ask) return `${held} ${h.ask.byName ?? 'Somebody who has left'} asks for ${dmy(h.ask.day)}${l.deadline?.proposedDate ? ` instead of ${dmy(l.deadline.proposedDate)}` : ''}. ${h.ask.reason}`;
@@ -115,19 +116,21 @@ export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAs
     const show = (what: Open['what']) => () => setOpen({ what, line: l });
     const step = (text: string, kind: string) => button(text, kind, () => setStepOf(stepOf === id ? null : id), { 'aria-expanded': stepOf === id });
     // A check or an answer waits for one person, whatever else they may do.
-    const turn = l.closing?.filed ? (l.holder?.holding ? 'check' : 'other') : l.closing?.stopAsked ? (l.closing.stopAsked.myTurn ? 'agree' : 'other') : null;
+    const turn = l.closing?.filed ? (l.holder?.holding && !l.closing.filed.mine ? 'check' : 'other') : l.closing?.stopAsked ? (l.closing.stopAsked.myTurn ? 'agree' : 'other') : null;
     const must = turn === 'agree' || !!l.holder?.ask, late = l.state === 'PAST_ACTUAL';
     const main = turn === 'check' ? button('Check filing', 'primary', show('check')) : turn === 'agree' ? button('Answer request', 'primary', show('agree'))
       : turn || !canAssign ? null
       : l.holder?.ask ? button('Answer request', 'primary', show('change'))
       : !l.deadline ? button('Enter date', 'primary', show(l.inProcess ? 'assign' : 'dates'))
-      : l.closedDay || !l.inProcess ? button('Change dates', 'primary', show('change'))
+      : l.closedDay || (!l.inProcess && !late) ? button('Change dates', 'primary', show('change'))
       : late || (l.total > 0 && l.received === l.total) ? button('Enter filing', 'primary', show('file'))
       : button('Give to…', 'primary', show('assign'));
+    // Not in Process yet, but it may have been filed all the same.
+    const early = canAssign && !turn && !l.holder?.ask && !l.inProcess && !!l.deadline && !late && button('Enter filing', 'ghost', show('file'));
     const acts = isDone || !reach ? null
       : words ? turn && turn !== 'other' && !said(id) ? main : (l.decision?.kind === 'NEXT_STEP' || said(id)) && !must && step('Change', 'ghost')
-      : list === 'soon' && !turn ? canAssign && <>{button('Change dates', 'ghost', show('change'))}{l.inProcess && button(l.assignee ? 'Reassign' : 'Assign', 'ghost', show('assign'))}</>
-      : <>{main}{!must && step('Next step', main ? 'secondary' : 'primary')}{canAssign && !turn && (late || !l.deadline) && !l.holder?.ask && button('Stop', 'ghost', show('stop'))}</>;
+      : list === 'soon' && !turn ? canAssign && <>{button('Change dates', 'ghost', show('change'))}{l.inProcess && button(l.assignee ? 'Reassign' : 'Assign', 'ghost', show('assign'))}{early}</>
+      : <>{main}{!must && step('Next step', main ? 'secondary' : 'primary')}{early}{canAssign && !turn && (late || !l.deadline) && !l.holder?.ask && button('Stop', 'ghost', show('stop'))}</>;
     return (
       <li key={id}>
         <div className="dl-line">

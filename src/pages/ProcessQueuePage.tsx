@@ -627,7 +627,7 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
   const dated = d.deadline?.proposedDate ? { ...d.deadline, proposedDate: d.deadline.proposedDate } : null;
   const mayAsk = !!cal && isAssignee && canAct && !!hold && !hold.ask && !!dated && !filed;
   const later = mayAsk && !!latestToAsk(dated, cal);
-  const mustSay = !!cal && isAssignee && canAct && !!hold?.holding && hold.accepted && !hold.ask && hold.answerBy;
+  const mustSay = !!cal && isAssignee && canAct && !!hold?.holding && hold.accepted && !hold.ask && !closing?.stopAsked?.myTurn && hold.answerBy;
   const note = cal && isAssignee ? myNote(hold, closing) : null;
   const ends = !closing || !(filed || over) ? null : closing.stopped ? `Stopped. ${closing.stopped.reason}` : closing.filed ? `Filed ${dmy(closing.filed.on)}, number ${closing.filed.number}.${closing.checkedByName ? ` Checked by ${closing.checkedByName}.` : ''}` : null;
   const step = needsYes || d.processStatus === 'NOT_STARTED';
@@ -663,7 +663,8 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
           {total > 0 && !cal && <span style={MICRO}>requirements received</span>}
           {later && <button type="button" className="btn btn-ghost" onClick={() => setAsking(true)}>Ask for more days</button>}
           {cal && canAct && !over && !filed && d.deadline && <button type="button" className={`btn ${step ? 'btn-secondary' : 'btn-primary'}`} onClick={() => setEnding('file')}>Enter filing</button>}
-          {cal && filed && hold?.holding && <button type="button" className="btn btn-primary" onClick={() => setEnding('check')}>Check filing</button>}
+          {cal && closing?.stopAsked?.myTurn && <button type="button" className="btn btn-primary" onClick={() => setEnding('agree')}>Answer request</button>}
+          {cal && filed && hold?.holding && !closing?.filed?.mine && <button type="button" className="btn btn-primary" onClick={() => setEnding('check')}>Check filing</button>}
           {needsYes ? <AcceptButton selectionId={selectionId} /> : canAct && (!cal || (d.processStatus === 'NOT_STARTED' && !over && !filed)) && (
             <button type="button" className={`btn ${cfg.cls}`} disabled={mut.isPending} onClick={() => mut.mutate()}>{cfg.label}</button>
           )}

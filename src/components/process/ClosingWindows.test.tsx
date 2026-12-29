@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClosingWindow, type Part } from './ClosingWindows';
 import { OpenComponentsModal } from './OpenComponentsModal';
 import { ChangeDatesModal } from './ChangeDatesModal';
-import { processService } from '../../services/process.service';
+import { processKeys, processService } from '../../services/process.service';
 import { uploadToPresigned } from '../../services/mandate.service';
 import { toast } from '../notifications/notify';
 import type { ClosingFacts } from '../../types';
@@ -70,6 +70,15 @@ describe('Enter filing', () => {
     expect(await screen.findByText('The file is not a real PDF.')).toBeTruthy();
     fireEvent.click(button('Send for checking'));
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
+  });
+  it.each([[422, 2, 'The file is not safe.'], [409, 2, 'Refresh and try again.'], [429, 1, 'Too many.'], [500, 1, 'Try again.']])('refused with %i and no field: the file is sent %i time(s) in all', async (status, times, message) => {
+    service.enterFiling.mockRejectedValueOnce(refused(status, message)).mockResolvedValue({ filingId: 'f1', holderName: null });
+    mount('file'); fill();
+    fireEvent.click(button('Send for checking'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+    fireEvent.click(button('Send for checking'));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(upload).toHaveBeenCalledTimes(times);
   });
   it('changed meanwhile: says so and loads again', async () => {
     service.enterFiling.mockRejectedValue(refused(409, 'Somebody changed it meanwhile.'));
@@ -164,6 +173,13 @@ describe('Stop', () => {
     type('Why will it not be filed?', 'Withdrew');
     fireEvent.click(button('Ask Anand to agree'));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith('Anand Joshi is asked to agree to stop'));
+  });
+  it('asked after this reader looked before: the request shows, not the old answer', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 300_000 } } }); // as in the app
+    client.setQueryData(processKeys.closing('s1', ''), facts());
+    service.closing.mockResolvedValue(facts({ stop: { id: 'x1', reason: 'Withdrew', byName: 'Anand Joshi', at: '2027-01-18T05:00:00Z' } as ClosingFacts['stop'] }));
+    render(<QueryClientProvider client={client}><ClosingWindow what="agree" part={part()} cal={cal} onClose={onClose} onStale={onStale} onDone={onDone} /></QueryClientProvider>);
+    expect(await screen.findByText('Withdrew')).toBeTruthy();
   });
   it('agree: the request, and "No, keep it open" needs a reason', async () => {
     service.closing.mockResolvedValue(facts({ stop: { id: 'x', reason: 'Withdrew', byName: 'Meera Shah', mine: false } }));

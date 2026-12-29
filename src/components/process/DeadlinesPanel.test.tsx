@@ -67,6 +67,20 @@ describe('the lines', () => {
       'Held by Meera Shah. Ravi Kumar does the work. The filing was sent back: No such number',
     ]);
   });
+  it('the case is not in Process yet: its filing can be entered all the same', async () => {
+    const first = list([line('Late', { inProcess: false, state: 'PAST_ACTUAL', deadline: { actualDate: '2027-01-11', proposedDate: null, version: 1 } }), line('Near', { inProcess: false }), line('Undated', { inProcess: false, state: 'UNDATED', deadline: null })]);
+    await mount(first);
+    expect(lines().map(li => labels(li).slice(2))).toEqual([['Enter filing', 'Next step', 'Stop'], ['Change dates', 'Next step', 'Enter filing'], ['Enter date', 'Next step', 'Stop']]);
+    service.deadlineList.mockResolvedValue(list([line('Later', { inProcess: false, state: 'NOT_DUE' })]));
+    press(/^Coming up/);
+    await screen.findByText('Later');
+    expect(labels(lines()[0]!).slice(2)).toEqual(['Change dates', 'Enter filing']);
+  });
+  it('who filed it is never offered its check, also when nobody else is left', async () => {
+    await mount(list([line('Own', { state: 'FILED', closing: { filed: { ...filed, mine: true } }, holder: hold({ holding: true }) })]));
+    expect(labels(lines()[0]!).slice(2)).toEqual(['Next step']);
+    expect(lines()[0]!.querySelector('.dl-why')!.textContent).toBe('You filed it. Somebody else has to check it.');
+  });
   it('a decided line keeps the button of the person whose turn it is', async () => {
     const done = { decided: true, decision: { kind: 'FILED', who: null, toName: null, text: null, number: 'GJ-1', day: null, actualDate: null, proposedDate: null } }, ask = { stopAsked: { reason: 'Withdrew', byName: 'Kavita Rao', answererName: 'Meera Shah', myTurn: true } };
     await mount(list([
