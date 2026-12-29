@@ -25,9 +25,10 @@ import { buildPendingNames } from '../utils/pendingReminder';
 import { caseRollup, fractionFromStatuses } from '../utils/componentProgress';
 import { DeadlinesPanel } from '../components/process/DeadlinesPanel';
 import { DeadlineDates, STATE_WORDS } from '../components/process/DeadlineDates';
+import { NextStepForm } from '../components/process/NextStepForm';
 import { StaffDates, myNote } from '../components/process/StaffDates';
 import { AskMoreDaysModal } from '../components/process/AskMoreDaysModal';
-import { STATES, days, deadlineState, dmy, latestToAsk } from '../domain/deadline';
+import { STATES, days, deadlineState, dmy, latestToAsk, untilWords } from '../domain/deadline';
 import { ProcessActivitiesPanel } from '../components/process/ProcessActivitiesPanel';
 import { ProcessActivitiesTab, ProcessNotesTab } from '../components/process/LeadHistory';
 import { processService, processKeys, invalidateComponentData } from '../services/process.service';
@@ -605,6 +606,7 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
   const dated = d.deadline?.proposedDate ? { ...d.deadline, proposedDate: d.deadline.proposedDate } : null;
   const mayAsk = !!cal && isAssignee && canAct && !!hold && !hold.ask && !!dated;
   const later = mayAsk && !!latestToAsk(dated, cal);
+  const mustSay = !!cal && isAssignee && canAct && !!hold?.holding && hold.accepted && !hold.ask && hold.answerBy;
   const note = cal && isAssignee ? myNote(hold) : null;
   const subtitle = [d.policyName, d.case.company, d.case.caseNumber].filter(Boolean).join(' · ');
 
@@ -633,8 +635,9 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
               <ProgressBar pct={Math.round((received / total) * 100)} ready={received === total}
                 label={`${received}/${total}`} ariaValueText={`${received} of ${total} requirements received`} />
             )}
+            {total > 0 && cal && <p style={{ ...MICRO, marginTop: 4 }}>requirements received{d.processStatus !== 'COMPLETED' && received < total && `, ${total - received} not yet`}</p>}
           </div>
-          {total > 0 && <span style={MICRO}>requirements received</span>}
+          {total > 0 && !cal && <span style={MICRO}>requirements received</span>}
           {later && <button type="button" className="btn btn-ghost" onClick={() => setAsking(true)}>Ask for more days</button>}
           {needsYes ? <AcceptButton selectionId={selectionId} /> : canAct && (
             <button type="button" className={`btn ${cfg.cls}`} disabled={mut.isPending} onClick={() => mut.mutate()}>{cfg.label}</button>
@@ -642,8 +645,14 @@ function ComponentPanel({ selectionId, viewAll, engineOff, onClose, onOpenCase }
         </div>
         {mayAsk && !later && <p className="dl-hint">There is no later day to ask for: {days(cal.safety.minimum, 'safety day')} must stay before the Actual Date.</p>}
         {asking && later && <AskMoreDaysModal selectionId={selectionId} name={`${d.componentName} · ${d.case.company ?? d.case.caseNumber ?? ''}`} deadline={dated} cal={cal} onClose={() => setAsking(false)} onStale={refresh} onDone={() => { setAsking(false); void refresh(); }} />}
-        {canAct && !needsYes && cfg.action === 'complete' && received < total && (
+        {canAct && !cal && cfg.action === 'complete' && received < total && (
           <div style={{ ...MICRO, marginTop: 'var(--space-2)', textAlign: 'right' }}>{notReceived(total - received)}</div>
+        )}
+        {mustSay && cal && (
+          <div className="dl-mstep">
+            <p>Say what happens next {untilWords(mustSay)}. A new paper counts too.</p>
+            <NextStepForm own selectionId={selectionId} deadline={d.deadline} cal={cal} onStale={refresh} onDone={(_, day) => { toast.success(`Next step saved for ${dmy(day)}`); void refresh(); }} />
+          </div>
         )}
         {d.case.frozen && (
           <div style={{ marginTop: 'var(--space-4)', padding: 'var(--space-3) var(--space-4)', background: 'var(--bg-subtle)', border: '1px solid var(--border-light)', borderRadius: 8, fontSize: 13, color: 'var(--text-secondary)' }}>

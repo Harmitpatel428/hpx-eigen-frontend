@@ -8,6 +8,7 @@ import { AssignComponentModal } from './AssignComponentModal';
 import { ChangeDatesModal } from './ChangeDatesModal';
 import { ComponentHistoryModal } from './ComponentHistoryModal';
 import { DeadlineDates, STATE_WORDS } from './DeadlineDates';
+import { EnterDatesModal } from './EnterDatesModal';
 import { NextStepForm } from './NextStepForm';
 import { COMPONENT_STATUS } from './componentStatus';
 import { invalidateComponentData, processKeys, processService } from '../../services/process.service';
@@ -58,7 +59,7 @@ function keepPlaces(before: DeadlineLine[], now: DeadlineLine[], decidedHere: (i
   return [...kept, ...now.filter(l => !known.has(l.selectionId))];
 }
 
-type Open = { what: 'assign' | 'change' | 'history'; line: DeadlineLine };
+type Open = { what: 'assign' | 'dates' | 'change' | 'history'; line: DeadlineLine };
 
 /** The list of the day: what needs a decision, what comes, what has no date, what is finished. */
 export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAssign: boolean; /** Sees every Documentation case too. */ documentation: boolean; onOpenCase: (caseId: string) => void }) {
@@ -105,7 +106,7 @@ export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAs
     const step = (text: string, kind: string) => button(text, kind, () => setStepOf(stepOf === id ? null : id), { 'aria-expanded': stepOf === id });
     const main = !canAssign ? null
       : l.holder?.ask ? button('Answer request', 'primary', show('change'))
-      : !l.deadline ? l.inProcess && button('Enter date', 'primary', show('assign'))
+      : !l.deadline ? button('Enter date', 'primary', show(l.inProcess ? 'assign' : 'dates'))
       : l.closedDay || !l.inProcess ? button('Change dates', 'primary', show('change'))
       : button('Give to…', 'primary', show('assign'));
     const acts = isDone || !reach ? null
@@ -179,6 +180,10 @@ export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAs
       {open?.what === 'change' && open.line.deadline && (
         <ChangeDatesModal selectionId={open.line.selectionId} name={`${open.line.componentName} · ${client(open.line)}`} deadline={open.line.deadline} cal={cal} ask={open.line.holder?.ask}
           onClose={() => setOpen(null)} onStale={() => { setOpen(null); refresh(); }} onDone={words => done(open.line, words)} />
+      )}
+      {open?.what === 'dates' && (
+        <EnterDatesModal selectionId={open.line.selectionId} name={[open.line.componentName, client(open.line), open.line.caseNumber].filter(Boolean).join(' · ')} cal={cal}
+          onClose={() => setOpen(null)} onStale={refresh} onDone={words => done(open.line, words)} />
       )}
       {open?.what === 'assign' && (
         <AssignComponentModal deadline={open.line.deadline} cal={cal} onClose={() => setOpen(null)} onStale={refresh}

@@ -64,6 +64,8 @@
 .dl-done { margin: 8px 0 0 168px; font-size: 13px; line-height: 18px; color: var(--dl-good); overflow-wrap: anywhere; }
 .dl-ans { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 10px 0 0; }
 .dl-list .dl-ans { margin-left: 168px; }
+.dl-mstep { margin-top: 16px; padding: 14px 16px 16px; border: 1px solid var(--border-medium); border-radius: 8px; }
+.dl-mstep > p { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text-primary); }
 .dl-ans .dl-field { flex: 1 1 260px; margin: 0; }
 .dl-ans .dl-ans-day { flex: 0 1 160px; }
 .dl-ans .dl-hint { flex: 0 0 100%; margin: 0; }

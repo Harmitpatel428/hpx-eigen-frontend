@@ -46,6 +46,7 @@ vi.mock('../services/process.service', async (importOriginal) => ({
     listMyComponents: vi.fn().mockResolvedValue([]),
     officeCalendar: vi.fn(),
     acceptComponent: vi.fn(),
+    nextStep: vi.fn(),
     deadlineList: vi.fn(),
     getComponent: vi.fn(),
     annotateRequirement: vi.fn().mockResolvedValue({}),
@@ -728,6 +729,29 @@ describe('ProcessQueuePage', () => {
         p = await open({ holder: hold({ ask: { day: '2027-01-25', reason: 'x', byName: 'Me', answererName: 'Meera Shah' } }) });
         expect(p.queryByRole('button', { name: 'Ask for more days' })).toBeNull();
         expect(p.getByText('You asked for 25/01/2027. Meera Shah has not answered yet.')).toBeTruthy();
+      });
+      it('panel: who must answer says what happens next, and the box goes away', async () => {
+        const waits = { answerBy: '2027-01-05T18:30:00.000Z' };
+        const p = await open({ holder: hold(waits), processStatus: 'IN_PROGRESS' });
+        expect(p.getByText('Say what happens next by the end of 05/01/2027. A new paper counts too.')).toBeTruthy();
+        expect(p.getByText(/^Any day up to 18\/01\/2027, when it becomes Due soon\.$/)).toBeTruthy();
+        expect(p.getByText(/^requirements received, \d not yet$/)).toBeTruthy();
+        expect(document.activeElement).not.toBe(p.getByLabelText('What happens next?')); // opening the panel must not open the keyboard of a phone
+        fireEvent.change(p.getByLabelText('What happens next?'), { target: { value: 'Phone the bank' } });
+        vi.mocked(processService.nextStep).mockResolvedValue({} as never);
+        vi.mocked(processService.getComponent).mockResolvedValue(detail({ deadline: dates('2027-01-29', '2027-01-21'), holder: hold(), calendar }) as never);
+        fireEvent.click(p.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(processService.nextStep).toHaveBeenCalledWith(UUID, 'Phone the bank', '2027-01-06'));
+        await waitFor(() => expect(p.queryByLabelText('What happens next?')).toBeNull());
+        expect(toast.success).toHaveBeenCalledWith('Next step saved for 06/01/2027');
+      });
+      it.each([
+        ['nothing is asked', {}], ['somebody else holds it', { answerBy: '2027-01-05T18:30:00.000Z', holding: false, holderName: 'Meera Shah' }],
+        ['"I have it" comes first', { answerBy: '2027-01-05T18:30:00.000Z', accepted: false }],
+        ['the manager must answer a request', { answerBy: '2027-01-05T18:30:00.000Z', ask: { day: '2027-01-25', reason: 'x', byName: 'Me', answererName: 'Meera Shah' } }],
+      ])('panel: no box when %s', async (_, over) => {
+        const p = await open({ holder: hold(over) });
+        expect(p.queryByLabelText('What happens next?')).toBeNull();
       });
       it('panel: a refusal shows its reason; no history and no manager’s word for staff', async () => {
         const p = await open({ holder: hold({ refused: 'Visit the bank' }) });

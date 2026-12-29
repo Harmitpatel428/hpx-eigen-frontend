@@ -9,7 +9,7 @@ import type { DeadlineLine, DeadlineList, HoldView } from '../../types';
 vi.mock('../notifications/notify', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('../../services/process.service', async (original) => {
   const real = await original<typeof import('../../services/process.service')>();
-  return { ...real, processService: { deadlineList: vi.fn(), closeDeadlineList: vi.fn(), nextStep: vi.fn(), changeDates: vi.fn(), refuseMoreDays: vi.fn(), assignComponent: vi.fn(), listAssignees: vi.fn(), componentHistory: vi.fn() } };
+  return { ...real, processService: { deadlineList: vi.fn(), closeDeadlineList: vi.fn(), nextStep: vi.fn(), changeDates: vi.fn(), refuseMoreDays: vi.fn(), assignComponent: vi.fn(), listAssignees: vi.fn(), firstDates: vi.fn(), componentHistory: vi.fn() } };
 });
 const service = vi.mocked(processService);
 const calendar = { safety: { suggested: 5, minimum: 3 }, today: '2027-01-18', workingWeekdays: [1, 2, 3, 4, 5], holidays: [] };
@@ -141,6 +141,40 @@ describe('deciding', () => {
     press('Reassign');
     await waitFor(() => expect(service.assignComponent).toHaveBeenCalledWith('s-Duty', 'u2'));
     expect(await screen.findByText('Decided: given to Priya Nair')).toBeTruthy();
+  });
+  it('Enter date before Process accepts: both dates, the last look, then the line is decided', async () => {
+    const early = line('Early', { inProcess: false, state: 'UNDATED', deadline: null, assignee: null });
+    await mount(list([early]));
+    expect(labels(lines()[0]!).slice(2)).toEqual(['Enter date', 'Next step']);
+    press(/^Enter date: Early/);
+    const win = within(await screen.findByRole('dialog', { name: 'Enter dates' }));
+    expect(win.getByText('Process has not accepted this case yet. The person who does the work is chosen after that.')).toBeTruthy();
+    const save = win.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(win.getByLabelText('Government: Actual Date'), { target: { value: '2027-02-26' } });
+    expect((win.getByLabelText('Our Proposed Date') as HTMLInputElement).value).toBe('2027-02-19');
+    expect(save.disabled).toBe(true);
+    fireEvent.change(win.getByLabelText('Where did you read the Actual Date?'), { target: { value: ' Letter 52 ' } });
+    fireEvent.click(save);
+    expect(service.firstDates).not.toHaveBeenCalled();
+    service.firstDates.mockResolvedValue(hold() as never);
+    press('Yes, this is right');
+    await waitFor(() => expect(service.firstDates).toHaveBeenCalledWith('s-Early', { actualDate: '2027-02-26', proposedDate: '2027-02-19', source: 'Letter 52' }));
+    await waitFor(() => expect(screen.getByText('Decided: Actual Date 26/02/2027')).toBeTruthy());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('dates refused: says so, keeps what was typed and loads the list again', async () => {
+    await mount(list([line('Early', { inProcess: false, state: 'UNDATED', deadline: null, assignee: null })]));
+    press(/^Enter date: Early/);
+    const win = within(await screen.findByRole('dialog', { name: 'Enter dates' }));
+    fireEvent.change(win.getByLabelText('Government: Actual Date'), { target: { value: '2027-02-26' } });
+    fireEvent.change(win.getByLabelText('Where did you read the Actual Date?'), { target: { value: 'Letter 52' } });
+    fireEvent.click(win.getByRole('button', { name: 'Save' }));
+    service.firstDates.mockRejectedValue({ isAxiosError: true, response: { status: 409, data: { message: 'It has dates already.' } } });
+    press('Yes, this is right');
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('It has dates already.'));
+    await waitFor(() => expect(service.deadlineList).toHaveBeenCalledTimes(2));
+    expect((win.getByLabelText('Government: Actual Date') as HTMLInputElement).value).toBe('2027-02-26');
   });
   it('a refused save loads the list again and keeps the form', async () => {
     await mount(list([line('Duty')]));

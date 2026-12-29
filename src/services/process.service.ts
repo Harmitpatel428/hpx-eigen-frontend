@@ -150,6 +150,11 @@ export const processService = {
     return unwrap(await api.post(`/api/v1/process/cases/${caseId}/components/bulk-assign`, { selectionIds, assigneeUserId, dates }));
   },
 
+  /** The first dates by themselves, while Process has not accepted the case and nobody can be chosen for the work. */
+  async firstDates(selectionId: string, dates: NewDates): Promise<HoldView> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/deadline`, dates));
+  },
+
   async changeDates(selectionId: string, body: { version: number; reason: string; actualDate?: string; proposedDate: string | null }): Promise<DeadlineView> {
     return unwrap(await api.patch(`/api/v1/process/components/${selectionId}/deadline`, body));
   },
