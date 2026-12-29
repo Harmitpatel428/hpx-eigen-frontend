@@ -95,7 +95,7 @@ const LeadRow = memo(function LeadRow({ lead, isChecked, companyFirst, canImpers
     ? (Date.now() - new Date(lead.lastMeaningfulActivityAt).getTime()) < 86_400_000
     : false;
   return (
-    <div className="dense-row" onClick={() => onOpen(lead)} style={{ display: 'grid', gridTemplateColumns: GRID_COLS, gap: 10, padding: '8px 12px', minHeight: 51, borderBottom: '1px solid var(--border-light)', fontSize: 13, alignItems: 'center', cursor: 'pointer', background: isChecked ? 'rgba(37, 99, 235,0.04)' : undefined }}>
+    <div className="dense-row" onClick={() => onOpen(lead)} style={{ display: 'grid', gridTemplateColumns: GRID_COLS, gap: 10, padding: '8px 12px', minHeight: 51, contentVisibility: 'auto', containIntrinsicSize: 'auto 34.5px', borderBottom: '1px solid var(--border-light)', fontSize: 13, alignItems: 'center', cursor: 'pointer', background: isChecked ? 'rgba(37, 99, 235,0.04)' : undefined }}>
 
       {/* Checkbox */}
       <div style={{ display: 'flex', alignItems: 'center' }} onClick={e => e.stopPropagation()}>
@@ -268,6 +268,7 @@ export function LeadsPage() {
     queryKey: ['leads', { search: debouncedSearch, stage: effectiveStage, page, assignee: assigneeFilter, source: sourceFilter, priority: priorityFilter, deal: dealFilter }],
     queryFn: () => leadService.findAll({ search: debouncedSearch || undefined, stage: effectiveStage || undefined, source: sourceFilter || undefined, priority: priorityFilter || undefined, deal: dealFilter, pageSize: 100, page, ...assigneeParams }),
     staleTime: 30_000,
+    placeholderData: (before) => (page > 1 ? before : undefined), // while the next hundred loads the total stays known, and with it the Load More button
   });
 
   useEffect(() => {
