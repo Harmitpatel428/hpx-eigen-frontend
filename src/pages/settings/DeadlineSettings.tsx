@@ -55,11 +55,11 @@ function PersonWindow({ s, win: { place }, send, close }: Props<'person'>) {
   const [id, setId] = useState<string | null>(null);
   const now = s.people[place], name = s.candidates.find(c => c.id === id)?.name;
   const other = PLACES.find(([k]) => k !== place && s.people[k]?.id === id)?.[0];
-  const ids = { keeperId: s.people.keeperId?.id, deputyId: s.people.deputyId?.id, administratorId: s.people.administratorId?.id, [place]: id, ...(other && { [other]: now?.id }) } as Record<DeadlinePlace, string>;
+  const ids = { keeperId: s.people.keeperId?.id, deputyId: s.people.deputyId?.id, administratorId: s.people.administratorId?.id, [place]: id, ...(other && { [other]: now?.id ?? null }) } as Record<DeadlinePlace, string>;
   const has = (c: string) => PLACES.find(([k]) => s.people[k]?.id === c)?.[0];
   const awayUntil = (c: string) => s.leave.find(l => l.userId === c && l.from <= s.today && l.to >= s.today)?.to;
   return (
-    <Window title={`Change the ${PLACE[place]}`} ok="Save" bad={!id} close={close} say={!id ? 'Choose a person.' : other ? `${now?.name} becomes the ${PLACE[other]}.` : null}
+    <Window title={`Change the ${PLACE[place]}`} ok="Save" bad={!id} close={close} say={!id ? 'Choose a person.' : !other ? null : now ? `${now.name} becomes the ${PLACE[other]}.` : `The ${PLACE[other]} place becomes empty.`}
       save={() => send({ said: `${name} is now the ${PLACE[place]}.`, run: () => deadlineSettingsService.people(ids) })}>
       <p className="dl-hint" style={{ margin: '0 0 12px', fontSize: 13 }}>{now ? `Now ${now.name}. ` : ''}Only people who see every case in Documentation and Process, and may complete a case, can be chosen.</p>
       <div className="dl-people">

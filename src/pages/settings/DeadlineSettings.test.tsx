@@ -67,6 +67,18 @@ describe('switching on', () => {
 });
 
 describe('the three people', () => {
+  it('a place is moved away from an empty one: the old place is sent as empty, and said so', async () => {
+    put.mockResolvedValue(answer({ ...settings(), moved: 0 }));
+    get.mockResolvedValue(answer(settings({ since: null, open: 0, people: { keeperId: person('m', 'Meera Shah'), deputyId: null, administratorId: null } })));
+    render(<QueryClientProvider client={new QueryClient()}><DeadlineSettings /></QueryClientProvider>);
+    await screen.findByText('Deadlines are off for your firm');
+    press('Change the Deputy');
+    fireEvent.click(box().getByRole('button', { name: /Meera Shah/ }));
+    expect(box().getByText('The Keeper place becomes empty.')).toBeInTheDocument();
+    fireEvent.click(box().getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/settings/deadlines/people', { keeperId: null, deputyId: 'm', administratorId: undefined }));
+  });
+
   it('says who they are, what they hold, and when one is away or can no longer do it', async () => {
     await mount({ leave: [{ id: 'l', userId: 'm', name: 'Meera Shah', from: '2027-01-18', to: '2027-01-20' }], people: { ...settings().people, deputyId: person('s', 'Sunita Rao', 0, false) } });
     expect(screen.getByText('On since 04/01/2027. 9 open components are being watched. Every change here is kept in the Activity log.')).toBeInTheDocument();
