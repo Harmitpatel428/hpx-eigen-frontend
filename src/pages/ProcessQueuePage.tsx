@@ -703,7 +703,7 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
   });
   // The office calendar counts the days; a firm with deadlines off is never asked for it.
   const on = !!data?.some(r => r.deadline !== undefined);
-  const { data: cal } = useQuery({ queryKey: processKeys.calendar(), queryFn: () => processService.officeCalendar(), staleTime: 300_000, enabled: on });
+  const { data: cal, error: noCal } = useQuery({ queryKey: processKeys.calendar(), queryFn: () => processService.officeCalendar(), staleTime: 300_000, enabled: on });
   // The link usually announces a new assignment, which a cached list wouldn't have yet.
   useEffect(() => { if (caseId) void qc.invalidateQueries({ queryKey: processKeys.myComponents() }); }, [caseId, qc]);
   const all = useMemo(() => {
@@ -721,8 +721,8 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
     (!q || [r.case.company, r.case.caseNumber, r.policyName, r.componentName].some(v => v?.toLowerCase().includes(q))));
 
   // Shown in place of the rows; the search box and the pills stay where they are.
-  const instead = isLoading || (on && cal === undefined) ? <LoadingRows rows={5} />
-    : isError ? <p role="alert" style={{ fontSize: 13, color: 'var(--color-danger)', padding: '20px 12px' }}>Could not load your components: {extractApiError(error).message}</p>
+  const instead = isLoading || (on && !cal && !noCal) ? <LoadingRows rows={5} />
+    : isError || (on && !cal) ? <p role="alert" style={{ fontSize: 13, color: 'var(--color-danger)', padding: '20px 12px' }}>Could not load your components: {extractApiError(error ?? noCal).message}</p>
     : all.length > 0 ? null
     : caseId === null ? <EmptyState title="Nothing assigned to you yet" />
     : isFetching && UUID_RE.test(caseId) ? <LoadingRows rows={5} />

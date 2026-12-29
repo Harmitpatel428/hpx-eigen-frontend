@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DeadlinesPanel } from './DeadlinesPanel';
 import { processService } from '../../services/process.service';
@@ -27,8 +27,10 @@ const list = (lines: DeadlineLine[], over: Partial<DeadlineList> = {}): Deadline
 const onOpenCase = vi.fn();
 const mount = async (first: DeadlineList, props: object = {}) => {
   service.deadlineList.mockResolvedValue(first);
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DeadlinesPanel canAssign documentation onOpenCase={onOpenCase} {...props} /></QueryClientProvider>);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><DeadlinesPanel canAssign documentation onOpenCase={onOpenCase} {...props} /></QueryClientProvider>);
   await screen.findByText(/decided\.|Nothing needs|Closed by/);
+  return client;
 };
 const press = (name: string | RegExp, at: { getByRole: typeof screen.getByRole } = screen) => fireEvent.click(at.getByRole('button', { name }));
 const lines = () => screen.getAllByRole('listitem');
@@ -92,6 +94,33 @@ describe('deciding', () => {
     await waitFor(() => expect(lines()).toHaveLength(4));
     expect(lines().map(li => li.querySelector('button')!.textContent)).toEqual(['First', 'Second', 'Third', 'New']);
     expect(labels(lines()[1]!).slice(2)).toEqual(['Change']);
+  });
+  it('decided here, then more days are asked for: the line is open again, and so it is on the next day', async () => {
+    const client = await mount(list([line('First')]));
+    press(/^Next step: First/);
+    fireEvent.change(screen.getByLabelText('What happens next?'), { target: { value: 'Phone the client' } });
+    service.nextStep.mockResolvedValue(hold());
+    service.deadlineList.mockResolvedValue(list([line('First', { decided: true, decision: { kind: 'NEXT_STEP', text: 'Phone the client', day: '2027-01-19' } })]));
+    press('Save');
+    await screen.findByText('1 of 1 decided.');
+    expect(screen.getByText('Decided: Phone the client, on 19/01/2027')).toBeTruthy();
+    service.deadlineList.mockResolvedValue(list([line('First', { holder: asked })]));
+    await act(() => client.invalidateQueries());
+    await screen.findByText('0 of 1 decided.');
+    expect(screen.queryByText(/^Decided:/)).toBeNull();
+    expect(labels(lines()[0]!).slice(2)).toEqual(['Answer request']);
+    service.deadlineList.mockResolvedValue(list([line('Other')], { day: '2027-01-19' }));
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(lines().map(li => li.querySelector('button')!.textContent)).toEqual(['Other']));
+  });
+  it('asks again by itself every five minutes: at 13:00 the Deputy gets the button', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await mount(list([], { mayClose: false }));
+      service.deadlineList.mockResolvedValue(list([]));
+      await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
+      expect(screen.getByRole('button', { name: 'Close today’s list' })).toBeTruthy();
+    } finally { vi.useRealTimers(); }
   });
   it('a line decided by somebody else says what was decided', async () => {
     const d = (kind: string, over: object = {}) => ({ kind, who: 'Meera Shah', toName: null, text: null, day: null, actualDate: null, proposedDate: null, ...over });

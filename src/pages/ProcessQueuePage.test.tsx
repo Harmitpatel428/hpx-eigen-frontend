@@ -682,6 +682,12 @@ describe('ProcessQueuePage', () => {
         expect(screen.getByText('Meera Shah holds this now. You still do the work.')).toBeTruthy();
         expect(screen.getByTestId('department-summary').textContent).toContain('1 past the Actual Date');
       });
+      it('when the office calendar does not load, it says so instead of loading for ever', async () => {
+        vi.mocked(processService.listMyComponents).mockResolvedValue([row('s2', { deadline: dates('2027-01-29', '2027-01-21'), holder: fresh })] as never);
+        vi.mocked(processService.officeCalendar).mockRejectedValue(new Error('No connection'));
+        renderPage();
+        expect((await screen.findByRole('alert')).textContent).toContain('Could not load your components');
+      });
       it('"I have it" on the row: pressed without opening the panel', async () => {
         vi.mocked(processService.listMyComponents).mockResolvedValue([row('s2', { deadline: dates('2027-01-29', '2027-01-21'), holder: fresh })] as never);
         renderPage();

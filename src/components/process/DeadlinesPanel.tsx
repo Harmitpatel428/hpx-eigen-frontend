@@ -51,9 +51,9 @@ function decided({ decision: d }: DeadlineLine): string {
 }
 
 /** Lines keep the place they first had, so nothing moves under the hand. One decided here stays, also when the list drops it. */
-function keepPlaces(before: DeadlineLine[], now: DeadlineLine[], here: Record<string, string>): DeadlineLine[] {
+function keepPlaces(before: DeadlineLine[], now: DeadlineLine[], decidedHere: (id: string) => boolean): DeadlineLine[] {
   const fresh = new Map(now.map(l => [l.selectionId, l]));
-  const kept = before.flatMap(l => fresh.get(l.selectionId) ?? (here[l.selectionId] ? [l] : []));
+  const kept = before.flatMap(l => fresh.get(l.selectionId) ?? (decidedHere(l.selectionId) ? [l] : []));
   const known = new Set(kept.map(l => l.selectionId));
   return [...kept, ...now.filter(l => !known.has(l.selectionId))];
 }
@@ -67,16 +67,17 @@ export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAs
   const [page, setPage] = useState(1);
   const [stepOf, setStepOf] = useState<string | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
-  const [here, setHere] = useState<Record<string, string>>({}); // decided during this visit, in words
+  const [here, setHere] = useState<Record<string, { words: string; seen?: DeadlineList }>>({}); // decided during this visit, and the list it was decided on
   const [shown, setShown] = useState<{ data: DeadlineList; key: string; lines: DeadlineLine[] } | null>(null);
   const { data, isError, error, refetch } = useQuery({
     queryKey: processKeys.deadlines(list, page), queryFn: () => processService.deadlineList(list, page), staleTime: 15_000, placeholderData: before => before,
+    refetchInterval: 300_000, // at 13:00 and 16:00 the next person may close it
   });
   const key = `${list}${page}`;
-  if (data && (shown?.data !== data || shown.key !== key)) setShown({ data, key, lines: list === 'decide' && shown?.key === key ? keepPlaces(shown.lines, data.lines, here) : data.lines });
+  if (data && (shown?.data !== data || shown.key !== key)) setShown({ data, key, lines: list === 'decide' && shown?.key === key ? keepPlaces(shown.lines, data.lines, id => here[id]?.seen?.day === data.day) : data.lines });
 
   const refresh = () => { void invalidateComponentData(qc); };
-  const done = (l: DeadlineLine, words: string) => { setHere(h => ({ ...h, [l.selectionId]: words })); setStepOf(null); setOpen(null); refresh(); };
+  const done = (l: DeadlineLine, words: string) => { setHere(h => ({ ...h, [l.selectionId]: { words, seen: data } })); setStepOf(null); setOpen(null); refresh(); };
   const close = useMutation({
     mutationFn: (d: DeadlineList) => processService.closeDeadlineList(d.day, d.counts.decide),
     onSuccess: () => { toast.success('Today’s list is closed'); refresh(); },
@@ -88,9 +89,15 @@ export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAs
   if (!data || !shown) return <LoadingRows rows={6} height={60} />;
   const cal = data.calendar;
 
+  /** What was decided here, until the list says otherwise: a new request opens the line again, and so does a new day. */
+  const said = (id: string) => {
+    const h = here[id], fresh = data.lines.find(l => l.selectionId === id);
+    return h && h.seen?.day === data.day && (h.seen === data || !fresh || fresh.decided) ? h.words : null;
+  };
+
   const row = (l: DeadlineLine) => {
     const isDone = l.state === 'COMPLETED', id = l.selectionId, called = `${l.componentName}, ${client(l)}`;
-    const words = here[id] ?? (list === 'decide' && l.decided ? decided(l) : null);
+    const words = said(id) ?? (list === 'decide' && l.decided ? decided(l) : null);
     const [label, tone] = l.state === 'COMPLETED' ? ['Completed', 'good'] : STATE_WORDS[l.state];
     const reach = l.inProcess || documentation;
     const button = (text: string, kind: string, press: () => void, more: object = {}) => <button key={text} type="button" className={`btn btn-${kind} dl-small`} aria-label={`${text}: ${called}`} onClick={press} {...more}>{text}</button>;
@@ -102,7 +109,7 @@ export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAs
       : l.closedDay || !l.inProcess ? button('Change dates', 'primary', show('change'))
       : button('Give to…', 'primary', show('assign'));
     const acts = isDone || !reach ? null
-      : words ? (l.decision?.kind === 'NEXT_STEP' || here[id]) && !l.holder?.ask && step('Change', 'ghost')
+      : words ? (l.decision?.kind === 'NEXT_STEP' || said(id)) && !l.holder?.ask && step('Change', 'ghost')
       : list === 'soon' ? canAssign && <>{button('Change dates', 'ghost', show('change'))}{l.inProcess && button(l.assignee ? 'Reassign' : 'Assign', 'ghost', show('assign'))}</>
       : <>{main}{!l.holder?.ask && step('Next step', main ? 'secondary' : 'primary')}</>;
     return (
