@@ -134,7 +134,7 @@ export function Modal({
           {children}
         </div>
         {footer && (
-          <div className="px-6 py-4" style={{ borderTop: '1px solid var(--border-light)', background: 'var(--bg-app)' }}>
+          <div className="px-6 py-4" style={{ borderTop: '1px solid var(--border-light)' }}>
             {footer}
           </div>
         )}

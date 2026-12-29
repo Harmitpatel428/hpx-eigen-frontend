@@ -157,11 +157,14 @@ describe('deciding', () => {
     fireEvent.change(win.getByLabelText('Where did you read the Actual Date?'), { target: { value: ' Letter 52 ' } });
     fireEvent.click(save);
     expect(service.firstDates).not.toHaveBeenCalled();
-    service.firstDates.mockResolvedValue(hold() as never);
+    service.firstDates.mockResolvedValue({ ...hold(), deadline: { actualDate: '2027-02-26', proposedDate: '2027-02-19', version: 1 } });
+    service.deadlineList.mockResolvedValue(list([line('Other')])); // far off now: the server drops it
     press('Yes, this is right');
     await waitFor(() => expect(service.firstDates).toHaveBeenCalledWith('s-Early', { actualDate: '2027-02-26', proposedDate: '2027-02-19', source: 'Letter 52' }));
     await waitFor(() => expect(screen.getByText('Decided: Actual Date 26/02/2027')).toBeTruthy());
     expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    expect(lines()[0]!.textContent).toMatch(/^Not due yet.*Proposed Date 19\/02\/2027.*Actual Date 26\/02\/2027/); // the new dates, not "No Actual Date"
   });
   it('dates refused: says so, keeps what was typed and loads the list again', async () => {
     await mount(list([line('Early', { inProcess: false, state: 'UNDATED', deadline: null, assignee: null })]));

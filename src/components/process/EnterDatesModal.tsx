@@ -8,20 +8,20 @@ import { DateFields } from './DateFields';
 import { processService } from '../../services/process.service';
 import { extractApiError } from '../../utils/extractApiError';
 import { NO_DATES, checkDates, dmy, toNewDates } from '../../domain/deadline';
-import type { OfficeCalendar } from '../../types';
+import type { DeadlineView, OfficeCalendar } from '../../types';
 
 /** The first dates of a component whose case Process has not accepted: nobody can be chosen for the work yet. */
 export function EnterDatesModal({ selectionId, name, cal, onClose, onStale, onDone }: {
   selectionId: string; name: string; cal: OfficeCalendar; onClose: () => void;
   /** The save was refused: what is on screen may be old. The window stays open. */
   onStale: () => void;
-  onDone: (words: string) => void;
+  onDone: (words: string, now: DeadlineView) => void;
 }) {
   const [draft, setDraft] = useState(NO_DATES);
   const [asking, setAsking] = useState(false);
   const save = useMutation({
     mutationFn: () => processService.firstDates(selectionId, toNewDates(draft, cal)),
-    onSuccess: () => { const words = `Actual Date ${dmy(draft.actualDate)}`; toast.success(words); onDone(words); },
+    onSuccess: ({ deadline }) => { const words = `Actual Date ${dmy(draft.actualDate)}`; toast.success(words); onDone(words, deadline); },
     onError: err => { toast.error(extractApiError(err).message); onStale(); },
   });
   return (

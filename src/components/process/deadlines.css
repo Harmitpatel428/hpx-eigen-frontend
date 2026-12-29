@@ -15,6 +15,8 @@
 .dl-field .input { display: block; width: 100%; margin-top: 4px; font-weight: 400; }
 .dl-hint { display: block; margin-top: 4px; font-size: 12px; line-height: 17px; font-weight: 400; color: var(--text-secondary); min-height: 17px; }
 .dl-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.dl-theirs { border-left: 3px solid var(--text-primary); padding-left: 13px; }
+.dl-own { border-left: 1px solid var(--border-strong); padding-left: 15px; }
 .dl-say { margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; background: var(--bg-muted); font-size: 13px; line-height: 19px; color: var(--text-primary); }
 .dl-say[data-tone='bad'] { background: var(--color-danger-tint); } .dl-say[data-tone='ok'] { background: var(--color-success-tint); } .dl-say[data-tone='wait'] { background: var(--color-warning-tint); }
 .dl-sure { margin-bottom: 14px; padding: 14px 16px; border: 2px solid var(--text-primary); border-radius: 8px; font-size: 13px; line-height: 20px; color: var(--text-secondary); overflow-wrap: anywhere; }

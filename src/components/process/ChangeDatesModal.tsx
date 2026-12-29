@@ -20,7 +20,7 @@ interface Props {
   /** The save was refused: what is on screen may be old. */
   onStale: () => void;
   /** In words, for a list that shows what was decided. */
-  onDone: (words: string) => void;
+  onDone: (words: string, now?: DeadlineView) => void;
 }
 type Said = { say: string; tone?: 'bad' | 'wait' | 'ok'; ok?: boolean };
 
@@ -74,7 +74,7 @@ export function ChangeDatesModal({ selectionId, name, deadline: d, cal, ask, onC
       version: d.version, reason: reason.trim(),
       ...(isActual ? { actualDate: day, proposedDate: after || null } : { proposedDate: day }),
     }),
-    onSuccess: () => { const words = `${isActual ? 'Actual Date' : 'Proposed Date'} is now ${dmy(day)}`; toast.success(words); onDone(words); },
+    onSuccess: now => { const words = `${isActual ? 'Actual Date' : 'Proposed Date'} is now ${dmy(day)}`; toast.success(words); onDone(words, now); },
     onError: err => { toast.error(extractApiError(err).message); onStale(); },
   });
 

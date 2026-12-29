@@ -19,7 +19,8 @@ export function AssignComponentModal({ part, deadline, cal, draft: kept, onDraft
   onClose: () => void;
   /** The save was refused: what is on screen may be old. The window stays open. */
   onStale?: () => void;
-  onDone: (user: ProcessAssignee) => void;
+  /** `dates`: the first ones, when they were typed here. */
+  onDone: (user: ProcessAssignee, dates?: DeadlineView) => void;
 }) {
   const [own, setOwn] = useState(NO_DATES);
   const draft = kept ?? own, setDraft = onDraft ?? setOwn;
@@ -43,7 +44,7 @@ export function AssignComponentModal({ part, deadline, cal, draft: kept, onDraft
         }
       }}
       onClose={onClose}
-      onDone={user => { toast.success(`${re ? 'Reassigned' : 'Assigned'} to ${displayName(user)}`); onDone(user); }}
+      onDone={user => { toast.success(`${re ? 'Reassigned' : 'Assigned'} to ${displayName(user)}`); onDone(user, undated ? { actualDate, proposedDate: proposedDate || null, version: 1 } : undefined); }}
       dates={undated ? { cal, ready: checkDates(draft, cal).ready, items: [{ name: part.name, date: actualDate, source: source.trim(), proposed: proposedDate || null }] } : undefined}
     >
       {cal && (undated

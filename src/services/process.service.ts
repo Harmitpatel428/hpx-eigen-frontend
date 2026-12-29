@@ -151,7 +151,7 @@ export const processService = {
   },
 
   /** The first dates by themselves, while Process has not accepted the case and nobody can be chosen for the work. */
-  async firstDates(selectionId: string, dates: NewDates): Promise<HoldView> {
+  async firstDates(selectionId: string, dates: NewDates): Promise<HoldView & { deadline: DeadlineView }> {
     return unwrap(await api.post(`/api/v1/process/components/${selectionId}/deadline`, dates));
   },
 

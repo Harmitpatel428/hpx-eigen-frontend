@@ -11,12 +11,12 @@ export function DateFields({ value: v, onChange, cal }: Props) {
   return (
     <>
       <div className="dl-two">
-        <div className="dl-field">
+        <div className="dl-field dl-theirs">
           <label htmlFor={`${id}a`}>Government: Actual Date</label>
           <input id={`${id}a`} className="input" type="date" aria-describedby={`${id}an`} value={v.actualDate} onChange={e => onChange(withActual(v, e.target.value, cal))} />
           <small id={`${id}an`} className="dl-hint">{!typed ? 'Type it from the government paper' : `${longDay(v.actualDate)}${isOffice(v.actualDate, cal) ? '' : `. The office is closed. Last office day: ${dmy(lastOfficeDay(v.actualDate, cal))}`}`}</small>
         </div>
-        <div className="dl-field">
+        <div className="dl-field dl-own">
           <label htmlFor={`${id}p`}>Our Proposed Date</label>
           <input id={`${id}p`} className="input" type="date" disabled={room !== 'fits'} aria-describedby={`${id}say`} value={v.proposedDate} onChange={e => onChange({ ...v, proposedDate: e.target.value })} />
           <small className="dl-hint">{v.proposedDate ? longDay(v.proposedDate) : ''}</small>

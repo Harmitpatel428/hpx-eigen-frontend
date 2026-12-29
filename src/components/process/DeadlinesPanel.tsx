@@ -14,8 +14,8 @@ import { COMPONENT_STATUS } from './componentStatus';
 import { invalidateComponentData, processKeys, processService } from '../../services/process.service';
 import { extractApiError } from '../../utils/extractApiError';
 import { displayName } from '../../utils/crm';
-import { dmy } from '../../domain/deadline';
-import type { DeadlineLine, DeadlineList, DeadlineListName } from '../../types';
+import { deadlineState, dmy } from '../../domain/deadline';
+import type { DeadlineLine, DeadlineList, DeadlineListName, DeadlineView } from '../../types';
 
 const LISTS: [DeadlineListName, string][] = [['decide', 'Decide today'], ['soon', 'Coming up'], ['undated', 'Undated'], ['closed', 'Closed']];
 const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -51,10 +51,10 @@ function decided({ decision: d }: DeadlineLine): string {
   return 'somebody worked on it today';
 }
 
-/** Lines keep the place they first had, so nothing moves under the hand. One decided here stays, also when the list drops it. */
-function keepPlaces(before: DeadlineLine[], now: DeadlineLine[], decidedHere: (id: string) => boolean): DeadlineLine[] {
+/** Lines keep the place they first had, so nothing moves under the hand. `keep`: one decided here stays, with what was saved, also when the list drops it. */
+function keepPlaces(before: DeadlineLine[], now: DeadlineLine[], keep: (l: DeadlineLine) => DeadlineLine[]): DeadlineLine[] {
   const fresh = new Map(now.map(l => [l.selectionId, l]));
-  const kept = before.flatMap(l => fresh.get(l.selectionId) ?? (decidedHere(l.selectionId) ? [l] : []));
+  const kept = before.flatMap(l => fresh.get(l.selectionId) ?? keep(l));
   const known = new Set(kept.map(l => l.selectionId));
   return [...kept, ...now.filter(l => !known.has(l.selectionId))];
 }
@@ -68,17 +68,17 @@ export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAs
   const [page, setPage] = useState(1);
   const [stepOf, setStepOf] = useState<string | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
-  const [here, setHere] = useState<Record<string, { words: string; seen?: DeadlineList }>>({}); // decided during this visit, and the list it was decided on
+  const [here, setHere] = useState<Record<string, { words: string; saved?: Partial<DeadlineLine>; seen?: DeadlineList }>>({}); // decided during this visit, and the list it was decided on
   const [shown, setShown] = useState<{ data: DeadlineList; key: string; lines: DeadlineLine[] } | null>(null);
   const { data, isError, error, refetch } = useQuery({
     queryKey: processKeys.deadlines(list, page), queryFn: () => processService.deadlineList(list, page), staleTime: 15_000, placeholderData: before => before,
     refetchInterval: 300_000, // at 13:00 and 16:00 the next person may close it
   });
   const key = `${list}${page}`;
-  if (data && (shown?.data !== data || shown.key !== key)) setShown({ data, key, lines: list === 'decide' && shown?.key === key ? keepPlaces(shown.lines, data.lines, id => here[id]?.seen?.day === data.day) : data.lines });
+  if (data && (shown?.data !== data || shown.key !== key)) setShown({ data, key, lines: list === 'decide' && shown?.key === key ? keepPlaces(shown.lines, data.lines, l => { const h = here[l.selectionId]; return h?.seen?.day === data.day ? [{ ...l, ...h.saved }] : []; }) : data.lines });
 
   const refresh = () => { void invalidateComponentData(qc); };
-  const done = (l: DeadlineLine, words: string) => { setHere(h => ({ ...h, [l.selectionId]: { words, seen: data } })); setStepOf(null); setOpen(null); refresh(); };
+  const done = (l: DeadlineLine, words: string, saved?: Partial<DeadlineLine>) => { setHere(h => ({ ...h, [l.selectionId]: { words, saved, seen: data } })); setStepOf(null); setOpen(null); refresh(); };
   const close = useMutation({
     mutationFn: (d: DeadlineList) => processService.closeDeadlineList(d.day, d.counts.decide),
     onSuccess: () => { toast.success('Today’s list is closed'); refresh(); },
@@ -89,6 +89,7 @@ export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAs
   if (isError && !data) return <NotLoaded what="deadlines" error={error} again={() => void refetch()} />;
   if (!data || !shown) return <LoadingRows rows={6} height={60} />;
   const cal = data.calendar;
+  const dated = (deadline: DeadlineView) => ({ deadline, state: deadlineState(deadline, cal), closedDay: false });
 
   /** What was decided here, until the list says otherwise: a new request opens the line again, and so does a new day. */
   const said = (id: string) => {
@@ -179,17 +180,17 @@ export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAs
       )}
       {open?.what === 'change' && open.line.deadline && (
         <ChangeDatesModal selectionId={open.line.selectionId} name={`${open.line.componentName} · ${client(open.line)}`} deadline={open.line.deadline} cal={cal} ask={open.line.holder?.ask}
-          onClose={() => setOpen(null)} onStale={() => { setOpen(null); refresh(); }} onDone={words => done(open.line, words)} />
+          onClose={() => setOpen(null)} onStale={() => { setOpen(null); refresh(); }} onDone={(words, now) => done(open.line, words, now && dated(now))} />
       )}
       {open?.what === 'dates' && (
         <EnterDatesModal selectionId={open.line.selectionId} name={[open.line.componentName, client(open.line), open.line.caseNumber].filter(Boolean).join(' · ')} cal={cal}
-          onClose={() => setOpen(null)} onStale={refresh} onDone={words => done(open.line, words)} />
+          onClose={() => setOpen(null)} onStale={refresh} onDone={(words, now) => done(open.line, words, dated(now))} />
       )}
       {open?.what === 'assign' && (
         <AssignComponentModal deadline={open.line.deadline} cal={cal} onClose={() => setOpen(null)} onStale={refresh}
           part={{ selectionId: open.line.selectionId, name: open.line.componentName, policyName: `${open.line.policyName} · ${client(open.line)}`, statusLabel: COMPONENT_STATUS[open.line.processStatus].label, done: false,
             assignee: open.line.assignee && { id: open.line.assignee.id, name: open.line.assignee.name ?? '' } }}
-          onDone={user => done(open.line, `given to ${displayName(user)}`)} />
+          onDone={(user, now) => done(open.line, `given to ${displayName(user)}`, { assignee: { id: user.id, name: displayName(user), silentSince: null }, ...(now && dated(now)) })} />
       )}
     </>
   );
