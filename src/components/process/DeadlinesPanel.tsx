@@ -127,7 +127,8 @@ export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAs
       : button('Give to…', 'primary', show('assign'));
     // Not in Process yet, but it may have been filed all the same.
     const early = canAssign && !turn && !l.holder?.ask && !l.inProcess && !!l.deadline && !late && button('Enter filing', 'ghost', show('file'));
-    const acts = isDone || !reach ? null
+    const acts = isDone ? canAssign && (reach || l.reopens) && !!l.closing?.round && button('New date', 'ghost', show('round'))
+      : !reach ? null
       : words ? turn && turn !== 'other' && !said(id) ? main : (l.decision?.kind === 'NEXT_STEP' || said(id)) && !must && step('Change', 'ghost')
       : list === 'soon' && !turn ? canAssign && <>{button('Change dates', 'ghost', show('change'))}{l.inProcess && button(l.assignee ? 'Reassign' : 'Assign', 'ghost', show('assign'))}{early}</>
       : <>{main}{!must && step('Next step', main ? 'secondary' : 'primary')}{early}{canAssign && !turn && (late || !l.deadline) && !l.holder?.ask && button('Stop', 'ghost', show('stop'))}</>;
@@ -200,9 +201,9 @@ export function DeadlinesPanel({ canAssign, documentation, onOpenCase }: { canAs
           onStop={open.line.closing?.stopAsked ? undefined : () => setOpen({ what: 'stop', line: open.line })}
           onClose={() => setOpen(null)} onStale={() => { setOpen(null); refresh(); }} onDone={(words, now) => done(open.line, words, now && dated(now))} />
       )}
-      {open && (open.what === 'file' || open.what === 'check' || open.what === 'stop' || open.what === 'agree') && (
+      {open && (open.what === 'file' || open.what === 'check' || open.what === 'stop' || open.what === 'agree' || open.what === 'round') && (
         <ClosingWindow what={open.what} cal={cal} onClose={() => setOpen(null)} onStale={refresh} onDone={words => done(open.line, words)}
-          part={{ selectionId: open.line.selectionId, name: `${open.line.componentName} · ${client(open.line)}`, deadline: open.line.deadline, closing: open.line.closing, received: open.line.received, total: open.line.total }} />
+          part={{ selectionId: open.line.selectionId, name: `${open.line.componentName} · ${client(open.line)}`, deadline: open.line.deadline, closing: open.line.closing, received: open.line.received, total: open.line.total, does: open.line.doesName, reopens: open.line.reopens }} />
       )}
       {open?.what === 'dates' && (
         <EnterDatesModal selectionId={open.line.selectionId} name={[open.line.componentName, client(open.line), open.line.caseNumber].filter(Boolean).join(' · ')} cal={cal}

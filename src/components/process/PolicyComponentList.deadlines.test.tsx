@@ -129,7 +129,18 @@ describe('filed, asked to stop, finished', () => {
     expect([acts('Alpha'), acts('Beta'), acts('Gamma')]).toEqual([['Check filing'], [], ['Change dates', 'Reassign']]);
     cleanup();
     all({ b: { stopped: { reason: 'Withdrew', agreedByName: 'Anand', late: false }, round: 1 }, c: { filed, checkedByName: 'Meera Shah', round: 1 } });
-    expect([acts('Alpha'), acts('Beta'), acts('Gamma')]).toEqual([['Change dates', 'Reassign'], [], []]);
+    expect([acts('Alpha'), acts('Beta'), acts('Gamma')]).toEqual([['Change dates', 'Reassign'], ['New date'], ['New date']]);
+  });
+  it('"New date" on what is over: also on a completed case, never without the right to assign', async () => {
+    const closing = { a: { stopped: { reason: 'Withdrew', agreedByName: 'Anand', late: false }, round: 1 } };
+    all(closing, {}, { phase: 'frozen' });
+    expect([acts('Alpha'), acts('Beta')]).toEqual([['New date'], []]);
+    press('New date: Alpha');
+    expect(await screen.findByText('This starts a new round. The old round stays in the history as it is. The case opens again.')).toBeTruthy();
+    expect(screen.getByText('Ravi Kumar does the work again and is asked to press “I have it”.')).toBeTruthy();
+    cleanup();
+    all(closing, {}, { phase: 'frozen', canAssign: false });
+    expect(acts('Alpha')).toEqual([]);
   });
   it('a request to stop: "Answer request" only for who is asked, and everybody reads who asks', () => {
     const asked = (myTurn: boolean) => ({ stopAsked: { reason: 'Withdrew', byName: 'Kavita Rao', answererName: 'Meera Shah', myTurn } });
@@ -157,8 +168,9 @@ describe('filed, asked to stop, finished', () => {
     const line = (kind: string, over: object) => ({ id: kind, round: 1, at: '2027-01-06T05:00:00.000Z', kind, who: 'Meera Shah', toName: null, fromName: null, ...over });
     vi.mocked(processService.componentHistory).mockResolvedValue([
       line('NEW_ROUND', { round: 2, actualDate: '2027-03-31', proposedDate: '2027-03-19', source: 'Letter 2' }), line('STOP_AGREED', { reason: 'Withdrew' }), line('STOP_REFUSED', { reason: 'They want it' }), line('STOP_ASKED', { reason: 'Withdrew' }),
-      line('CHECKED', { number: 'GJ-1', late: false }), line('SENT_BACK', { number: 'GJ-1', reason: 'No such number' }), line('FILED', { number: 'GJ-1', filedOn: '2027-01-05', file: 'slip.pdf' }),
+      line('CHECKED', { number: 'GJ-1', late: false }), line('SENT_BACK', { number: 'GJ-1', reason: 'No such number' }), line('FILED', { number: 'GJ-1', filedOn: '2027-01-05', file: 'slip.pdf', filingId: 'f 1' }),
     ]);
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
     mount([comp('a', 'Alpha', { assignee })], deadlines({ a: dl('2027-01-29', '2027-01-21') }, { a: held() }));
     press('Alpha'); press('History of Alpha');
     const dialog = await screen.findByRole('dialog');
@@ -167,6 +179,8 @@ describe('filed, asked to stop, finished', () => {
       'started round 2. Actual Date 31/03/2027, Proposed Date 19/03/2027. Source: Letter 2.', 'agreed to stop it. Reason: Withdrew.', 'did not agree to stop it. Reason: They want it.', 'asked to stop it. Reason: Withdrew.',
       'checked number GJ-1 on the government site: right. Completed.', 'sent the filing back. Number GJ-1. Wrong: No such number.', 'filed it: number GJ-1, dated 05/01/2027, proof slip.pdf.',
     ]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'slip.pdf' }));
+    expect(opened).toHaveBeenCalledWith('/documents/process-file/f%201/preview', '_blank', 'noopener');
   });
 });
 

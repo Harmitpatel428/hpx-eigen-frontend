@@ -184,6 +184,9 @@ export const processService = {
   async enterFiling(selectionId: string, body: { number: string; filedOn: string; uploadId: string; fileName: string }): Promise<{ filingId: string; holderName: string | null }> {
     return unwrap(await api.post(`/api/v1/process/components/${selectionId}/filing`, body));
   },
+  async newRound(selectionId: string, body: NewDates & { round: number }): Promise<{ round: number; holderName: string | null }> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/round`, body));
+  },
   async checkFiling(selectionId: string, body: { filingId: string; right: boolean; wrong?: string }): Promise<{ right: boolean; holderName: string | null }> {
     return unwrap(await api.post(`/api/v1/process/components/${selectionId}/filing/check`, body));
   },

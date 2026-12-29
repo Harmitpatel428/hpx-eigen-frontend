@@ -79,6 +79,9 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
     return c?.stopAsked?.myTurn ? 'agree' : c?.filed && !c.filed.mine && !c.checkedByName && !isOver(stateOf(sel, deadlines!)) && deadlines!.holders?.[sel.selectionId]?.holding ? 'check' : null;
   };
   const showAction = phase === 'window' && (canAssign || assignments.some(pa => pa.components.some(turnOf)));
+  /** A new government date can be given to what is over, also on a case Process has completed. */
+  const newDate = (sel: SelectedPolicyComponent) => canAssign && (phase === 'window' || phase === 'frozen') && !!closingOf(sel)?.round;
+  const showNew = assignments.some(pa => pa.components.some(newDate));
   /** Filed or over: nobody is chosen for it any more. With deadlines off everything is as it was. */
   const settled = (sel: SelectedPolicyComponent) => !!deadlines && (isOver(stateOf(sel, deadlines)) || !!closingOf(sel)?.filed);
   // Selection only ever means rows that are on screen and assignable right now.
@@ -114,7 +117,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
   const cols = ['minmax(0,1.6fr)'];
   if (detailed) cols.push('minmax(0,1fr)', '110px', '140px');
   if (detailed && showBlocked) cols.push('56px');
-  if (showAction) cols.push(...(deadlines ? ['104px', '80px'] : ['88px']));
+  if (showAction || showNew) cols.push(...(deadlines ? ['104px', '80px'] : ['88px']));
 
   const assigneeName = (sel: SelectedPolicyComponent) =>
     sel.assignee ? displayName({ firstName: sel.assignee.firstName, lastName: sel.assignee.lastName, email: sel.assignee.emailHandle, id: sel.assignee.id }) : null;
@@ -188,6 +191,9 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
                       )}
                       {showAction && turn && (
                         <button type="button" className="btn btn-primary dl-change" style={{ ...compact, gridColumn: '-3 / -1', justifySelf: 'end' }} aria-label={`${turn === 'check' ? 'Check filing' : 'Answer request'}: ${name}`} onClick={() => setEnding({ what: turn, sel })}>{turn === 'check' ? 'Check filing' : 'Answer request'}</button>
+                      )}
+                      {newDate(sel) && (
+                        <button type="button" className="btn btn-ghost dl-change" style={{ ...compact, gridColumn: '-3 / -1', justifySelf: 'end' }} aria-label={`New date: ${name}`} onClick={() => setEnding({ what: 'round', sel })}>New date</button>
                       )}
                       {showAction && deadlines && !undated(sel) && choose && (
                         <button type="button" className="btn btn-ghost dl-change" style={compact} aria-label={`Change dates of ${name}`} onClick={() => setChanging(sel)}>Change dates</button>
@@ -272,7 +278,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
       )}
       {ending && deadlines && (
         <ClosingWindow what={ending.what} cal={deadlines} onClose={() => setEnding(null)} onStale={onAssigned} onDone={() => { setEnding(null); onAssigned(); }}
-          part={{ selectionId: ending.sel.selectionId, name: ending.sel.component.name, deadline: deadlines.bySelection[ending.sel.selectionId], closing: closingOf(ending.sel), ...componentFraction(documents, ending.sel.selectionId) }} />
+          part={{ selectionId: ending.sel.selectionId, name: ending.sel.component.name, deadline: deadlines.bySelection[ending.sel.selectionId], closing: closingOf(ending.sel), does: assigneeName(ending.sel), reopens: phase === 'frozen', ...componentFraction(documents, ending.sel.selectionId) }} />
       )}
       {historyOf && deadlines && (
         <ComponentHistoryModal selectionId={historyOf.selectionId} name={historyOf.component.name} onClose={() => setHistoryOf(null)}

@@ -94,8 +94,18 @@ describe('the lines', () => {
     service.deadlineList.mockResolvedValue(list([line('A', { state: 'COMPLETED', processStatus: 'COMPLETED', holder: null, closing: { filed: { ...filed, late: true }, checkedByName: 'Meera Shah', round: 1 } }), line('B', { state: 'STOPPED', holder: null, deadline: null, closing: { stopped: { reason: 'Withdrew', agreedByName: 'Anand Joshi', late: false }, round: 1 } })]));
     press(/^Closed/);
     await screen.findByText('Completed late');
-    expect(lines().map(li => labels(li).slice(2))).toEqual([[], []]);
+    expect(lines().map(li => labels(li).slice(2))).toEqual([['New date'], ['New date']]);
     expect(lines()[1]!.textContent).toContain('Withdrew. Agreed by Anand Joshi.');
+  });
+  it('"New date" only for who may assign; the window knows whether the case opens again and who does the work', async () => {
+    const done = line('A', { state: 'COMPLETED', processStatus: 'COMPLETED', inProcess: false, holder: null, assignee: null, reopens: true, doesName: 'Ravi Kumar', closing: { checkedByName: 'Meera Shah', round: 1 } });
+    await mount(list([done]), { canAssign: false });
+    expect(labels(lines()[0]!).slice(2)).toEqual([]);
+    cleanup();
+    await mount(list([done]));
+    press('New date: A, A Ltd');
+    expect(await screen.findByText('This starts a new round. The old round stays in the history as it is. The case opens again.')).toBeTruthy();
+    expect(screen.getByText('Ravi Kumar does the work again and is asked to press “I have it”.')).toBeTruthy();
   });
   it('Stop: asked from the line; it stays open until the other person agrees', async () => {
     service.closing.mockResolvedValue({ secondName: 'Anand Joshi', agreesName: 'Anand Joshi', checkBy: '2027-01-19', filing: null, stop: null, usedOn: null });

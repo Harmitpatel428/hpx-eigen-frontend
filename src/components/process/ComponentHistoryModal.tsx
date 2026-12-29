@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Modal } from '../Modal';
 import { LoadingRows } from '../EmptyState';
@@ -22,7 +23,7 @@ function holderWords(l: DeadlineHistoryLine): string {
   return `${from ? `changed from ${from} to ${to}.` : `is ${to}.`}${why}`;
 }
 
-function words(l: DeadlineHistoryLine): string {
+function words(l: DeadlineHistoryLine): ReactNode {
   const { before } = l;
   const reason = l.reason ? ` Reason: ${stop(l.reason)}` : '';
   if (l.kind === 'PROPOSED_CHANGED' && before)
@@ -36,7 +37,10 @@ function words(l: DeadlineHistoryLine): string {
   if (l.kind === 'NEXT_STEP') return `next step: ${l.text}, on ${dmy(l.day!)}.`;
   if (l.kind === 'DAYS_ASKED') return `asked for ${dmy(l.day!)} as Proposed Date.${reason}`;
   if (l.kind === 'DAYS_REFUSED') return `said no to ${dmy(l.day!)}.${reason}`;
-  if (l.kind === 'FILED') return `filed it: number ${l.number}, dated ${dmy(l.filedOn!)}, proof ${l.file}.`;
+  if (l.kind === 'FILED') {
+    const proof = l.filingId ? <button type="button" className="dl-link" style={{ color: 'var(--text-primary)' }} onClick={() => window.open(`/documents/process-file/${encodeURIComponent(l.filingId!)}/preview`, '_blank', 'noopener')}>{l.file}</button> : l.file;
+    return <>{`filed it: number ${l.number}, dated ${dmy(l.filedOn!)}, proof `}{proof}.</>;
+  }
   if (l.kind === 'CHECKED') return `checked number ${l.number} on the government site: right. ${l.late ? 'Completed late' : 'Completed'}.`;
   if (l.kind === 'SENT_BACK') return `sent the filing back. Number ${l.number}. Wrong: ${stop(l.reason ?? '')}`;
   if (l.kind === 'STOP_ASKED') return `asked to stop it.${reason}`;

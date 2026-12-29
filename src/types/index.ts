@@ -759,6 +759,9 @@ export interface DeadlineLine {
   companyName: string | null;
   clientName: string;
   inProcess: boolean;
+  /** On what is over: Process had completed the case, and who did the work. */
+  reopens?: boolean;
+  doesName?: string | null;
   state: ComponentState;
   closing?: ClosingView | null;
   processStatus: ComponentProcessStatus;
@@ -797,6 +800,7 @@ export interface DeadlineHistoryLine {
   number?: string;
   filedOn?: string;
   file?: string;
+  filingId?: string;
   late?: boolean;
   at: string;
   kind: string;

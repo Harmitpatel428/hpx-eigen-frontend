@@ -13,14 +13,14 @@ vi.mock('../notifications/notify', () => ({ toast: { success: vi.fn(), error: vi
 vi.mock('../../services/mandate.service', () => ({ uploadToPresigned: vi.fn() }));
 vi.mock('../../services/process.service', async (original) => ({
   ...await original<typeof import('../../services/process.service')>(),
-  processService: { closing: vi.fn(), filingUploadUrl: vi.fn(), enterFiling: vi.fn(), checkFiling: vi.fn(), askToStop: vi.fn(), answerStop: vi.fn() },
+  processService: { closing: vi.fn(), filingUploadUrl: vi.fn(), enterFiling: vi.fn(), checkFiling: vi.fn(), askToStop: vi.fn(), answerStop: vi.fn(), newRound: vi.fn() },
 }));
 const service = vi.mocked(processService), upload = vi.mocked(uploadToPresigned);
 const cal = { safety: { suggested: 5, minimum: 3 }, today: '2027-01-18', workingWeekdays: [1, 2, 3, 4, 5], holidays: [] };
 const facts = (over: Partial<ClosingFacts> = {}): ClosingFacts => ({ secondName: 'Meera Shah', agreesName: 'Anand Joshi', checkBy: '2027-01-19', filing: null, stop: null, usedOn: null, ...over });
 const part = (over: Partial<Part> = {}): Part => ({ selectionId: 's1', name: 'Interest · Indus Traders', deadline: { actualDate: '2027-01-15', proposedDate: '2027-01-08', version: 1 }, closing: null, received: 1, total: 2, ...over });
 const onClose = vi.fn(), onStale = vi.fn(), onDone = vi.fn();
-const mount = (what: 'file' | 'check' | 'stop' | 'agree', p = part()) => render(
+const mount = (what: 'file' | 'check' | 'stop' | 'agree' | 'round', p = part()) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ClosingWindow what={what} part={p} cal={cal} onClose={onClose} onStale={onStale} onDone={onDone} /></QueryClientProvider>,
 );
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
@@ -201,6 +201,39 @@ describe('Stop', () => {
     const onStop = vi.fn(), at = (over: object) => render(<QueryClientProvider client={new QueryClient()}><ChangeDatesModal selectionId="s1" name="x" deadline={{ actualDate: '2027-01-29', proposedDate: '2027-01-21', version: 1 }} cal={cal} onClose={onClose} onStale={onStale} onDone={onDone} {...over} /></QueryClientProvider>);
     at({}); expect(screen.queryByRole('button', { name: 'Will not be filed' })).toBeNull(); cleanup();
     at({ onStop }); fireEvent.click(button('Will not be filed')); expect(onStop).toHaveBeenCalled();
+  });
+});
+
+describe('New government date', () => {
+  const over = (o: Partial<Part> = {}) => part({ name: 'Duty · Indus Traders', closing: { checkedByName: 'Meera Shah', round: 1 }, does: 'Ravi Kumar', reopens: true, ...o });
+  const fill = () => { type('Government: Actual Date', '2027-03-31'); type('Our Proposed Date', '2027-03-19'); type('Where did you read the Actual Date?', ' Letter 118 '); };
+  it('says what happens, takes both dates and the source, and asks for a last yes', async () => {
+    service.newRound.mockResolvedValue({ round: 2, holderName: 'Ravi Kumar' });
+    mount('round', over());
+    expect(screen.getByText('This starts a new round. The old round stays in the history as it is. The case opens again.')).toBeTruthy();
+    expect(screen.getByText('Ravi Kumar does the work again and is asked to press “I have it”.')).toBeTruthy();
+    expect(button('Start new round').disabled).toBe(true);
+    fill();
+    fireEvent.click(button('Start new round'));
+    expect(service.newRound).not.toHaveBeenCalled();
+    fireEvent.click(button('Yes, this is right'));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('new round, Actual Date 31/03/2027'));
+    expect(service.newRound).toHaveBeenCalledWith('s1', { actualDate: '2027-03-31', proposedDate: '2027-03-19', source: 'Letter 118', round: 1 });
+    expect(toast.success).toHaveBeenCalledWith('New round started.');
+  });
+  it('a case still being processed does not "open again"; nobody to ask: no line about it', () => {
+    mount('round', over({ reopens: false, does: null }));
+    expect(screen.getByText('This starts a new round. The old round stays in the history as it is.')).toBeTruthy();
+    expect(screen.queryByText(/does the work again/)).toBeNull();
+  });
+  it('refused: the reason, the window stays, the page loads again', async () => {
+    service.newRound.mockRejectedValue(refused(409, 'Somebody changed it meanwhile.'));
+    mount('round', over());
+    fill();
+    fireEvent.click(button('Start new round')); fireEvent.click(button('Yes, this is right'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Somebody changed it meanwhile.'));
+    expect(onStale).toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
   });
 });
 

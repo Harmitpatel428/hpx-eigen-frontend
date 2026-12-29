@@ -5,17 +5,21 @@ import { Modal } from '../Modal';
 import { LoadingRows, NotLoaded } from '../EmptyState';
 import { Busy } from '../../loading/Busy';
 import { toast } from '../notifications/notify';
+import { ConfirmDates } from './ConfirmDates';
+import { DateFields } from './DateFields';
 import { DOC_MAX_BYTES, FileDropzone, MANDATE_ACCEPT, MANDATE_ALLOWED_TYPES } from '../documents/FileDropzone';
 import { stateWords } from './DeadlineDates';
 import { uploadToPresigned } from '../../services/mandate.service';
 import { processKeys, processService } from '../../services/process.service';
 import { extractApiError } from '../../utils/extractApiError';
-import { actualError, countOffice, days, deadlineState, dmy, longDay } from '../../domain/deadline';
+import { NO_DATES, actualError, checkDates, countOffice, days, deadlineState, dmy, longDay, toNewDates } from '../../domain/deadline';
 import type { ClosingFacts, ClosingView, DeadlineView, OfficeCalendar } from '../../types';
 
 /** The component a window is about. */
-export interface Part { selectionId: string; name: string; deadline?: DeadlineView | null; closing?: ClosingView | null; received: number; total: number }
-export type ClosingStep = 'file' | 'check' | 'stop' | 'agree';
+export interface Part { selectionId: string; name: string; deadline?: DeadlineView | null; closing?: ClosingView | null; received: number; total: number;
+  /** For a new round: who does the work, and whether Process had completed the case. */
+  does?: string | null; reopens?: boolean }
+export type ClosingStep = 'file' | 'check' | 'stop' | 'agree' | 'round';
 interface Props {
   part: Part; cal: OfficeCalendar; onClose: () => void;
   /** Refused: what is on screen may be old. The window stays open. */
@@ -26,7 +30,7 @@ interface Props {
 
 /** The end of a component: enter the filing, check it, ask to stop, answer that. */
 export function ClosingWindow({ what, ...props }: Props & { what: ClosingStep }) {
-  const Window = { file: EnterFiling, check: CheckFiling, stop: AskToStop, agree: AgreeToStop }[what];
+  const Window = { file: EnterFiling, check: CheckFiling, stop: AskToStop, agree: AgreeToStop, round: NewRound }[what];
   return <Window {...props} />;
 }
 
@@ -252,5 +256,30 @@ function AgreeToStop({ part, cal, onClose, onStale, onDone }: Props) {
         );
       }}
     </Waiting>
+  );
+}
+
+/** A new government date on something finished or stopped. The old round stays as it was. */
+function NewRound({ part, cal, onClose, onStale, onDone }: Props) {
+  const [draft, setDraft] = useState(NO_DATES);
+  const [asking, setAsking] = useState(false);
+  const [, , refused] = useRefusal(onStale);
+  const save = useMutation({
+    mutationFn: () => processService.newRound(part.selectionId, { ...toNewDates(draft, cal), round: part.closing!.round! }),
+    onSuccess: () => { toast.success('New round started.'); onDone(`new round, Actual Date ${dmy(draft.actualDate)}`); },
+    onError: refused,
+  });
+  return (
+    <Modal isOpen onClose={onClose} title="New government date" size="sm">
+      <Name>{part.name}</Name>
+      <p className="dl-say">This starts a new round. The old round stays in the history as it is.{part.reopens && ' The case opens again.'}</p>
+      <DateFields value={draft} onChange={setDraft} cal={cal} />
+      {part.does && <p className="dl-hint" style={{ margin: '0 0 12px' }}>{part.does} does the work again and is asked to press “I have it”.</p>}
+      <div className="dl-foot">
+        <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn btn-primary" disabled={!checkDates(draft, cal).ready || save.isPending} onClick={() => setAsking(true)}><Busy on={save.isPending} say="Saving">Start new round</Busy></button>
+      </div>
+      {asking && <ConfirmDates items={[{ name: part.name, date: draft.actualDate, source: draft.source.trim(), proposed: draft.proposedDate || null }]} cal={cal} onBack={() => setAsking(false)} onYes={() => { setAsking(false); save.mutate(); }} />}
+    </Modal>
   );
 }
