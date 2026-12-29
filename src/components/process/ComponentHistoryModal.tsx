@@ -48,10 +48,10 @@ export function ComponentHistoryModal({ selectionId, name, now, onClose }: {
 }) {
   const { data, isLoading, error, refetch } = useQuery({ queryKey: processKeys.componentHistory(selectionId), queryFn: () => processService.componentHistory(selectionId) });
   return (
-    <Modal isOpen onClose={onClose} title="History" size="md">
+    <Modal isOpen onClose={onClose} title="History" size="wide">
       <p className="dl-hint" style={{ margin: '0 0 8px' }}>{name}</p>
       {now && (
-        <div style={{ paddingBottom: 12, borderBottom: '1px solid var(--border-medium)' }}>
+        <div className="dl-now" style={{ paddingBottom: 12, borderBottom: '1px solid var(--border-medium)' }}>
           <DeadlineDates deadline={now.deadline} cal={now.cal} done={now.done} />
           <p className="dl-hint" style={{ fontSize: 13 }}>{[now.holder?.holderName ? `Held by ${now.holder.holderName}` : 'Nobody needs to act', now.assigneeName && `${now.assigneeName} ${now.done ? 'did' : 'does'} the work`].filter(Boolean).join('. ')}.</p>
         </div>

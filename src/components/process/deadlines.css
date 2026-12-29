@@ -59,6 +59,7 @@
 .dl-what button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dl-why { margin: 2px 0 0; font-size: 13px; line-height: 19px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .dl-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.dl-now .dl-dates { display: flex; flex-wrap: wrap; justify-content: space-between; row-gap: 6px; padding-left: 0; }
 .dl-list .dl-dates { margin: 8px 0 0 168px; padding-left: 0; }
 .dl-done { margin: 8px 0 0 168px; font-size: 13px; line-height: 18px; color: var(--dl-good); overflow-wrap: anywhere; }
 .dl-ans { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 10px 0 0; }

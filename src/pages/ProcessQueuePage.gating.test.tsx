@@ -16,6 +16,8 @@ vi.mock('../services/process.service', () => ({
     reports: () => ['process-reports'],
     myComponents: () => ['process-my-components'],
     component: (id: string) => ['process-component', id],
+    deadlines: (list: string, page: number) => ['process-deadlines', list, page],
+    calendar: () => ['process-calendar'],
   },
   processService: {
     listCases: vi.fn().mockResolvedValue({ cases: [], counts: { incoming: 0, processing: 0, completed: 0, returned: 0, overdue: 0 } }),

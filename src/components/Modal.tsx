@@ -7,7 +7,7 @@ interface ModalProps {
   title: string;
   children: ReactNode;
   footer?: ReactNode;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'sm' | 'md' | 'lg' | 'wide' | 'xl';
   closeOnEsc?: boolean;
   closeOnBackdrop?: boolean;
 }
@@ -99,6 +99,7 @@ export function Modal({
     sm: 'max-w-md',
     md: 'max-w-lg',
     lg: 'max-w-2xl',
+    wide: 'max-w-[820px]',
     xl: 'max-w-5xl',
   };
 
