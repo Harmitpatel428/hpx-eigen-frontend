@@ -51,6 +51,9 @@ const Field = ({ label, note, children }: { label: string; note?: string; childr
 
 type Props<K> = { s: Settings; win: Extract<Win, { kind: K }>; send: (save: Save) => Promise<void>; close: () => void };
 
+/** "a", "a or b", "a, b or c". */
+const either = (words: string[]) => words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`;
+
 function PersonWindow({ s, win: { place }, send, close }: Props<'person'>) {
   const [id, setId] = useState<string | null>(null);
   const now = s.people[place], name = s.candidates.find(c => c.id === id)?.name;
@@ -72,6 +75,15 @@ function PersonWindow({ s, win: { place }, send, close }: Props<'person'>) {
           );
         })}
       </div>
+      {!!s.others?.length && (
+        <div style={{ margin: '14px 0 0' }}>
+          <p style={{ margin: '0 0 6px', fontSize: 13, fontWeight: 600 }}>Cannot be chosen yet</p>
+          <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 8, maxHeight: 180, overflowY: 'auto' }}>
+            {s.others.map(o => <li key={o.id} style={{ fontSize: 13 }}><span>{o.name}</span><small className="dl-hint" style={{ display: 'block' }}>Cannot {either(o.lacks)}.</small></li>)}
+          </ul>
+          <p className="dl-hint" style={{ margin: '8px 0 12px' }}>Give them a role with these rights in Organization Management.</p>
+        </div>
+      )}
     </Window>
   );
 }

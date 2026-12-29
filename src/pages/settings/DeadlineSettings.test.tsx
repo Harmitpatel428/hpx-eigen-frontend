@@ -67,6 +67,14 @@ describe('switching on', () => {
 });
 
 describe('the three people', () => {
+  it('the window also lists who cannot be chosen, and what each one lacks', async () => {
+    await mount({ others: [{ id: 'r', name: 'Ravi Kumar', lacks: ['see every Documentation case', 'complete a case'] }] });
+    press('Change the Keeper');
+    expect(box().getByText('Cannot be chosen yet')).toBeInTheDocument();
+    expect(box().getByText('Ravi Kumar').parentElement).toHaveTextContent('Cannot see every Documentation case or complete a case.');
+    expect(box().queryByRole('button', { name: /Ravi Kumar/ })).toBeNull();
+  });
+
   it('a place is moved away from an empty one: the old place is sent as empty, and said so', async () => {
     put.mockResolvedValue(answer({ ...settings(), moved: 0 }));
     get.mockResolvedValue(answer(settings({ since: null, open: 0, people: { keeperId: person('m', 'Meera Shah'), deputyId: null, administratorId: null } })));

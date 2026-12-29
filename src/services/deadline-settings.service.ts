@@ -9,6 +9,8 @@ export interface DeadlineSettings {
   /** `able`: still sees every case in both departments. */
   people: Record<DeadlinePlace, { id: string; name: string; able: boolean; holds: number } | null>;
   candidates: { id: string; name: string }[];
+  /** Everybody else, with what each lacks. A server not yet updated does not send it. */
+  others?: { id: string; name: string; lacks: string[] }[];
   staff: { id: string; name: string }[];
   workingWeekdays: number[];
   safety: OfficeCalendar['safety'];
