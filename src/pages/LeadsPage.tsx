@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import { memo, useState, useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { longJob } from '../loading/Progress';
 import { LoadingRows } from '../components/EmptyState';
 import { Busy } from '../loading/Busy';
@@ -84,6 +84,111 @@ function LeadSearchInput({ onDebouncedChange }: { onDebouncedChange: (v: string)
 }
 
 const SALES_TABS = [['leads', 'Leads'], ['activities', 'Activities']] as const;
+
+const GRID_COLS = '32px minmax(240px,1.4fr) minmax(240px,1.4fr) minmax(100px,0.75fr) minmax(120px,0.85fr) minmax(90px,0.7fr)';
+
+interface LeadRowProps { lead: Lead; isChecked: boolean; companyFirst: boolean; canImpersonate: boolean; impersonatingId: string | null; onOpen(lead: Lead): void; onTick(id: string): void; onImpersonate(ownerId: string): void }
+/** Drawn again only when something it shows has changed, however long the list is. */
+const LeadRow = memo(function LeadRow({ lead, isChecked, companyFirst, canImpersonate, impersonatingId, onOpen, onTick, onImpersonate }: LeadRowProps) {
+  const ss = STAGE_COLORS[lead.stage ?? 'NEW'] ?? STAGE_COLORS.NEW;
+  const recentlyWorked = lead.lastMeaningfulActivityAt
+    ? (Date.now() - new Date(lead.lastMeaningfulActivityAt).getTime()) < 86_400_000
+    : false;
+  return (
+    <div className="dense-row" onClick={() => onOpen(lead)} style={{ display: 'grid', gridTemplateColumns: GRID_COLS, gap: 10, padding: '8px 12px', minHeight: 51, borderBottom: '1px solid var(--border-light)', fontSize: 13, alignItems: 'center', cursor: 'pointer', background: isChecked ? 'rgba(37, 99, 235,0.04)' : undefined }}>
+
+      {/* Checkbox */}
+      <div style={{ display: 'flex', alignItems: 'center' }} onClick={e => e.stopPropagation()}>
+        <input type="checkbox" checked={isChecked} onChange={() => onTick(lead.id)} style={{ width: 14, height: 14, accentColor: '#0f172a', cursor: 'pointer' }} aria-label={`Select ${lead.firstName} ${lead.lastName}`} />
+      </div>
+
+      {/* Primary + Secondary identity columns (swap based on org preference) */}
+      {companyFirst ? (
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden' }}>
+            <div style={{ position: 'relative', flexShrink: 0 }}>
+              <div style={{ width: 22, height: 22, borderRadius: '4px', background: 'linear-gradient(135deg,#0f172a 0%,#334155 100%)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, fontWeight: 700 }}>
+                {(lead.company?.[0] ?? '?').toUpperCase()}
+              </div>
+              {recentlyWorked && <span style={{ position: 'absolute', top: -2, right: -2, width: 5, height: 5, borderRadius: '50%', background: '#22c55e', border: '1px solid var(--bg-app)' }} title="Recently worked" />}
+            </div>
+            <span style={{ fontWeight: 500, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{lead.company || 'Unnamed'}</span>
+          </div>
+          <div style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', fontSize: 12 }}>
+            {lead.firstName} {lead.lastName}
+          </div>
+        </>
+      ) : (
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden' }}>
+            <div style={{ position: 'relative', flexShrink: 0 }}>
+              <div style={{ width: 22, height: 22, borderRadius: '4px', background: 'linear-gradient(135deg,#0f172a 0%,#334155 100%)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, fontWeight: 700 }}>
+                {lead.firstName[0]}{lead.lastName[0]}
+              </div>
+              {recentlyWorked && <span style={{ position: 'absolute', top: -2, right: -2, width: 5, height: 5, borderRadius: '50%', background: '#22c55e', border: '1px solid var(--bg-app)' }} title="Recently worked" />}
+            </div>
+            <span style={{ fontWeight: 500, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{lead.firstName} {lead.lastName}</span>
+          </div>
+          <div style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', fontSize: 12 }}>
+            {lead.company || <span style={{ color: 'var(--text-tertiary)' }}>—</span>}
+          </div>
+        </>
+      )}
+
+      {/* Assigned */}
+      <div style={{ overflow: 'hidden' }}>
+        {lead.owner ? (
+          canImpersonate ? (
+            <button
+              style={{ background: 'rgba(37, 99, 235,0.08)', border: 'none', borderRadius: 3, padding: '1px 5px', fontSize: 12, color: impersonatingId === lead.owner.id ? 'var(--text-tertiary)' : 'var(--color-primary)', fontWeight: 500, cursor: impersonatingId ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block', textAlign: 'left', fontFamily: 'inherit', opacity: impersonatingId && impersonatingId !== lead.owner.id ? 0.5 : 1 }}
+              title="View as this user"
+              aria-label={`Enter account of ${[lead.owner.firstName, lead.owner.lastName].filter(Boolean).join(' ')}`}
+              disabled={!!impersonatingId}
+              onClick={(e) => { e.stopPropagation(); onImpersonate(lead.owner!.id); }}
+            >
+              {impersonatingId === lead.owner.id ? 'Entering…' : ([lead.owner.firstName, lead.owner.lastName].filter(Boolean).join(' ') || '—')}
+            </button>
+          ) : (
+            <span style={{ fontSize: 12, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
+              {[lead.owner.firstName, lead.owner.lastName].filter(Boolean).join(' ') || '—'}
+            </span>
+          )
+        ) : (
+          <span style={{ fontSize: 12, color: 'var(--text-tertiary)', fontStyle: 'italic' }}>Unassigned</span>
+        )}
+      </div>
+
+      {/* Contact — list shows lead-record data; panel shows resolved primary contact. ponytail: backend include + selector if contact-derived list is needed */}
+      <div style={{ overflow: 'hidden' }}>
+        <div style={{ color: 'var(--text-secondary)', fontSize: 12, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{lead.email || '—'}</div>
+        {lead.phone && <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{lead.phone}</div>}
+      </div>
+
+      {/* Stage + handoff returned badge */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, padding: '2px 6px', background: ss.bg, color: ss.text, borderRadius: 3, fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap' }}>
+          {STAGE_LABELS[lead.stage ?? 'NEW']}
+        </span>
+        {(lead.handoffState === 'RETURNED' || lead.handoffState === 'MANAGER_REVIEW_REQUIRED') && (
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', gap: 3, padding: '2px 6px',
+            background: 'rgba(220,38,38,0.08)', color: '#dc2626', borderRadius: 3,
+            fontSize: 9, fontWeight: 700, whiteSpace: 'nowrap',
+          }}>
+            {'⚑'} Returned by Docs
+            {lead.handoffReturnedAt && (() => {
+              const d = Math.floor((Date.now() - new Date(lead.handoffReturnedAt).getTime()) / 86_400_000);
+              return d > 0 ? ` · ${d}d` : '';
+            })()}
+          </span>
+        )}
+        {/* Read-only: marked leads show the badge; no UI path to mark/clear. */}
+        <WaitingAuthorityBadge waiting={lead.waitingHigherAuthority} />
+      </div>
+
+    </div>
+  );
+});
 
 export function LeadsPage() {
   const queryClient = useQueryClient();
@@ -439,7 +544,6 @@ export function LeadsPage() {
 
   const allSelected = leads.length > 0 && selectedIds.size === leads.length;
 
-  const gridCols = '32px minmax(240px,1.4fr) minmax(240px,1.4fr) minmax(100px,0.75fr) minmax(120px,0.85fr) minmax(90px,0.7fr)';
 
   const isCaseIdValid = isValidCaseId(caseIdInput);
 
@@ -623,7 +727,7 @@ export function LeadsPage() {
       <div style={{ flex: 1, overflow: 'auto', width: '100%' }}>
         <div style={{ width: '100%', overflow: 'visible' }}>
           {/* Header — always rendered so a zero-match filter never removes the table shell */}
-            <div style={{ display: 'grid', gridTemplateColumns: gridCols, gap: 10, padding: '8px 12px', borderBottom: '1px solid var(--border-strong)', position: 'sticky', top: 0, backgroundColor: 'var(--bg-app)', zIndex: 10, fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: GRID_COLS, gap: 10, padding: '8px 12px', borderBottom: '1px solid var(--border-strong)', position: 'sticky', top: 0, backgroundColor: 'var(--bg-app)', zIndex: 10, fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
               <div style={{ display: 'flex', alignItems: 'center' }}>
                 <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} style={{ width: 14, height: 14, accentColor: '#0f172a', cursor: 'pointer' }} aria-label="Select all leads" />
               </div>
@@ -672,107 +776,8 @@ export function LeadsPage() {
             ) : (
             <>
             <div>
-              {leads.map(lead => {
-                const ss = STAGE_COLORS[lead.stage ?? 'NEW'] ?? STAGE_COLORS.NEW;
-                const isChecked = selectedIds.has(lead.id);
-                const recentlyWorked = lead.lastMeaningfulActivityAt
-                  ? (Date.now() - new Date(lead.lastMeaningfulActivityAt).getTime()) < 86_400_000
-                  : false;
-                return (
-                  <div key={lead.id} className="dense-row" onClick={() => setSelectedLead(lead)} style={{ display: 'grid', gridTemplateColumns: gridCols, gap: 10, padding: '8px 12px', minHeight: 51, borderBottom: '1px solid var(--border-light)', fontSize: 13, alignItems: 'center', cursor: 'pointer', background: isChecked ? 'rgba(37, 99, 235,0.04)' : undefined }}>
-
-                    {/* Checkbox */}
-                    <div style={{ display: 'flex', alignItems: 'center' }} onClick={e => e.stopPropagation()}>
-                      <input type="checkbox" checked={isChecked} onChange={() => toggleSelect(lead.id)} style={{ width: 14, height: 14, accentColor: '#0f172a', cursor: 'pointer' }} aria-label={`Select ${lead.firstName} ${lead.lastName}`} />
-                    </div>
-
-                    {/* Primary + Secondary identity columns (swap based on org preference) */}
-                    {companyFirst ? (
-                      <>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden' }}>
-                          <div style={{ position: 'relative', flexShrink: 0 }}>
-                            <div style={{ width: 22, height: 22, borderRadius: '4px', background: 'linear-gradient(135deg,#0f172a 0%,#334155 100%)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, fontWeight: 700 }}>
-                              {(lead.company?.[0] ?? '?').toUpperCase()}
-                            </div>
-                            {recentlyWorked && <span style={{ position: 'absolute', top: -2, right: -2, width: 5, height: 5, borderRadius: '50%', background: '#22c55e', border: '1px solid var(--bg-app)' }} title="Recently worked" />}
-                          </div>
-                          <span style={{ fontWeight: 500, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{lead.company || 'Unnamed'}</span>
-                        </div>
-                        <div style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', fontSize: 12 }}>
-                          {lead.firstName} {lead.lastName}
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden' }}>
-                          <div style={{ position: 'relative', flexShrink: 0 }}>
-                            <div style={{ width: 22, height: 22, borderRadius: '4px', background: 'linear-gradient(135deg,#0f172a 0%,#334155 100%)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, fontWeight: 700 }}>
-                              {lead.firstName[0]}{lead.lastName[0]}
-                            </div>
-                            {recentlyWorked && <span style={{ position: 'absolute', top: -2, right: -2, width: 5, height: 5, borderRadius: '50%', background: '#22c55e', border: '1px solid var(--bg-app)' }} title="Recently worked" />}
-                          </div>
-                          <span style={{ fontWeight: 500, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{lead.firstName} {lead.lastName}</span>
-                        </div>
-                        <div style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', fontSize: 12 }}>
-                          {lead.company || <span style={{ color: 'var(--text-tertiary)' }}>—</span>}
-                        </div>
-                      </>
-                    )}
-
-                    {/* Assigned */}
-                    <div style={{ overflow: 'hidden' }}>
-                      {lead.owner ? (
-                        canImpersonate ? (
-                          <button
-                            style={{ background: 'rgba(37, 99, 235,0.08)', border: 'none', borderRadius: 3, padding: '1px 5px', fontSize: 12, color: impersonatingId === lead.owner.id ? 'var(--text-tertiary)' : 'var(--color-primary)', fontWeight: 500, cursor: impersonatingId ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block', textAlign: 'left', fontFamily: 'inherit', opacity: impersonatingId && impersonatingId !== lead.owner.id ? 0.5 : 1 }}
-                            title="View as this user"
-                            aria-label={`Enter account of ${[lead.owner.firstName, lead.owner.lastName].filter(Boolean).join(' ')}`}
-                            disabled={!!impersonatingId}
-                            onClick={(e) => { e.stopPropagation(); handleImpersonate(lead.owner!.id); }}
-                          >
-                            {impersonatingId === lead.owner.id ? 'Entering…' : ([lead.owner.firstName, lead.owner.lastName].filter(Boolean).join(' ') || '—')}
-                          </button>
-                        ) : (
-                          <span style={{ fontSize: 12, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
-                            {[lead.owner.firstName, lead.owner.lastName].filter(Boolean).join(' ') || '—'}
-                          </span>
-                        )
-                      ) : (
-                        <span style={{ fontSize: 12, color: 'var(--text-tertiary)', fontStyle: 'italic' }}>Unassigned</span>
-                      )}
-                    </div>
-
-                    {/* Contact — list shows lead-record data; panel shows resolved primary contact. ponytail: backend include + selector if contact-derived list is needed */}
-                    <div style={{ overflow: 'hidden' }}>
-                      <div style={{ color: 'var(--text-secondary)', fontSize: 12, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{lead.email || '—'}</div>
-                      {lead.phone && <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{lead.phone}</div>}
-                    </div>
-
-                    {/* Stage + handoff returned badge */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, padding: '2px 6px', background: ss.bg, color: ss.text, borderRadius: 3, fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap' }}>
-                        {STAGE_LABELS[lead.stage ?? 'NEW']}
-                      </span>
-                      {(lead.handoffState === 'RETURNED' || lead.handoffState === 'MANAGER_REVIEW_REQUIRED') && (
-                        <span style={{
-                          display: 'inline-flex', alignItems: 'center', gap: 3, padding: '2px 6px',
-                          background: 'rgba(220,38,38,0.08)', color: '#dc2626', borderRadius: 3,
-                          fontSize: 9, fontWeight: 700, whiteSpace: 'nowrap',
-                        }}>
-                          {'⚑'} Returned by Docs
-                          {lead.handoffReturnedAt && (() => {
-                            const d = Math.floor((Date.now() - new Date(lead.handoffReturnedAt).getTime()) / 86_400_000);
-                            return d > 0 ? ` · ${d}d` : '';
-                          })()}
-                        </span>
-                      )}
-                      {/* Read-only: marked leads show the badge; no UI path to mark/clear. */}
-                      <WaitingAuthorityBadge waiting={lead.waitingHigherAuthority} />
-                    </div>
-
-                  </div>
-                );
-              })}
+              {leads.map(lead => <LeadRow key={lead.id} lead={lead} isChecked={selectedIds.has(lead.id)} companyFirst={companyFirst} canImpersonate={canImpersonate}
+                impersonatingId={impersonatingId} onOpen={setSelectedLead} onTick={toggleSelect} onImpersonate={handleImpersonate} />)}
               <style>{`.dense-row:hover { background-color: var(--bg-hover, rgba(0,0,0,0.02)) !important; }`}</style>
             </div>
             </>

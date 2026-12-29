@@ -13,6 +13,7 @@ import { Modal } from '../components/Modal';
 import { useCaseEngineSettings } from '../hooks/useCaseFields';
 import { useCaseTypes } from '../hooks/useCaseTypes';
 import { PolicyComponentList } from '../components/process/PolicyComponentList';
+import { DebouncedSearch } from '../components/DebouncedSearch';
 import { EmptyState, LoadingRows, NotLoaded } from '../components/EmptyState';
 import { PolicyAssignmentDialog } from '../components/case-workspace/PolicyAssignmentDialog';
 import { useForm } from 'react-hook-form';
@@ -2247,7 +2248,6 @@ export function DocumentationPage() {
   const qc = useQueryClient();
   const { permissions, user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [rawSearch, setRawSearch] = useState('');
   const [search, setSearch]       = useState('');
   const [statusPill, setStatusPill] = useState<string>(
     searchParams.get('status') ?? ''
@@ -2262,12 +2262,6 @@ export function DocumentationPage() {
   const [openOn, setOpenOn] = useState<string>(); // the list the Activities tab opens on; undefined = the remembered one
   const [buttonSlot, setButtonSlot] = useState<HTMLElement | null>(null); // Activities puts its Schedule button here
   useDueLink(() => { setOpenOn(undefined); setView('activities'); });
-
-  // 400ms debounce — matches Leads page
-  useEffect(() => {
-    const t = setTimeout(() => setSearch(rawSearch), 400);
-    return () => clearTimeout(t);
-  }, [rawSearch]);
 
   // Deep-linked case: capture ?caseId (also when already on this page), then drop it but keep the filter params.
   useEffect(() => {
@@ -2427,7 +2421,7 @@ export function DocumentationPage() {
       <div className="sh-tools">
         <div className="sh-search">
           <Search size={14} />
-          <input className="input" placeholder="Search cases…" value={rawSearch} onChange={e => setRawSearch(e.target.value)} aria-label="Search documentation cases" />
+          <DebouncedSearch label="Search documentation cases" placeholder="Search cases…" initial={search} onSearch={setSearch} />
         </div>
       </div>
       <div className="sh-pills">
@@ -2508,7 +2502,7 @@ export function DocumentationPage() {
               <FileText size={40} style={{ marginBottom: 12, opacity: 0.3 }} />
               <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>No documentation cases</div>
               <div style={{ fontSize: 13 }}>
-                {rawSearch ? 'No cases match your search' : 'Create a case from a qualified lead to start tracking documents'}
+                {search ? 'No cases match your search' : 'Create a case from a qualified lead to start tracking documents'}
               </div>
             </div>
           ) : (

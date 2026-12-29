@@ -17,6 +17,7 @@ import { DepartmentHeader } from '../components/layout/DepartmentHeader';
 import { useActivityCounts } from '../components/activities/useActivityCounts';
 import { CaseDocumentsList, DocStatusChip, FileActions } from '../components/process/CaseDocumentsList';
 import { ProgressBar } from '../components/ui/ProgressBar';
+import { DebouncedSearch } from '../components/DebouncedSearch';
 import { EmptyState, LoadingRows, NotLoaded } from '../components/EmptyState';
 import { useCaseEngineSettings } from '../hooks/useCaseFields';
 import { caseDocumentRows } from '../utils/caseDocuments';
@@ -904,7 +905,6 @@ export const ProcessQueuePage: React.FC = () => {
   const openComponent = (id: string) => setParams(prev => { const n = new URLSearchParams(prev); n.set('component', id); return n; });
   // ?status= comes from the Overview cards; an unknown value means no filter.
   const [statusBucket, setStatusBucket] = useState(() => PILL_DEFS.find(p => p.key === params.get('status'))?.key ?? '');
-  const [rawSearch, setRawSearch] = useState('');
   const [search, setSearch] = useState('');
   const [openCase, setOpenCase] = useState<{ id: string; tab?: DetailTab; link: number } | null>(null);
   const setSelectedCaseId = (id: string | null) => setOpenCase(prev => id === null ? null : { ...prev, id, link: prev?.link ?? 0 });
@@ -918,12 +918,6 @@ export const ProcessQueuePage: React.FC = () => {
     setOpenCase(prev => ({ id: UUID_RE.test(linkedCaseId) ? linkedCaseId : '', tab: 'components', link: (prev?.link ?? 0) + 1 }));
     setParams(prev => { const n = new URLSearchParams(prev); n.delete('caseId'); return n; }, { replace: true });
   }, [viewAll, linkedCaseId, setParams]);
-
-  // 400ms debounce — matches Documentation / Leads pages.
-  useEffect(() => {
-    const t = setTimeout(() => setSearch(rawSearch), 400);
-    return () => clearTimeout(t);
-  }, [rawSearch]);
 
   const { data: queue, isLoading, isError, error, refetch } = useQuery({
     queryKey: processKeys.cases({ status: statusBucket || undefined, search: search || undefined }),
@@ -1067,7 +1061,7 @@ export const ProcessQueuePage: React.FC = () => {
       <div className="sh-tools">
         <div className="sh-search">
           <Search size={14} />
-          <input className="input" placeholder="Search cases…" value={rawSearch} onChange={e => setRawSearch(e.target.value)} aria-label="Search process cases" />
+          <DebouncedSearch label="Search process cases" placeholder="Search cases…" initial={search} onSearch={setSearch} />
         </div>
       </div>
       <div className="sh-pills">
@@ -1107,7 +1101,7 @@ export const ProcessQueuePage: React.FC = () => {
         <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-tertiary)' }}>
           <FileText size={40} style={{ margin: '0 auto 12px', opacity: 0.3 }} />
           <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>No cases</div>
-          <div style={{ fontSize: 13 }}>{rawSearch ? 'No cases match your search' : 'Cases handed over by Documentation appear here'}</div>
+          <div style={{ fontSize: 13 }}>{search ? 'No cases match your search' : 'Cases handed over by Documentation appear here'}</div>
         </div>
       ) : (
         cases.map(c => (
