@@ -704,9 +704,9 @@ describe('ProcessQueuePage', () => {
       });
       it.each([[409, 'This component was changed meanwhile.'], [404, 'This component is not available.']])('"I have it" refused with %i: says so and loads again', async (status, message) => {
         const p = await open({ holder: fresh });
-        vi.mocked(processService.acceptComponent).mockRejectedValueOnce({ isAxiosError: true, response: { status, data: { error: { message } } } });
+        vi.mocked(processService.acceptComponent).mockRejectedValueOnce({ isAxiosError: true, response: { status, data: { message } } });
         fireEvent.click(p.getByRole('button', { name: 'I have it' }));
-        await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
         await waitFor(() => expect(processService.getComponent).toHaveBeenCalledTimes(2));
       });
       it('panel: "Ask for more days" while a later day fits, a hint when none does, nothing while one is open', async () => {

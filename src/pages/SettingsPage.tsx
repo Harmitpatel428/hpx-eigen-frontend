@@ -2,12 +2,13 @@ import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
 import { Busy } from '../loading/Busy';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { User, Building2, Shield, LogOut, Key, Users, Download, History, Landmark, Loader2, Check, Lock, FileText, BarChart3, SlidersHorizontal, Folder, ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react';
+import { User, Building2, Clock, Shield, LogOut, Key, Users, Download, History, Landmark, Loader2, Check, Lock, FileText, BarChart3, SlidersHorizontal, Folder, ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react';
 import { useCollapsed } from '../hooks/useCollapsed';
 import { LeadIdentitySettings } from './settings/LeadIdentitySettings';
 import { MembersSettings } from './settings/MembersSettings';
 import { OrgManagement } from './settings/OrgManagement';
 import { Devices } from './settings/Devices';
+import { DeadlineSettings } from './settings/DeadlineSettings';
 import { FirmSettings } from './settings/FirmSettings';
 import { ClientPortalSettings } from './settings/ClientPortalSettings';
 import { ActivityLog } from './settings/ActivityLog';
@@ -30,13 +31,13 @@ import { toast } from '../components/notifications/notify';
 // render the same tab identically (single source — no triplicated markup).
 const TAB_LABELS: Record<string, string> = {
   profile: 'Profile', security: 'Security', firm: 'Firm', activity: 'Activity log', export: 'Data export',
-  general: 'General', members: 'Members', 'org-management': 'Organization Management',
+  general: 'General', deadlines: 'Deadlines', members: 'Members', 'org-management': 'Organization Management',
   'client-portal': 'Client Portal',
   'documentation-setting': 'Documentation Setting', reports: 'Reports', configuration: 'Configuration',
 };
 const TAB_ICONS: Record<string, LucideIcon> = {
   profile: User, security: Shield, firm: Landmark, activity: History, export: Download,
-  general: Building2, members: Key, 'org-management': Users, 'client-portal': Lock,
+  general: Building2, deadlines: Clock, members: Key, 'org-management': Users, 'client-portal': Lock,
   'documentation-setting': FileText, reports: BarChart3, configuration: SlidersHorizontal,
 };
 
@@ -93,6 +94,7 @@ export function SettingsPage() {
   const workspaceTabs = [
     ...(ownsFirm ? ['firm', 'client-portal'] : []),
     'general',
+    ...(permissions.can('role:manage') && engineSettings?.deadlinesOn ? ['deadlines'] : []),
     ...(permissions.can('user:view') ? ['members'] : []),
     ...(permissions.can('role:manage') ? ['org-management'] : []),
     ...(permissions.can('audit:view') ? ['activity'] : []),
@@ -222,6 +224,8 @@ export function SettingsPage() {
             <LeadIdentitySettings />
           </div>
         )}
+
+        {activeTab === 'deadlines' && <DeadlineSettings />}
 
         {activeTab === 'members' && <MembersSettings />}
 

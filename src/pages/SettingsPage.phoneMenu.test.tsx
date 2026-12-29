@@ -10,6 +10,8 @@ import { SettingsPage } from './SettingsPage';
 let mine: string[] = [];
 const can = (slug: string) => mine.includes(slug);
 vi.mock('../services/http', () => ({ api: { get: vi.fn().mockResolvedValue({ data: [] }), post: vi.fn() } }));
+let deadlinesOn = false;
+vi.mock('../hooks/useCaseFields', async (original) => ({ ...(await original<object>()), useCaseEngineSettings: () => ({ data: { caseOperationsEngineEnabled: false, deadlinesOn } }) }));
 vi.mock('../auth/public', () => ({
   useAuth: () => ({ user: { id: 'me' }, refreshUser: vi.fn(), permissions: { can, canAny: (slugs: string[]) => slugs.some(can) } }),
 }));
@@ -42,4 +44,15 @@ it('opens the section that the address names, and the profile for one this perso
   expect(open(['audit:view'], '/settings?tab=activity')).toHaveValue('activity');
   cleanup();
   for (const tab of ['activity', 'firm', 'export', 'constructor', '']) { expect(open([], `/settings?tab=${tab}`)).toHaveValue('profile'); cleanup(); }
+});
+
+it('has Deadlines only for an administrator of a firm that has them on', () => {
+  deadlinesOn = true;
+  expect(sections(open(['role:manage'], '/settings?tab=deadlines'))).toContain('Deadlines');
+  expect(screen.getByRole('combobox', { name: 'Settings section' })).toHaveValue('deadlines');
+  cleanup();
+  expect(open(['user:view'], '/settings?tab=deadlines')).toHaveValue('profile');
+  cleanup();
+  deadlinesOn = false;
+  expect(open(['role:manage'], '/settings?tab=deadlines')).toHaveValue('profile');
 });

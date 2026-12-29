@@ -68,6 +68,25 @@
 .dl-ans .dl-hint { flex: 0 0 100%; margin: 0; }
 .dl-near { min-width: 0; font-size: 12px; line-height: 17px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; }
 .dl-near b { font-weight: 600; } .dl-near span { display: block; color: var(--text-secondary); }
+/* Settings, "Deadlines". */
+.dl-set { margin-top: 32px; padding-top: 32px; border-top: 1px solid var(--border-medium); }
+.dl-set h3 { font-size: 16px; font-weight: 700; letter-spacing: -.015em; color: var(--text-primary); }
+.dl-set > p { font-size: 14px; line-height: 20px; color: var(--text-secondary); }
+.dl-set-row { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--border-medium); }
+.dl-set-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dl-set-row b { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.dl-set-row p { font-size: 13px; line-height: 19px; color: var(--text-secondary); }
+.dl-set > .dl-set-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.dl-set > .dl-set-none { padding: 14px 0; border-bottom: 1px solid var(--border-medium); }
+.dl-day { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border: 1px solid var(--border-medium); border-radius: 8px; font-size: 14px; color: var(--text-primary); cursor: pointer; }
+.dl-day input { width: 16px; height: 16px; accent-color: var(--text-primary); }
+.dl-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.dl-people { max-height: 300px; margin-bottom: 12px; overflow-y: auto; border: 1px solid var(--border-light); border-radius: 8px; }
+.dl-people button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 40px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--border-light); background: none; font-size: 13px; font-weight: 500; text-align: left; color: var(--text-primary); cursor: pointer; }
+.dl-people button:last-child { border-bottom: 0; }
+.dl-people button[aria-pressed='true'] { background: var(--color-primary-tint); }
+.dl-people button:disabled { opacity: .55; cursor: default; }
+.dl-people small { font-size: 12px; font-weight: 400; color: var(--text-secondary); }
 [data-theme='dark'] .dl-field .input, [data-theme='dark'] .dl-row .input { color-scheme: dark; }
 
 @media (max-width: 719px) {
@@ -80,7 +99,7 @@
   .dl-row > .dl-src { grid-column: auto; }
   .dl-hist li { grid-template-columns: 1fr; gap: 0; }
   .dl-small { height: 36px; }
-  .dl-big { grid-template-columns: 1fr; }
+  .dl-big, .dl-two { grid-template-columns: 1fr; }
   .dl-mine-top { display: flex; flex-wrap: wrap; gap: 6px 10px; }
   .dl-mine-top > .dl-mine-text { flex: 0 0 100%; }
   .dl-mine-top > .dl-mine-prog { flex: 1 1 90px; max-width: 160px; }
