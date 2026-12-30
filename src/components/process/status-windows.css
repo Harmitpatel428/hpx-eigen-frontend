@@ -41,3 +41,5 @@
 @container (max-width: 860px) { .cs-setup-two { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
 @container (max-width: 560px) { .cs-use { grid-template-columns: minmax(0, 1fr); } .cs-srow { grid-template-columns: 22px minmax(0, 1fr); } .cs-srow > div:last-child { grid-column: 2; margin-left: -8px; } }
 @media (max-width: 767px) { .cs-srow .btn-icon { min-height: 36px; } .cs-foot .btn { flex: 1 1 auto; } }
+/* No room for three columns: each name stands above its two values. */
+@media (max-width: 479px) { .cs-cmp { grid-template-columns: 1fr 1fr; } .cs-cmp > span:first-child { display: none; } .cs-cmp > i:nth-of-type(n+3) { grid-column: 1 / -1; margin-top: 4px; } }
