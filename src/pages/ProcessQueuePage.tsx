@@ -726,6 +726,8 @@ const COMP_PILLS: { key: CompFilter; label: string; color: string; bg: string }[
   { key: 'BLOCKED',     label: 'Blocked',     color: '#dc2626', bg: 'rgba(220,38,38,0.1)' },
 ];
 const isBlocked = (r: MyComponentRow) => r.requirementStatuses.includes('BLOCKED');
+const hasOldRules = (rows?: MyComponentRow[]) => !!rows?.some(r => r.holder !== undefined);
+const todayInIndia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format();
 
 // caseId (from a ?caseId= link) only narrows rows the server already scoped to this user.
 function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | null; onClearCase: () => void; onOpen: (selectionId: string) => void }) {
@@ -739,9 +741,10 @@ function MyComponentsView({ caseId, onClearCase, onOpen }: { caseId: string | nu
     queryFn: () => processService.listMyComponents(),
     staleTime: 15_000,
   });
-  // The office calendar counts the days; a firm with deadlines off is never asked for it.
-  const on = !!data?.some(r => r.deadline !== undefined);
-  const { data: cal, error: noCal } = useQuery({ queryKey: processKeys.calendar(), queryFn: () => processService.officeCalendar(), staleTime: 300_000, enabled: on });
+  // The dates alone are every firm's. A holder comes only with the old deadline rules, which count days by the office calendar; no calendar: they are off.
+  const old = hasOldRules(data);
+  const { data: cal, error: noCal } = useQuery({ queryKey: processKeys.calendar(), queryFn: () => processService.officeCalendar(), staleTime: 300_000, enabled: old });
+  const on = old && cal !== null;
   // The link usually announces a new assignment, which a cached list wouldn't have yet.
   useEffect(() => { if (caseId) void qc.invalidateQueries({ queryKey: processKeys.myComponents() }); }, [caseId, qc]);
   const all = useMemo(() => {
@@ -988,9 +991,9 @@ export const ProcessQueuePage: React.FC = () => {
   const { data: own, isError: ownFailed } = useQuery({
     queryKey: processKeys.myComponents(), queryFn: () => processService.listMyComponents(), staleTime: 15_000, enabled: !viewAll && !engineOff,
   });
-  const { data: ownCal } = useQuery({ queryKey: processKeys.calendar(), queryFn: () => processService.officeCalendar(), staleTime: 300_000, enabled: !!own?.some(r => r.deadline !== undefined) });
+  const { data: ownCal } = useQuery({ queryKey: processKeys.calendar(), queryFn: () => processService.officeCalendar(), staleTime: 300_000, enabled: hasOldRules(own) });
   const ownBlocked = own?.filter(isBlocked).length ?? 0;
-  const ownLate = own?.filter(r => r.processStatus !== 'COMPLETED' && !r.closing?.filed && !r.closing?.stopped && !r.case.frozen && r.deadline && ownCal && r.deadline.actualDate < ownCal.today).length ?? 0;
+  const ownLate = own?.filter(r => r.processStatus !== 'COMPLETED' && !r.closing?.filed && !r.closing?.stopped && !r.case.frozen && r.deadline && r.deadline.actualDate < (ownCal?.today ?? todayInIndia())).length ?? 0;
   const known = (n: number | undefined, failed: boolean, what: string) => n !== undefined ? `${n} ${what}${n !== 1 ? 's' : ''}` : failed ? 'Not loaded' : 'Loading…';
 
   // Phase 2b — operational metrics (last 30 days), same view-all/self scope as the queue.

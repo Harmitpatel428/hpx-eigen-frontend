@@ -672,6 +672,26 @@ describe('ProcessQueuePage', () => {
       expect(await screen.findByText('Requirements')).toBeTruthy();
     });
 
+    describe('only the two dates (the old deadline rules are off)', () => {
+      const deadline = { actualDate: '2020-01-29', proposedDate: '2020-01-21', version: 1 };
+      it.each([['this server', {}], ['the server before it, which still sent empty holders', { holder: null, closing: null }]])('the list shows its rows and dates: %s', async (_n, extra) => {
+        vi.mocked(processService.officeCalendar).mockResolvedValue(null);
+        vi.mocked(processService.listMyComponents).mockResolvedValue([row('s1', { deadline, ...extra }), row('s2', { deadline: null, ...extra }, { company: 'Bare' })] as never);
+        renderPage();
+        expect(await screen.findByText('GreenVolt Pvt Ltd')).toBeTruthy();
+        expect(screen.getByText('Bare')).toBeTruthy();
+        expect(screen.getAllByText('21/01/2020').length).toBe(1);
+        expect(screen.getByTestId('department-summary').textContent).toContain('1 past the Actual Date');
+      });
+      it('the list does not wait for an office calendar nobody needs', async () => {
+        vi.mocked(processService.officeCalendar).mockClear();
+        vi.mocked(processService.listMyComponents).mockResolvedValue([row('s1', { deadline })] as never);
+        renderPage();
+        await screen.findByText('GreenVolt Pvt Ltd');
+        expect(processService.officeCalendar).not.toHaveBeenCalled();
+      });
+    });
+
     describe('deadlines on', () => {
       const calendar = { safety: { suggested: 5, minimum: 3 }, today: '2027-01-05', workingWeekdays: [1, 2, 3, 4, 5], holidays: [] };
       const hold = (over: object = {}) => ({ holderName: 'Me Exec', holding: true, byAssignee: true, answerBy: null, accepted: true, ask: null, refused: null, ...over });
