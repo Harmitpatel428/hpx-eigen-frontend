@@ -111,7 +111,31 @@ it('dates: both are needed, the Proposed Date before the Actual Date, and the pe
   expect(save).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText(/^Proposed Date/), { target: { value: '2027-01-05' } });
   press('Save dates');
-  await waitFor(() => expect(save).toHaveBeenCalledWith('s1', 'u1', { actualDate: '2027-01-10', proposedDate: '2027-01-05' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('s1', 'u1', { actualDate: '2027-01-10', proposedDate: '2027-01-05' }, { actualDate: null, proposedDate: null }));
+  // somebody was faster: nothing is saved, and it says so
+  save.mockRejectedValueOnce(refuse(409)); press('Save dates');
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('This changed meanwhile. Your dates were not saved.'));
+});
+
+it('a changed list, without a newer version of the component: "Show the current status" clears the message', async () => {
+  await open('change');
+  vi.mocked(processService.changeStatus).mockRejectedValue(refuse(409));
+  fireEvent.click(screen.getByRole('radio', { name: /Query Raised/ })); press('Save');
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('This changed meanwhile.'));
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Show the current status' }) as HTMLButtonElement).disabled).toBe(false));
+  press('Show the current status');
+  expect(screen.getByRole('alert').textContent).toBe('');
+});
+
+it('Mark complete says which state it was shown for; with a server that has no statuses it still works', async () => {
+  const act = vi.spyOn(processService, 'componentAction').mockResolvedValue({} as never);
+  await open('complete'); press('Mark complete');
+  await waitFor(() => expect(act).toHaveBeenCalledWith('s1', 'complete', 4));
+  cleanup(); act.mockClear();
+  vi.mocked(processService.statusChoices).mockRejectedValue(refuse(404));
+  render(<QueryClientProvider client={new QueryClient()}><StatusWindow what="complete" part={{ selectionId: 's1', about: 'x' }} onClose={onClose} /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Mark complete' }));
+  await waitFor(() => expect(act).toHaveBeenCalledWith('s1', 'complete', undefined));
 });
 
 it('history: statuses, automatic moves, results, the reason and what was reversed', async () => {

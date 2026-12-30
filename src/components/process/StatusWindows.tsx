@@ -72,8 +72,10 @@ function FromServer(props: Props) {
   const { part, what, onClose } = props;
   const q = useQuery({ queryKey: processKeys.statuses(part.selectionId), queryFn: () => processService.statusChoices(part.selectionId), staleTime: 0, gcTime: 0, retry: false, refetchOnWindowFocus: false });
   // What the window opened with stays under the reader's hand; a newer answer comes in only when they ask for it.
-  const [shown, setShown] = useState<StatusChoices | null>(null);
+  const [shown, setShown] = useState<StatusChoices | null>(null), [turn, setTurn] = useState(0);
   if (!shown && q.data && !q.isFetching) setShown(q.data);
+  // A server from before the statuses has no answer to give. Completing needs none.
+  if (!shown && what === 'complete' && q.isError && extractApiError(q.error).status === 404) return <Complete part={part} onClose={onClose} />;
   if (!shown) {
     return (
       <Frame title={{ change: 'Change status', complete: 'Mark complete?', reverse: 'Reverse the start of a claim cycle', dates: '' }[what]} about={part.about} onClose={onClose}>
@@ -82,22 +84,24 @@ function FromServer(props: Props) {
     );
   }
   const fresh = q.data ?? shown;
+  const loaded = { ...props, c: shown, fresh, loading: q.isFetching, show: () => { setShown(fresh); setTurn(turn + 1); } }; // a new turn begins the window again, also when only the firm's list changed
   const View = what === 'change' ? Change : what === 'complete' ? Complete : Reverse;
-  return <View key={shown.version} {...props} c={shown} fresh={fresh} show={() => setShown(fresh)} />;
+  return <View key={turn} {...loaded} />;
 }
-type Loaded = Props & { c: StatusChoices; fresh: StatusChoices; show: () => void };
+type Loaded = Props & { c: StatusChoices; fresh: StatusChoices; loading: boolean; show: () => void };
+const CHANGED = 'This changed meanwhile.';
 
 /** Somebody was faster: who, and to what, as soon as the newer state is here. */
-function Changed({ c, fresh, show }: Pick<Loaded, 'c' | 'fresh' | 'show'>) {
+function Changed({ c, fresh, loading, show }: Pick<Loaded, 'c' | 'fresh' | 'loading' | 'show'>) {
   const l = fresh.last, moved = l && fresh.version !== c.version && l.at !== c.last?.at;
   return <>
-    This changed meanwhile. {moved ? <>{l.who ?? 'Somebody'} set it to <b>{statusName(fresh)}</b> on {inIndia.format(new Date(l.at))}. </> : null}Your change was not saved.
-    <button type="button" className="btn btn-secondary" onClick={show}>Show the current status</button>
+    {CHANGED} {moved ? <>{l.who ?? 'Somebody'} set it to <b>{statusName(fresh)}</b> on {inIndia.format(new Date(l.at))}. </> : null}Your change was not saved.
+    <button type="button" className="btn btn-secondary" disabled={loading} onClick={show}>Show the current status</button>
   </>;
 }
 const missing = (n: number) => n > 0 && <p className="cs-will">{plural(n, 'requirement')} not received yet. You can still go on.</p>;
 
-function Change({ part, c, fresh, show, onClose }: Loaded) {
+function Change({ part, c, fresh, loading, show, onClose }: Loaded) {
   const [pick, setPick] = useState<string | null>(null), [step, setStep] = useState<'choose' | 'cycle'>('choose'), [end, setEnd] = useState<'NEXT' | 'FINAL' | null>(null);
   const [beaten, setBeaten] = useState(false);
   const { error, busy, save } = useSave(onClose, status => status === 409 && (setBeaten(true), true));
@@ -107,10 +111,10 @@ function Change({ part, c, fresh, show, onClose }: Loaded) {
     if (!x || !last) return;
     const to = how === 'FINAL' ? ender! : last;
     setBeaten(false);
-    save(() => processService.changeStatus(part.selectionId, { statusId: x.id, leadsTo: to.id, version: c.version, ...(how && { end: how }) }),
+    save(() => processService.changeStatus(part.selectionId, { statusId: x.id, leadsTo: to.id, version: c.version, ...(to.finishes && { completes: true }), ...(how && { end: how }) }),
       how === 'FINAL' ? 'Final claim saved. The component is completed' : how ? `Claim cycle ${cycle + 1} started. It waits for new dates` : last.finishes ? 'Component completed' : `Status is now ${last.name}`);
   };
-  const said = beaten ? <Changed c={c} fresh={fresh} show={show} /> : error;
+  const said = beaten ? <Changed c={c} fresh={fresh} loading={loading} show={show} /> : error;
 
   if (step === 'cycle' && ender && last) {
     const how = howItWent(c.today.daysLate);
@@ -167,19 +171,20 @@ function Change({ part, c, fresh, show, onClose }: Loaded) {
   );
 }
 
-function Complete({ part, c, onClose }: Loaded) {
-  const { error, busy, save } = useSave(onClose);
+function Complete({ part, c, fresh, loading = false, show, onClose }: Pick<Props, 'part' | 'onClose'> & Partial<Loaded>) {
+  const [beaten, setBeaten] = useState(false);
+  const { error, busy, save } = useSave(onClose, status => status === 409 && !!c && (setBeaten(true), true));
   return (
-    <Frame title="Mark complete?" about={part.about} error={error} onClose={onClose}
-      foot={<Foot busy={busy} label="Mark complete" onCancel={onClose} onGo={() => save(() => processService.componentAction(part.selectionId, 'complete'), 'Component completed')} />}>
-      <p className="cs-will">{c.options.length > 0 && <>The status stays <b>{c.status?.name ?? 'Not set'}</b>. </>}The result is recorded: <b>{howItWent(c.today.daysLate)}</b>.</p>
-      {missing(c.missing)}
+    <Frame title="Mark complete?" about={part.about} error={beaten && c && fresh && show ? <Changed c={c} fresh={fresh} loading={loading} show={show} /> : error} onClose={onClose}
+      foot={<Foot busy={busy} label="Mark complete" onCancel={onClose} onGo={() => { setBeaten(false); save(() => processService.componentAction(part.selectionId, 'complete', c?.version), 'Component completed'); }} />}>
+      {!c ? <p className="cs-will">You can reopen it afterwards.</p> : <><p className="cs-will">{c.options.length > 0 && <>The status stays <b>{c.status?.name ?? 'Not set'}</b>. </>}The result is recorded: <b>{howItWent(c.today.daysLate)}</b>.</p>
+      {missing(c.missing)}</>}
     </Frame>
   );
 }
 
 const MOST = 300;
-function Reverse({ part, c, fresh, show, onClose }: Loaded) {
+function Reverse({ part, c, fresh, loading, show, onClose }: Loaded) {
   const [why, setWhy] = useState(''), [beaten, setBeaten] = useState(false), back = c.reverse, cycle = c.claimCycle ?? 1;
   const { error, busy, save } = useSave(onClose, status => status === 409 && (setBeaten(true), true));
   if (!back) return <Frame title="Reverse the start of a claim cycle" about={part.about} onClose={onClose}><p className="cs-will">There is no start of a claim cycle to reverse.</p></Frame>;
@@ -187,7 +192,7 @@ function Reverse({ part, c, fresh, show, onClose }: Loaded) {
   const aside = [...back.since.map(s => `Status ${s}`), ...(actualDate ? [`Dates entered for cycle ${cycle}: Proposed Date ${proposedDate ? dmy(proposedDate) : 'none'}, Actual Date ${dmy(actualDate)}`] : [])];
   const row = (label: string, now: ReactNode, then: ReactNode) => <><i>{label}</i><span>{now}</span><b>{then}</b></>;
   return (
-    <Frame title={`Reverse the start of claim cycle ${cycle}`} about={part.about} error={beaten ? <Changed c={c} fresh={fresh} show={show} /> : error} onClose={onClose} foot={(
+    <Frame title={`Reverse the start of claim cycle ${cycle}`} about={part.about} error={beaten ? <Changed c={c} fresh={fresh} loading={loading} show={show} /> : error} onClose={onClose} foot={(
       <Foot busy={busy} off={!why.trim()} label="Reverse cycle start" onCancel={onClose}
         onGo={() => { setBeaten(false); save(() => processService.reverseCycle(part.selectionId, { version: c.version, reason: why.trim() }), `Claim cycle ${back.claimCycle} is running again`); }} />
     )}>
@@ -208,11 +213,12 @@ function Reverse({ part, c, fresh, show, onClose }: Loaded) {
 
 function Dates({ part, onClose }: Props) {
   const [v, setV] = useState({ actualDate: part.deadline?.actualDate ?? '', proposedDate: part.deadline?.proposedDate ?? '' });
-  const { error, setError, busy, save } = useSave(onClose);
+  const { error, setError, busy, save } = useSave(onClose, status => status === 409 && (setError(`${CHANGED} Your dates were not saved. Close this window to see the present state.`), true));
+  const shown = { actualDate: part.deadline?.actualDate ?? null, proposedDate: part.deadline?.proposedDate ?? null };
   const go = () => {
     if (!v.actualDate || !v.proposedDate) return setError('Enter both dates.');
     if (v.proposedDate >= v.actualDate) return setError('The Proposed Date must be before the Actual Date.');
-    save(() => processService.assignComponent(part.selectionId, part.assigneeId!, v), 'Dates saved');
+    save(() => processService.assignComponent(part.selectionId, part.assigneeId!, v, shown), 'Dates saved');
   };
   const field = (key: keyof typeof v, label: string, text: string) => (
     <label className="cs-field">{label}<input type="date" className="input" min="2000-01-01" max="2100-12-31" value={v[key]} onChange={e => setV(d => ({ ...d, [key]: e.target.value }))} /><small>{text}</small></label>

@@ -145,8 +145,8 @@ export const processService = {
   },
 
   /** `dates` only for a component that has none yet, in a firm with deadlines switched on. */
-  async assignComponent(selectionId: string, assigneeUserId: string, dates?: NewDates | TwoDates): Promise<ComponentWriteResult> {
-    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/assign`, { assigneeUserId, dates }));
+  async assignComponent(selectionId: string, assigneeUserId: string, dates?: NewDates | TwoDates, /** Only the dates change; these are the ones the page showed. */ onlyDates?: { actualDate: string | null; proposedDate: string | null }): Promise<ComponentWriteResult> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/assign`, { assigneeUserId, dates, ...(onlyDates && { onlyDates }) }));
   },
 
   // All or nothing: a rejection (422) assigns none of them.
@@ -220,7 +220,7 @@ export const processService = {
     return unwrap(await api.get(`/api/v1/process/components/${selectionId}/statuses`));
   },
   /** `leadsTo` is where the window said it ends. The server refuses when that is no longer so. */
-  async changeStatus(selectionId: string, body: { statusId: string; leadsTo: string; version: number; end?: 'NEXT' | 'FINAL' }): Promise<StatusFields> {
+  async changeStatus(selectionId: string, body: { statusId: string; leadsTo: string; version: number; completes?: boolean; end?: 'NEXT' | 'FINAL' }): Promise<StatusFields> {
     return unwrap(await api.post(`/api/v1/process/components/${selectionId}/status`, body));
   },
   async reverseCycle(selectionId: string, body: { version: number; reason: string }): Promise<StatusFields> {
@@ -230,8 +230,8 @@ export const processService = {
     return unwrap(await api.get('/api/v1/process/component-counts'));
   },
 
-  async componentAction(selectionId: string, action: 'start' | 'complete' | 'reopen'): Promise<ComponentWriteResult> {
-    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/${action}`));
+  async componentAction(selectionId: string, action: 'start' | 'complete' | 'reopen', version?: number): Promise<ComponentWriteResult> {
+    return unwrap(await api.post(`/api/v1/process/components/${selectionId}/${action}`, version === undefined ? undefined : { version }));
   },
 
   async assignCase(caseId: string, assigneeUserId: string): Promise<DocCase> {

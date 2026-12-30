@@ -6,7 +6,7 @@ import { invalidateComponentData, processService } from '../../services/process.
 import { extractApiError } from '../../utils/extractApiError';
 import { fractionFromStatuses } from '../../utils/componentProgress';
 import { byUrgency, dueOf, groupOf, todayInIndia, type DuePart } from '../../domain/due';
-import { DueLine, StatusCell } from './DueLine';
+import { DueLine, StatusCell, statusName } from './DueLine';
 import { StatusWindow, type StatusPart, type StatusWindowName } from './StatusWindow';
 import type { ComponentDetail, MyComponentRow, SelectedPolicyComponent, StatusFields, UrgentComponent } from '../../types';
 
@@ -101,7 +101,7 @@ export function PendingRows({ all, filter, search, setsDates, userId, onOpen }: 
 
 /* ─── The top of one component ─── */
 /** `canAct`: it is theirs or they see every case, and Process is working on the case. */
-export function ComponentTop({ d, canAct, manages }: { d: ComponentDetail; canAct: boolean; /** Sets dates and may undo the start of a cycle. */ manages: boolean }) {
+export function ComponentTop({ d, canAct, setsDates, reverses }: { d: ComponentDetail; canAct: boolean; setsDates: boolean; /** May undo the start of a cycle. */ reverses: boolean }) {
   const [win, open] = useStatusWindow(), done = d.processStatus === 'COMPLETED', cycle = d.claimCycle ?? 1;
   const part = { selectionId: d.selectionId, about: [d.componentName, d.case.company, d.case.caseNumber].filter(Boolean).join(' · '), assigneeId: d.assignee?.id, deadline: d.deadline };
   return (
@@ -111,7 +111,7 @@ export function ComponentTop({ d, canAct, manages }: { d: ComponentDetail; canAc
           <StatusCell part={d} blocked={fractionFromStatuses(d.requirements.map(r => r.processRequirementStatus)).blocked} />
           {d.status?.oldList && !done && <p className="cs-facts">This status is from the list used before. The next change offers the new list.</p>}
         </div>
-        <DueLine part={{ processStatus: d.processStatus, deadline: d.deadline, result: d.result, closed: d.case.frozen, assigned: !!d.assignee }} setsDates={manages} />
+        <DueLine part={{ processStatus: d.processStatus, deadline: d.deadline, result: d.result, closed: d.case.frozen, assigned: !!d.assignee }} setsDates={setsDates} />
       </div>
       {canAct && (
         <div className="cs-bar">
@@ -119,8 +119,8 @@ export function ComponentTop({ d, canAct, manages }: { d: ComponentDetail; canAc
           {!d.canChangeStatus && d.processStatus === 'NOT_STARTED' && <ActionButton selectionId={d.selectionId} action="start" />}
           {d.processStatus === 'IN_PROGRESS' && <button type="button" className="btn btn-secondary" onClick={() => open('complete', part)}>Mark complete</button>}
           {done && <ActionButton selectionId={d.selectionId} action="reopen" />}
-          {manages && !done && d.assignee && <button type="button" className="btn btn-secondary" onClick={() => open('dates', part)}>{d.deadline ? 'Change dates' : 'Set dates'}</button>}
-          {manages && !done && cycle > 1 && <button type="button" className="btn btn-ghost" onClick={() => open('reverse', part)}>Reverse the start of cycle {cycle}</button>}
+          {setsDates && !done && d.assignee && <button type="button" className="btn btn-secondary" onClick={() => open('dates', part)}>{d.deadline ? 'Change dates' : 'Set dates'}</button>}
+          {reverses && !done && cycle > 1 && <button type="button" className="btn btn-ghost" onClick={() => open('reverse', part)}>Reverse the start of cycle {cycle}</button>}
         </div>
       )}
       {win}
@@ -149,14 +149,14 @@ export function CasePart({ sel, blocked, fields, deadline, about, working, canAs
 }
 
 /** In Process > Cases: the component that needs somebody first, and what else is open. */
-export function UrgentPart({ of, waiting }: { of: { open: number; needDates: number; urgent: UrgentComponent } | null; /** Why there is none. */ waiting: string }) {
+export function UrgentPart({ of, waiting, setsDates }: { of: { open: number; needDates: number; urgent: UrgentComponent } | null; /** Why there is none. */ waiting: string; setsDates: boolean }) {
   if (!of) return <span className="cs-small">{waiting}</span>;
   const { urgent: u, open, needDates } = of;
-  const rest = [open > 1 && `+${open - 1} more open`, needDates > 0 && `${needDates} ${needDates === 1 ? 'needs' : 'need'} dates`].filter(Boolean).join(' · ');
+  const rest = [open > 1 && `+${open - 1} more open`, needDates > 0 && (setsDates ? `${needDates} ${needDates === 1 ? 'needs' : 'need'} dates` : `${needDates} waiting for dates`)].filter(Boolean).join(' · ');
   return (
     <div className="cs-urgent" data-testid="urgent">
-      <div><b>{u.componentName}</b><div className="cs-small">{u.status?.name ?? 'Not set'}</div>{rest && <div className="cs-small" style={{ marginTop: 4, fontWeight: 600 }}>{rest}</div>}</div>
-      <DueLine part={{ processStatus: u.processStatus, deadline: u.deadline, assigned: u.assigned }} setsDates />
+      <div><b>{u.componentName}</b><div className="cs-small">{statusName(u)}</div>{rest && <div className="cs-small" style={{ marginTop: 4, fontWeight: 600 }}>{rest}</div>}</div>
+      <DueLine part={{ processStatus: u.processStatus, deadline: u.deadline, assigned: u.assigned }} setsDates={setsDates} />
     </div>
   );
 }

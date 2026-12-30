@@ -224,16 +224,17 @@ const STATUS_BTN = {
   COMPLETED: { label: 'Reopen', cls: 'btn-ghost', action: 'reopen' },
 } as const;
 
-function ComponentStatusButton({ sel, onDone, received, total }: { sel: SelectedPolicyComponent; onDone: () => void; received: number; total: number }) {
+function ComponentStatusButton({ sel, onDone, received, total, chooses, onComplete }: { sel: SelectedPolicyComponent; onDone: () => void; received: number; total: number; /** The first status starts the work. */ chooses?: boolean; /** Asks first, and names the result. An older server has no such window. */ onComplete?: () => void }) {
   const cfg = STATUS_BTN[sel.processStatus ?? 'NOT_STARTED'];
   const mut = useMutation({
     mutationFn: () => processService.componentAction(sel.selectionId, cfg.action),
     onSuccess: onDone,
     onError: onSaveError(onDone),
   });
+  if (chooses && cfg.action === 'start') return null;
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 'var(--space-2)' }}>
-      <button type="button" className={`btn ${cfg.cls}`} style={{ height: 24, padding: '0 10px', fontSize: 12 }} disabled={mut.isPending} onClick={() => mut.mutate()}>
+      <button type="button" className={`btn ${cfg.cls}`} style={{ height: 24, padding: '0 10px', fontSize: 12 }} disabled={mut.isPending} onClick={() => (cfg.action === 'complete' && onComplete ? onComplete() : mut.mutate())}>
         {cfg.label}
       </button>
       {cfg.action === 'complete' && received < total && <span style={MICRO}>{notReceived(total - received)}</span>}
@@ -512,7 +513,8 @@ function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClose, onOp
                     <div style={{ marginTop: 'var(--space-2)' }}>
                       {linked.map(d => <RequirementRow key={d.id} caseId={caseId} d={d} readOnly={frozen} micro={provenance(d)} />)}
                       {phase === 'window' && (docCase.deadlines ? <ComponentSteps sel={sel} deadlines={docCase.deadlines} onDone={refreshCase} received={received} total={linked.length} />
-                        : <ComponentStatusButton sel={sel} onDone={refreshCase} received={received} total={linked.length} />)}
+                        : <ComponentStatusButton sel={sel} onDone={refreshCase} received={received} total={linked.length} chooses={docCase.componentStatuses?.[sel.selectionId]?.canChangeStatus}
+                          onComplete={docCase.componentStatuses && (() => openWindow('complete', { selectionId: sel.selectionId, about: [sel.component.name, companyName, docCase.caseNumber].filter(Boolean).join(' · ') }))} />)}
                     </div>
                   );
                 }}
@@ -662,7 +664,7 @@ function ComponentPanel({ selectionId, viewAll, canAssign, engineOff, onClose, o
         {subtitle && <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-tertiary)', marginTop: 'var(--space-1)' }}>{subtitle}</div>}
 
         {cal && <StaffDates deadline={d.deadline} cal={cal} done={over || filed} />}
-        {!cal && <ComponentTop d={d} canAct={canAct} manages={canAssign && viewAll} />}
+        {!cal && <ComponentTop d={d} canAct={canAct} setsDates={canAssign} reverses={canAssign && viewAll} />}
         {(note || ends) && <p className="dl-say" data-tone={(closing?.sentBack || (hold?.refused && !hold.ask)) && !ends ? 'wait' : undefined}>{note}{note && ends && ' '}{ends}</p>}
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', marginTop: 'var(--space-4)', ...(cal && { flexWrap: 'wrap' as const }) }}>
           <div style={{ flex: cal ? '1 1 140px' : 1, minWidth: 0 }}>
@@ -874,7 +876,7 @@ function Nearest({ near: n }: { near: NearestDeadline | null }) {
   return <div className="dl-near" data-testid="nearest"><div><b className={`dl-${tone}`}>{label}</b> · {n.componentName}</div><span>{date}{n.more > 0 && ` · ${n.more} more open`}</span></div>;
 }
 
-function CaseRow({ docCase, onOpen, actions }: { docCase: DocCase; onOpen: () => void; actions: React.ReactNode }) {
+function CaseRow({ docCase, onOpen, actions, setsDates }: { docCase: DocCase; onOpen: () => void; actions: React.ReactNode; setsDates: boolean }) {
   return (
     <div className={`dense-row sm-wrap${docCase.nearest === undefined && docCase.components !== undefined ? ' cs-lead' : ''}`} onClick={onOpen}
       style={{
@@ -897,7 +899,7 @@ function CaseRow({ docCase, onOpen, actions }: { docCase: DocCase; onOpen: () =>
         {assignedName(docCase)}
       </div>
       {docCase.nearest !== undefined ? <Nearest near={docCase.nearest} />
-        : docCase.components !== undefined && <div className="sm-line cs-lead-part" style={{ minWidth: 0 }}><UrgentPart of={docCase.components} waiting={docCase.status === 'PENDING_PROCESS_REVIEW' ? 'Not accepted yet' : 'No open component'} /></div>}
+        : docCase.components !== undefined && <div className="sm-line cs-lead-part" style={{ minWidth: 0 }}><UrgentPart of={docCase.components} setsDates={setsDates} waiting={docCase.status === 'PENDING_PROCESS_REVIEW' ? 'Not accepted yet' : docCase.status === 'RETURNED_TO_DOCUMENTATION' ? 'With Documentation' : 'No open component'} /></div>}
       <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginLeft: 'auto' }}>
         {actions}
         <ChevronRight size={14} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
@@ -967,7 +969,7 @@ export const ProcessQueuePage: React.FC = () => {
     queryKey: processKeys.deadlines('decide', 1), queryFn: () => processService.deadlineList('decide', 1), staleTime: 15_000, enabled: viewAll && deadlinesOn && !isLoading,
   });
   const { data: parts } = useQuery({ // after the list too
-    queryKey: processKeys.componentCounts(), queryFn: () => processService.componentCounts(), staleTime: 15_000, enabled: viewAll && !isLoading && !deadlinesOn && cases.some(c => c.components !== undefined),
+    queryKey: processKeys.componentCounts(), queryFn: () => processService.componentCounts(), staleTime: 15_000, enabled: viewAll && !isLoading && !deadlinesOn && (cases.some(c => c.components !== undefined) || ['late-components', 'needs-dates'].includes(statusBucket)),
   });
   const toDecide = check ? check.counts.decide - check.decided : 0;
 
@@ -1003,6 +1005,7 @@ export const ProcessQueuePage: React.FC = () => {
     qc.invalidateQueries({ queryKey: ['process-cases'] });
     qc.invalidateQueries({ queryKey: processKeys.dashboard() });
     qc.invalidateQueries({ queryKey: processKeys.reports() });
+    qc.invalidateQueries({ queryKey: processKeys.componentCounts() });
   };
 
   const acceptMut = useMutation({
@@ -1123,7 +1126,7 @@ export const ProcessQueuePage: React.FC = () => {
             </button>
           );
         })}
-        {parts && ([['late-components', 'Late components', parts.lateCases, true], ['needs-dates', 'Needs dates', parts.needDates, false]] as const).map(([key, label, n, late]) => (
+        {parts && ([['late-components', 'Late components', parts.lateCases, true], ['needs-dates', permissions.can('process:assign') ? 'Needs dates' : 'Waiting for dates', parts.needDates, false]] as const).map(([key, label, n, late]) => (
           <Pill key={key} on={statusBucket === key} label={label} count={n} late={late} onClick={() => setStatusBucket(statusBucket === key ? '' : key)} />
         ))}
       </div>
@@ -1152,7 +1155,7 @@ export const ProcessQueuePage: React.FC = () => {
         </div>
       ) : (
         cases.map(c => (
-          <CaseRow key={c.id} docCase={c} onOpen={() => setSelectedCaseId(c.id)} actions={rowActions(c)} />
+          <CaseRow key={c.id} docCase={c} setsDates={permissions.can('process:assign')} onOpen={() => setSelectedCaseId(c.id)} actions={rowActions(c)} />
         ))
       )}
       </>

@@ -4,7 +4,7 @@ import type { StatusStage } from '../types';
 /** The firm's lists of component statuses. Every write answers with the whole setup, as reading does. */
 export interface SetupStatus { id: string; stage: StatusStage; name: string; displayOrder: number; autoNextId: string | null; startsNextCycle: boolean; finishes: boolean; archived: boolean }
 export interface StatusList { id: string; name: string; isDefault: boolean; statuses: SetupStatus[] }
-export interface ListUse { id: string; name: string; policyName: string; /** null: the default list */ listId: string | null; inWork: number; withStatus: number }
+export interface ListUse { id: string; name: string; policyName: string; /** null: the default list */ listId: string | null; inWork: number; withStatus: number; /** Off, or of an archived case type. */ off?: true }
 export interface StatusSetup { lists: StatusList[]; components: ListUse[] }
 export type StatusInput = Pick<SetupStatus, 'name' | 'stage' | 'autoNextId' | 'startsNextCycle' | 'finishes'>;
 

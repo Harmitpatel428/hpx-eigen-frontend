@@ -18,7 +18,7 @@ type Window = { is: 'status'; status: SetupStatus | null } | { is: 'name'; list:
 /** Settings of the firm: which statuses a component can have, and which list each component uses. */
 export function StatusListsEditor({ canManage }: { canManage: boolean }) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: statusListsKey, queryFn: api.get });
+  const q = useQuery({ queryKey: statusListsKey, queryFn: api.get, staleTime: 0 }); // components and their work change elsewhere
   const [chosen, setChosen] = useState<string | null>(null), [win, setWin] = useState<Window | null>(null);
   const mut = useMutation({
     mutationFn: ({ run }: { run: () => Promise<StatusSetup>; say?: string }) => run(),
@@ -120,7 +120,7 @@ export function StatusListsEditor({ canManage }: { canManage: boolean }) {
         {!components.length && <p className="cs-small">Your case types have no components yet.</p>}
         {components.map(c => (
           <div key={c.id} className="cs-use">
-            <div><b style={{ fontWeight: 500 }}>{c.name}</b><div className="cs-small">{c.policyName} · {c.inWork} in work</div></div>
+            <div><b style={{ fontWeight: 500 }}>{c.name}</b><div className="cs-small">{c.policyName} · {c.inWork} in work{c.off && ' · no longer offered on new cases'}</div></div>
             {canManage ? (
               <select className="input" aria-label={`List for ${c.name}, ${c.policyName}`} value={c.listId ?? ''} disabled={mut.isPending} onChange={e => {
                 const id = e.target.value || null, to = lists.find(l => l.id === id) ?? dflt, was = lists.find(l => l.id === c.listId) ?? dflt, run = () => api.useList(c.id, id);

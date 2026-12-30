@@ -3,7 +3,7 @@ import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-li
 import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProcessQueuePage } from './ProcessQueuePage';
-import { processService } from '../services/process.service';
+import { processKeys, processService } from '../services/process.service';
 import { toast } from '../components/notifications/notify';
 
 let granted: string[] = [];
@@ -107,6 +107,18 @@ describe('ProcessQueuePage', () => {
     expect(screen.getByTestId('department-summary').textContent).toContain('5 late components');
     fireEvent.click(late);
     await waitFor(() => expect(processService.listCases).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'late-components' })));
+  });
+
+  it('a link to Late components without one still shows its pill, and accepting a case counts again', async () => {
+    vi.mocked(processService.listCases).mockResolvedValue({ cases: [], counts: COUNTS } as never);
+    renderPage('/process?status=late-components');
+    expect((await screen.findByRole('button', { name: /^Late components/ })).getAttribute('aria-pressed')).toBe('true');
+    vi.mocked(processService.listCases).mockResolvedValue({ cases: [{ ...aCase, components: null }], counts: COUNTS } as never);
+    fireEvent.click(screen.getByRole('button', { name: /^Late components/ }));
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    vi.mocked(processService.accept).mockResolvedValue({} as never);
+    fireEvent.click(await screen.findByRole('button', { name: /^Accept/ }));
+    await waitFor(() => expect(spy.mock.calls.map(([f]) => JSON.stringify(f?.queryKey))).toContain(JSON.stringify(processKeys.componentCounts())));
   });
 
   it('non-view-all user gets My components only (no Cases, no Activities tab)', async () => {
@@ -413,6 +425,19 @@ describe('ProcessQueuePage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Mark complete' }));
       await waitFor(() => expect(processService.componentAction).toHaveBeenCalledWith('sel1', 'complete'));
       expect(screen.getByText('1 requirement not yet received')).toBeTruthy();
+    });
+
+    it('with statuses: no Start beside Change status, and Mark complete asks first', async () => {
+      await open(detail({ componentStatuses: { sel1: { status: null, usualNext: 'Registration', canChangeStatus: true }, sel2: { status: null, usualNext: 'Registration', canChangeStatus: true } } }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Components (2)' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Power Connection Charges' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Mark complete' }));
+      expect(await screen.findByRole('dialog', { name: 'Mark complete?' })).toBeTruthy();
+      expect(processService.componentAction).not.toHaveBeenCalled();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      fireEvent.click(screen.getByRole('button', { name: 'Electric City Duty' }));
+      expect(screen.getAllByRole('button', { name: /^Change status/ })).toHaveLength(2);
+      expect(screen.queryByRole('button', { name: 'Start work' })).toBeNull();
     });
 
     it('a component status action invalidates the case, queue, component and Doc case keys', async () => {
@@ -931,7 +956,7 @@ describe('ProcessQueuePage', () => {
         const win = screen.getByRole('dialog', { name: 'Mark complete?' });
         expect(processService.componentAction).not.toHaveBeenCalled();
         fireEvent.click(within(win).getByRole('button', { name: 'Mark complete' }));
-        await waitFor(() => expect(processService.componentAction).toHaveBeenCalledWith(UUID, 'complete'));
+        await waitFor(() => expect(processService.componentAction).toHaveBeenCalledWith(UUID, 'complete', expect.any(Number)));
       });
 
       it('history and the reversal of a cycle are for managers', async () => {
