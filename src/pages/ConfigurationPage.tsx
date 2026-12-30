@@ -2,8 +2,9 @@ import { useAuth } from '../auth/public';
 import { useCaseEngineSettings, useSetCaseEngineEnabled } from '../hooks/useCaseFields';
 import { useState, useRef, type KeyboardEvent } from 'react';
 import { CaseTypeBuilder } from './configuration/CaseTypeBuilder';
+import { StatusListsEditor } from './configuration/StatusListsEditor';
 
-const TABS = ['Case Types'] as const;
+const TABS = ['Case Types', 'Statuses'] as const;
 
 export function ConfigurationPage() {
   const { permissions } = useAuth();
@@ -55,7 +56,7 @@ export function ConfigurationPage() {
       <header style={{ marginBottom: 'var(--space-4)' }}>
         <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 6 }}>Configuration</h2>
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 0, lineHeight: 1.6 }}>
-          Define the case types for the Case Operations Engine.
+          Case types and the statuses their components go through.
         </p>
       </header>
 
@@ -95,7 +96,7 @@ export function ConfigurationPage() {
           hidden={tab !== t}
           style={{ minWidth: 0, paddingTop: 'var(--space-6)', paddingBottom: 'var(--space-24)' }}
         >
-          {t === 'Case Types' && <CaseTypeBuilder />}
+          {t === 'Case Types' ? <CaseTypeBuilder /> : tab === t && <StatusListsEditor canManage={permissions.can('case-type:manage')} />}
         </div>
       ))}
 

@@ -17,6 +17,10 @@ const DID: Record<string, string> = {
   LEADS_BULK_ASSIGNED: 'gave new owners to …', LEADS_BULK_DELETED: 'moved … to the Recycle Bin', LEADS_BULK_RESTORED: 'brought … back from the Recycle Bin', LEADS_BULK_PERMANENTLY_DELETED: 'deleted … for good',
   OPPORTUNITY_CREATED: 'opened a deal for …', OPPORTUNITY_UPDATED: 'changed the deal of …', OPPORTUNITY_STAGE_ADVANCED: 'moved the deal of … forward', OPPORTUNITY_DELETED: 'deleted the deal of …',
   ACTIVITY_CREATED: 'added an activity', ACTIVITY_UPDATED: 'changed an activity', ACTIVITY_COMPLETED: 'finished an activity', ACTIVITY_DELETED: 'deleted an activity',
+  // component statuses
+  COMPONENT_STATUS_LIST_CREATED: 'added a list of statuses', COMPONENT_STATUS_LIST_UPDATED: 'changed a list of statuses', COMPONENT_STATUS_CREATED: 'added a component status', COMPONENT_STATUS_UPDATED: 'changed a component status',
+  COMPONENT_STATUS_ARCHIVED: 'archived a component status', COMPONENT_STATUS_ORDER_CHANGED: 'changed the order of the component statuses', CASE_TYPE_COMPONENT_STATUS_LIST_CHANGED: 'chose another list of statuses for a component',
+  PROCESS_COMPONENT_STATUS_SELECTED: 'changed the status of a part of …', PROCESS_COMPONENT_CYCLE_REVERSED: 'reversed the start of a claim cycle of a part of …',
   // files
   HANDOFF_CREATED: 'sent … to Documentation', HANDOFF_RESENT: 'sent … to Documentation again', HANDOFF_ACCEPTED: 'accepted … into Documentation', HANDOFF_REJECTED: 'sent … back to Sales',
   DOC_CASE_CREATED: 'opened the file of …', CASE_ID_GENERATED: 'gave a Case ID to …', CASE_RETURNED: 'sent … a step back', CASE_REOPENED: 'reopened the file of …', CASE_CLOSED_NO_DOCS: 'closed the file of … for missing documents',

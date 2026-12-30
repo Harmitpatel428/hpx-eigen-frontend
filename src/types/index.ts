@@ -653,7 +653,32 @@ export interface ComponentWriteResult {
   assignedTo: string | null;
   processStatus: ComponentProcessStatus;
 }
-export interface MyComponentRow {
+/** How a finished component went, as it was written down that day. No dates: nothing is claimed. */
+export interface ComponentResult { on: string | null; proposedDate: string | null; actualDate: string | null; daysLate: number | null }
+export type StatusStage = 'APPLICATION' | 'CLAIM';
+/** The firm's own status of a component. All of it is absent from an older server and while the old deadline rules are on. */
+export interface StatusFields {
+  status?: { name: string; stage: StatusStage; archived?: true; oldList?: true } | null;
+  claimCycle?: number;
+  usualNext?: string;
+  canChangeStatus?: true;
+  result?: ComponentResult;
+}
+/** One way a status can go: itself, then what it moves on to by itself. */
+export interface StatusStep { id: string; name: string; stage: StatusStage; startsNextCycle: boolean; finishes: boolean }
+export interface StatusChoices extends StatusFields {
+  statusId: string | null;
+  version: number;
+  usualNextId: string | null;
+  today: { proposedDate: string | null; actualDate: string | null; daysLate: number | null };
+  missing: number;
+  options: { id: string; name: string; stage: StatusStage; path: StatusStep[] }[];
+  last: { who: string | null; at: string; to: string | null } | null;
+  /** Only for who may undo the start of a claim cycle, while there is one. */
+  reverse?: { claimCycle: number; status: string | null; proposedDate: string | null; actualDate: string | null; since: (string | null)[] };
+}
+export interface UrgentComponent extends StatusFields { selectionId: string; componentName: string; assigned: boolean; processStatus: ComponentProcessStatus; deadline: DeadlineView | null }
+export interface MyComponentRow extends StatusFields {
   selectionId: string;
   componentName: string;
   isMandatory: boolean;
@@ -666,7 +691,7 @@ export interface MyComponentRow {
   holder?: HoldView | null;
   closing?: ClosingView | null;
 }
-export interface ComponentDetail {
+export interface ComponentDetail extends StatusFields {
   selectionId: string;
   componentName: string;
   isMandatory: boolean;
@@ -796,6 +821,14 @@ export interface NearestDeadline { componentName: string; state: ComponentState;
 export interface NewDates { actualDate: string; proposedDate: string | null; source: string; noRoomReason?: string }
 export interface DeadlineHistoryLine {
   id: string;
+  // Of a status line (kind STATUS_…): the names as they were that day.
+  claimCycle?: number;
+  fromStatus?: string | null;
+  toStatus?: string | null;
+  endedOn?: string;
+  daysLate?: number | null;
+  reversed?: true;
+  recordedLater?: true;
   round?: number;
   number?: string;
   filedOn?: string;
@@ -905,6 +938,9 @@ export interface DocCase {
   /** Process case view only; null while the firm has deadlines switched off. */
   deadlines?: CaseDeadlines | null;
   componentDates?: Record<string, { actualDate: string; proposedDate: string | null }>;
+  componentStatuses?: Record<string, StatusFields>;
+  /** Process queue only: the open components of the case, and the most urgent one. */
+  components?: { open: number; needDates: number; urgent: UrgentComponent } | null;
   /** Process queue only, while the firm has deadlines switched on. */
   nearest?: NearestDeadline | null;
   processHandoffState?: 'NONE' | 'PENDING_REVIEW' | 'ACCEPTED' | 'COMPLETED' | 'RETURNED' | null;

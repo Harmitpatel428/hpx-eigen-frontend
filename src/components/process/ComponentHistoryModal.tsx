@@ -23,7 +23,7 @@ function holderWords(l: DeadlineHistoryLine): string {
   return `${from ? `changed from ${from} to ${to}.` : `is ${to}.`}${why}`;
 }
 
-function words(l: DeadlineHistoryLine): ReactNode {
+export function words(l: DeadlineHistoryLine): ReactNode {
   const { before } = l;
   const reason = l.reason ? ` Reason: ${stop(l.reason)}` : '';
   if (l.kind === 'PROPOSED_CHANGED' && before)

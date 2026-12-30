@@ -1,0 +1,43 @@
+/* What a window, the history and the Setup page need: fetched with them. */
+.cs-hist { list-style: none; margin: 0; padding: 0; }
+.cs-hist li { padding: 10px 0; border-bottom: 1px solid var(--border-light); font-size: 14px; line-height: 20px; color: var(--text-primary); overflow-wrap: anywhere; }
+.cs-hist li[data-reversed] > div:first-child { text-decoration: line-through; color: var(--text-secondary); }
+
+/* Windows. */
+.cs-win { font-size: 14px; line-height: 21px; color: var(--text-primary); overflow-wrap: anywhere; }
+.cs-win fieldset { min-width: 0; margin: 0 0 12px; padding: 0; border: 0; } .cs-win legend { padding: 0; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.cs-will { margin: 0 0 10px; font-size: 13px; line-height: 19px; color: var(--text-secondary); overflow-wrap: anywhere; } .cs-will b { font-weight: 600; color: var(--text-primary); }
+.cs-opt { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border: 1px solid transparent; border-radius: 8px; font-size: 14px; line-height: 20px; cursor: pointer; }
+.cs-opt:hover { background: var(--bg-subtle); }
+.cs-opt:has(:checked) { border-color: var(--text-primary); background: var(--bg-subtle); }
+.cs-opt:has(:focus-visible) { outline: 2px solid var(--color-info); outline-offset: 1px; }
+.cs-opt input { flex-shrink: 0; margin: 3px 0 0; accent-color: var(--text-primary); }
+.cs-opt > span { min-width: 0; overflow-wrap: anywhere; } .cs-opt small { display: block; font-size: 12px; line-height: 17px; color: var(--text-secondary); } .cs-opt b { font-weight: 600; }
+.cs-opt[data-box] { margin-bottom: 8px; border-color: var(--border-medium); } .cs-opt[data-box]:has(:checked) { border-color: var(--text-primary); }
+.cs-alert { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--dl-late); border-radius: 8px; font-size: 13px; line-height: 19px; color: var(--text-primary); overflow-wrap: anywhere; }
+.cs-alert .btn { display: block; margin-top: 8px; }
+.cs-field { display: block; margin-bottom: 14px; font-size: 13px; font-weight: 500; color: var(--text-primary); }
+.cs-field .input { display: block; width: 100%; margin-top: 4px; } .cs-field textarea.input { height: 84px; padding: 8px 12px; resize: vertical; } .cs-field select.input { padding-right: 8px; text-overflow: ellipsis; }
+.cs-field small { display: block; margin-top: 4px; font-size: 12px; line-height: 17px; font-weight: 400; color: var(--text-secondary); overflow-wrap: anywhere; }
+.cs-cmp { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 6px 14px; margin: 4px 0 14px; font-size: 13px; line-height: 19px; }
+.cs-cmp > * { overflow-wrap: anywhere; } .cs-cmp i { font-style: normal; color: var(--text-secondary); } .cs-cmp b { font-weight: 600; }
+.cs-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+[data-theme='dark'] .cs-win { color-scheme: dark; } /* without it the browser paints empty radio buttons solid white */
+
+/* Configuration, "Statuses". */
+.cs-setup { container-type: inline-size; }
+.cs-setup-two { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; align-items: start; }
+.cs-setup h3 { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
+.cs-lists { display: flex; flex-direction: column; border: 1px solid var(--border-medium); border-radius: 10px; overflow: hidden; }
+.cs-lists button { width: 100%; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--border-light); background: none; text-align: left; cursor: pointer; }
+.cs-lists button:last-child { border-bottom: 0; } .cs-lists button:hover { background: var(--bg-subtle); }
+.cs-lists button[aria-pressed='true'] { background: var(--bg-muted); box-shadow: inset 3px 0 0 var(--text-primary); }
+.cs-lists b { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
+.cs-srow { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 9px 0; border-bottom: 1px solid var(--border-light); font-size: 14px; line-height: 20px; }
+.cs-srow > span { color: var(--text-secondary); font-variant-numeric: tabular-nums; } .cs-srow b { font-weight: 500; color: var(--text-primary); overflow-wrap: anywhere; } .cs-srow[data-off] b { color: var(--text-secondary); }
+.cs-srow > div:last-child { display: flex; gap: 2px; } .cs-srow .btn-icon { width: 32px; height: 32px; } .cs-srow .btn-icon:disabled { opacity: .3; cursor: default; }
+.cs-use { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 320px); gap: 6px 20px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border-light); font-size: 14px; color: var(--text-primary); }
+.cs-use > div { min-width: 0; overflow-wrap: anywhere; } .cs-use .input { width: 100%; text-overflow: ellipsis; }
+@container (max-width: 860px) { .cs-setup-two { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
+@container (max-width: 560px) { .cs-use { grid-template-columns: minmax(0, 1fr); } .cs-srow { grid-template-columns: 22px minmax(0, 1fr); } .cs-srow > div:last-child { grid-column: 2; margin-left: -8px; } }
+@media (max-width: 767px) { .cs-srow .btn-icon { min-height: 36px; } .cs-foot .btn { flex: 1 1 auto; } }

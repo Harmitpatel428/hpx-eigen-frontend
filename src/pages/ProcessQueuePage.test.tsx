@@ -16,18 +16,7 @@ vi.mock('../hooks/useCaseFields', () => ({
   useCaseEngineSettings: () => ({ data: { caseOperationsEngineEnabled: engineOn } }),
 }));
 vi.mock('../services/process.service', async (importOriginal) => ({
-  invalidateComponentData: (await importOriginal<typeof import('../services/process.service')>()).invalidateComponentData,
-  processKeys: {
-    cases: (p = {}) => ['process-cases', p],
-    case: (id: string) => ['process-case', id],
-    dashboard: () => ['process-dashboard'],
-    reports: () => ['process-reports'],
-    activities: (id: string) => ['process-activities', id],
-    myComponents: () => ['process-my-components'],
-    component: (id: string) => ['process-component', id],
-    calendar: () => ['process-calendar'],
-    deadlines: (l: string, p: number) => ['process-deadlines', l, p],
-  },
+  ...(({ invalidateComponentData, processKeys }) => ({ invalidateComponentData, processKeys }))(await importOriginal<typeof import('../services/process.service')>()),
   processService: {
     listCases: vi.fn(),
     getDashboard: vi.fn(),
@@ -50,6 +39,9 @@ vi.mock('../services/process.service', async (importOriginal) => ({
     deadlineList: vi.fn(),
     getComponent: vi.fn(),
     annotateRequirement: vi.fn().mockResolvedValue({}),
+    componentCounts: vi.fn().mockResolvedValue({ lateCases: 0, needDates: 0, late: 0 }),
+    componentHistory: vi.fn().mockResolvedValue([]),
+    statusChoices: vi.fn(),
   },
 }));
 
@@ -100,6 +92,21 @@ describe('ProcessQueuePage', () => {
     for (const [label, n] of [['Incoming', '4'], ['Processing', '7'], ['Returned', '2'], ['Overdue', '1']]) {
       await waitFor(() => expect(screen.getByRole('button', { name: new RegExp(`^${label}`) }).textContent).toBe(label + n));
     }
+  });
+
+  it('Cases: the most urgent component of each lead, and the two new pills ask the server', async () => {
+    const urgent = { selectionId: 's1', componentName: 'Capital Subsidy', assigned: true, processStatus: 'IN_PROGRESS', status: { name: 'Query Raised', stage: 'APPLICATION' }, deadline: { proposedDate: '2020-01-01', actualDate: '2020-01-05', version: 1 } };
+    vi.mocked(processService.listCases).mockResolvedValue({ cases: [{ ...aCase, status: 'TRANSFERRED_TO_PROCESS', components: { open: 3, needDates: 2, urgent } }, { ...aCase, id: 'c2', components: null }], counts: COUNTS } as never);
+    vi.mocked(processService.componentCounts).mockResolvedValue({ lateCases: 1, needDates: 4, late: 5 });
+    renderPage();
+    const cell = await screen.findByTestId('urgent');
+    for (const text of ['Capital Subsidy', 'Query Raised', '+2 more open · 2 need dates', 'Overdue', 'Government date passed']) expect(cell.textContent).toContain(text);
+    expect(screen.getByText('Not accepted yet')).toBeTruthy();
+    const late = await screen.findByRole('button', { name: /^Late components/ });
+    expect(late.textContent).toBe('Late components1');
+    expect(screen.getByTestId('department-summary').textContent).toContain('5 late components');
+    fireEvent.click(late);
+    await waitFor(() => expect(processService.listCases).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'late-components' })));
   });
 
   it('non-view-all user gets My components only (no Cases, no Activities tab)', async () => {
@@ -557,20 +564,56 @@ describe('ProcessQueuePage', () => {
       vi.mocked(processService.listMyComponents).mockResolvedValue(rows() as never);
     });
 
-    it('My components rows show policy, component, status and 3/5', async () => {
+    it('My components: open ones first, completed ones and finished cases behind their own pill', async () => {
       renderPage();
       expect(await screen.findByText('GreenVolt Pvt Ltd')).toBeTruthy();
       expect(screen.getByText('HPX-7K2Q-91XA')).toBeTruthy();
-      expect(screen.getAllByText('Atmanirbhar 2022 MSME').length).toBe(3);
-      expect(screen.getByText('Power Connection Charges')).toBeTruthy();
-      expect(screen.getByText('3/5')).toBeTruthy();
-      expect(screen.getByLabelText('1 blocked')).toBeTruthy();
-      expect(screen.getByRole('button', { name: /^Not started/ }).textContent).toBe('Not started1');
+      expect(screen.getAllByText('Atmanirbhar 2022 MSME').length).toBe(2);
+      expect(screen.getByText('1 document blocked')).toBeTruthy();
+      expect(screen.getByRole('button', { name: /^All open/ }).textContent).toBe('All open2');
       expect(screen.getByRole('button', { name: /^Blocked/ }).textContent).toBe('Blocked1');
-      expect(screen.getByText('Case complete')).toBeTruthy();
-      expect(screen.getByText('1/1')).toBeTruthy(); // frozen row keeps its fraction alongside "Case complete"
-      const order = screen.getAllByText(/^(GreenVolt Pvt Ltd|GrantWise Foods|Frozen Co)$/).map(e => e.textContent);
-      expect(order).toEqual(['GrantWise Foods', 'GreenVolt Pvt Ltd', 'Frozen Co']);
+      expect(screen.queryByText('Frozen Co')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /^Completed/ }));
+      expect(screen.getByText('Frozen Co')).toBeTruthy();
+      expect(screen.queryByText('GreenVolt Pvt Ltd')).toBeNull();
+    });
+
+    describe('My pending work, with the firm’s own statuses', () => {
+      const day = (n: number) => new Date(Date.now() + 330 * 60_000 + n * 86_400_000).toISOString().slice(0, 10);
+      const dated = (n: number) => ({ deadline: { proposedDate: day(n), actualDate: day(n + 5), version: 1 }, status: { name: `Status ${n}`, stage: 'CLAIM' }, claimCycle: 2, usualNext: 'Claim Approved', canChangeStatus: true });
+      const work = () => [
+        row('w1', dated(20), { company: 'On Track Co' }), row('w2', { canChangeStatus: true, usualNext: 'Documents' }, { company: 'No Dates Co' }), row('w3', dated(5), { company: 'Soon Co' }),
+        row('w4', dated(0), { company: 'Today Co' }), row('w5', dated(-4), { company: 'Late Co' }), row('w6', { processStatus: 'NOT_STARTED', ...{ deadline: dated(1).deadline } }, { company: 'Plain Co' }),
+      ];
+      beforeEach(() => { vi.mocked(processService.listMyComponents).mockResolvedValue(work() as never); });
+      const names = () => screen.getAllByTestId('pending-row').map(r => r.querySelector('button')!.textContent);
+
+      it('late first, then due, then without dates, then on track; staff wait for dates and are never offered to set them', async () => {
+        renderPage();
+        await screen.findByText('Late Co');
+        expect(names()).toEqual(['Late Co', 'Today Co', 'Plain Co', 'Soon Co', 'No Dates Co', 'On Track Co']);
+        for (const [pill, n] of [['All open', 6], ['Overdue', 1], ['Due today', 1], ['Due in 7 days', 3], ['Waiting for dates', 1]]) expect(screen.getByRole('button', { name: new RegExp(`^${pill}`) }).textContent).toBe(`${pill}${n}`);
+        expect(screen.queryByRole('button', { name: /Set dates/ })).toBeNull();
+        const late = screen.getAllByTestId('pending-row')[0];
+        for (const text of ['Overdue, 4 days late', 'Claim, cycle 2', 'Usual next: Claim Approved']) expect(late.textContent).toContain(text);
+        expect(screen.getByRole('button', { name: 'Start work: Power Connection Charges, Plain Co' })).toBeTruthy(); // no status can be chosen there
+        expect(screen.getByRole('button', { name: 'Change status: Power Connection Charges, Late Co' })).toBeTruthy();
+        expect(screen.getByTestId('department-summary').textContent).toContain('6 open components');
+        expect(screen.getByTestId('department-summary').textContent).toContain('1 overdue');
+      });
+
+      it('who gives out work can set the dates from the row', async () => {
+        granted = ['process:view', 'process:assign'];
+        renderPage();
+        expect(await screen.findByRole('button', { name: 'Set dates: Power Connection Charges, No Dates Co' })).toBeTruthy();
+        expect(screen.getAllByRole('button', { name: /^Set dates/ }).length).toBe(1);
+      });
+
+      it.each([['BLOCKED', 6], ['NOT_STARTED', 1], ['IN_PROGRESS', 5]])('a link from Overview with ?status=%s still opens its list', async (status, n) => {
+        renderPage(`/process?status=${status}`);
+        await screen.findAllByTestId('pending-row');
+        expect(names().length).toBe(n);
+      });
     });
 
     it('Blocked pill filters to components with blocked requirements', async () => {
@@ -600,7 +643,7 @@ describe('ProcessQueuePage', () => {
         renderPage(`/process?caseId=${CASE_ID}`);
         expect((await screen.findAllByText('GreenVolt Pvt Ltd')).length).toBe(2);
         expect(screen.queryByText('GrantWise Foods')).toBeNull();
-        expect(screen.getByRole('button', { name: /^In progress/ }).textContent).toBe('In progress1');
+        expect(screen.getByRole('button', { name: /^All open/ }).textContent).toBe('All open2');
         fireEvent.click(screen.getByRole('button', { name: 'Show all cases (now: HPX-7K2Q-91XA)' }));
         expect(await screen.findByText('GrantWise Foods')).toBeTruthy();
         expect(url()).toBe('/process');
@@ -681,7 +724,7 @@ describe('ProcessQueuePage', () => {
         expect(await screen.findByText('GreenVolt Pvt Ltd')).toBeTruthy();
         expect(screen.getByText('Bare')).toBeTruthy();
         expect(screen.getAllByText('21/01/2020').length).toBe(1);
-        expect(screen.getByTestId('department-summary').textContent).toContain('1 past the Actual Date');
+        expect(screen.getByTestId('department-summary').textContent).toContain('1 overdue');
       });
       it('the list does not wait for an office calendar nobody needs', async () => {
         vi.mocked(processService.officeCalendar).mockClear();
@@ -878,6 +921,31 @@ describe('ProcessQueuePage', () => {
         await open(detail({ processStatus: 'IN_PROGRESS' }));
         expect(screen.getByRole('button', { name: 'Mark complete' })).toBeTruthy();
         expect(screen.getByText('1 requirement not yet received')).toBeTruthy();
+      });
+
+      it('Mark complete asks first, and names the result', async () => {
+        vi.mocked(processService.statusChoices).mockResolvedValue({ status: null, statusId: null, version: 0, usualNextId: null, options: [], last: null, missing: 1, today: { proposedDate: null, actualDate: null, daysLate: null } });
+        await open(detail({ processStatus: 'IN_PROGRESS' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Mark complete' }));
+        expect((await screen.findByText(/The result is recorded/)).textContent).toContain('no dates.');
+        const win = screen.getByRole('dialog', { name: 'Mark complete?' });
+        expect(processService.componentAction).not.toHaveBeenCalled();
+        fireEvent.click(within(win).getByRole('button', { name: 'Mark complete' }));
+        await waitFor(() => expect(processService.componentAction).toHaveBeenCalledWith(UUID, 'complete'));
+      });
+
+      it('history and the reversal of a cycle are for managers', async () => {
+        const second = detail({ processStatus: 'IN_PROGRESS', status: { name: 'Claim Documents', stage: 'CLAIM' }, claimCycle: 2, canChangeStatus: true });
+        await open(second);
+        expect(screen.queryByRole('button', { name: /Reverse|Set dates/ })).toBeNull();
+        expect(screen.queryByRole('heading', { name: 'History' })).toBeNull();
+        expect(processService.componentHistory).not.toHaveBeenCalled();
+        cleanup();
+        granted = ['process:view', 'process:assign', 'process:case:view-all'];
+        await open(second);
+        expect(screen.getByRole('button', { name: 'Reverse the start of cycle 2' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Set dates' })).toBeTruthy();
+        expect(await screen.findByRole('heading', { name: 'History' })).toBeTruthy();
       });
 
       it('completed component shows Reopen', async () => {

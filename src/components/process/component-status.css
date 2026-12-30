@@ -1,0 +1,58 @@
+/* A component's status and how urgent it is. Colours that read at 4.5:1 come from deadlines.css. */
+.cs-small { font-size: 12px; line-height: 17px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.cs-late { color: var(--dl-late); }
+.cs-due { min-width: 0; font-size: 12px; line-height: 18px; color: var(--text-secondary); }
+.cs-due-w { display: flex; align-items: center; gap: 6px; width: fit-content; margin-bottom: 2px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--text-primary); }
+.cs-due-w svg { flex-shrink: 0; }
+.cs-due-d { display: block; } .cs-due-d b { font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.cs-due-gov { display: block; font-weight: 600; color: var(--dl-late); }
+.cs-due:is([data-kind='over'], [data-kind='urgent']) .cs-due-w { padding: 1px 8px 1px 6px; margin-left: -6px; border-radius: 6px; background: var(--color-danger-tint); color: var(--dl-late); }
+.cs-due[data-kind='urgent'] .cs-due-w { background: var(--color-warning-tint); color: var(--dl-warn); }
+.cs-due[data-kind='soon'] .cs-due-w { color: var(--dl-warn); }
+.cs-due:is([data-kind='none'], [data-kind='idle'], [data-kind='late'], [data-kind='closed']) .cs-due-w { color: var(--text-secondary); }
+.cs-due[data-kind='done'] .cs-due-w svg { color: var(--dl-good); }
+.cs-stat { min-width: 0; } .cs-stat-n { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text-primary); overflow-wrap: anywhere; }
+.cs-tag { display: inline-block; padding: 1px 7px; border: 1px solid var(--border-strong); border-radius: 99px; font-size: 11px; line-height: 16px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+.cs-tag[data-tone='bad'] { border-color: transparent; background: var(--color-danger-tint); color: var(--dl-late); }
+
+/* Lists: one row for each component. The box they stand in decides how they fold, not the window. */
+.cs-box { container-type: inline-size; min-width: 0; padding: 0 12px; }
+.cs-group { margin: 20px 0 0; padding-bottom: 6px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--text-primary); border-bottom: 1px solid var(--border-medium); }
+.cs-group span { margin-left: 6px; font-weight: 400; color: var(--text-secondary); }
+.cs-row { display: grid; grid-template-columns: minmax(130px, 1.1fr) minmax(140px, 1.1fr) minmax(190px, 1.9fr) minmax(190px, 1.3fr) 118px; gap: 16px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--border-light); font-size: 14px; line-height: 20px; color: var(--text-primary); }
+.cs-row[data-in='case'] { grid-template-columns: minmax(140px, 1.3fr) minmax(90px, .8fr) minmax(180px, 1.7fr) minmax(180px, 1.2fr) 118px; }
+.cs-row > div { min-width: 0; overflow-wrap: anywhere; }
+.cs-open { max-width: 100%; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; text-align: left; color: var(--text-primary); overflow-wrap: anywhere; cursor: pointer; }
+.cs-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cs-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.cs-acts .btn { height: 30px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
+.cs-urgent { display: grid; grid-template-columns: minmax(0, 1fr) 176px; gap: 12px; min-width: 0; }
+.cs-urgent > div:first-child > b { display: block; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
+@container (max-width: 860px) {
+  .cs-row, .cs-row[data-in='case'] { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 14px 0; }
+  .cs-acts { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; margin-top: 4px; }
+  .cs-row > .cs-pair { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  .cs-row .cs-due-d { display: inline; } .cs-row .cs-due-d + .cs-due-d::before { content: ' · '; }
+}
+
+/* Cases, on a tablet or a narrow window: the component goes under its lead. */
+@media (min-width: 768px) and (max-width: 1179px) {
+  .cs-lead { grid-template-columns: minmax(0, 1.6fr) auto minmax(0, .8fr) auto !important; }
+  .cs-lead > .cs-lead-part { grid-column: 1 / -1; order: 1; padding-left: 28px; }
+  .cs-lead-head { display: none !important; }
+}
+
+/* Under a component's name on a case. */
+.cs-case { padding: 8px 0 4px 22px; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) auto; gap: 16px; align-items: start; }
+@media (max-width: 767px) { .cs-case { grid-template-columns: minmax(0, 1fr); gap: 6px; padding-left: 0; } }
+
+/* The side panel of one component. */
+.cs-facts { margin: 8px 0 0; padding: 10px 14px; border: 1px solid var(--border-light); border-radius: 8px; background: var(--bg-subtle); font-size: 13px; line-height: 20px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.cs-panel { container-type: inline-size; }
+.cs-two { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; margin: 20px 0; padding: 16px 0; border-block: 1px solid var(--border-medium); }
+.cs-two .cs-stat-n { font-size: 18px; line-height: 25px; font-weight: 600; }
+.cs-two .cs-due-w { font-size: 16px; line-height: 24px; } .cs-two .cs-due { font-size: 13px; line-height: 20px; }
+@container (max-width: 640px) { .cs-two { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
+.cs-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+@media (max-width: 767px) { .cs-box { padding: 0; } .cs-acts .btn, .cs-bar .btn { min-height: 36px; } }

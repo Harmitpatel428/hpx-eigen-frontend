@@ -106,7 +106,7 @@ describe('Process', () => {
   it('for staff who see only their own work: no tabs, their own sentence, and nothing else is asked for', async () => {
     seesAll = false;
     open(ProcessQueuePage);
-    await waitFor(() => expect(sentence()).toBe('2 components · 1 blocked'));
+    await waitFor(() => expect(sentence()).toBe('2 open components'));
     expect(screen.queryByRole('tablist')).toBeNull();
     for (const part of ['/process/dashboard', '/process/cases', '/activities']) expect(asked(part)).toBe(false);
   });

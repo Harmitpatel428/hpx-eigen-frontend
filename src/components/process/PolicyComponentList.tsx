@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { lazy, useRef, useState, type ReactNode } from 'react';
 import { toast } from '../notifications/notify';
 import { ProgressBar } from '../ui/ProgressBar';
 import { AssigneeSelectModal } from './AssigneeSelectModal';
@@ -8,13 +8,16 @@ import { COMPONENT_STATUS } from './componentStatus';
 import { processService, type BulkAssignResult } from '../../services/process.service';
 import { DeadlineDates } from './DeadlineDates';
 import { DateRow } from './DateFields';
-import { ChangeDatesModal } from './ChangeDatesModal';
 import { ClosingWindow, type ClosingStep } from './ClosingWindow';
-import { ComponentHistoryModal } from './ComponentHistoryModal';
+import { Later } from '../../loading/Later';
 import { NO_DATES, STATES, componentState, isOver, untilWords, readyInList, toNewDates, type DraftDates } from '../../domain/deadline';
 import { componentFraction } from '../../utils/componentProgress';
 import { displayName } from '../../utils/crm';
 import type { CaseDeadlines, ClosingView, ComponentProcessStatus, DocCaseDocument, DocCasePolicyAssignment, HoldView, SelectedPolicyComponent } from '../../types';
+
+// Only firms on the old deadline rules open these two.
+const ChangeDatesModal = lazy(() => import('./ChangeDatesModal').then(m => ({ default: m.ChangeDatesModal })));
+const ComponentHistoryModal = lazy(() => import('./ComponentHistoryModal').then(m => ({ default: m.ComponentHistoryModal })));
 
 type Phase = 'doc' | 'pending' | 'window' | 'frozen';
 
@@ -33,6 +36,8 @@ interface Props {
   deadlines?: CaseDeadlines | null;
   /** The two dates alone, by component. */
   componentDates?: Record<string, { actualDate: string; proposedDate: string | null }>;
+  /** Under each component: its status, how urgent it is, and what can be done. Then the plain dates line is not needed. */
+  renderStatus?: (sel: SelectedPolicyComponent, blocked: number) => ReactNode;
   /** Managers only; the server refuses everyone else. */
   canSeeHistory?: boolean;
 }
@@ -59,7 +64,7 @@ function HolderNote({ holder: h, closing: c }: { holder?: HoldView; closing?: Cl
 
 const compact = { height: 24, padding: '0 10px', fontSize: 12 } as const;
 
-export function PolicyComponentList({ assignments, documents, phase, showBlocked, canAssign, caseId, expandable, renderExpanded, onAssigned, deadlines, componentDates, canSeeHistory }: Props) {
+export function PolicyComponentList({ assignments, documents, phase, showBlocked, canAssign, caseId, expandable, renderExpanded, onAssigned, deadlines, componentDates, renderStatus, canSeeHistory }: Props) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [assigning, setAssigning] = useState<{ sel: SelectedPolicyComponent; policyName: string } | null>(null);
 
@@ -118,7 +123,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
     };
   };
   const cols = ['minmax(0,1.6fr)'];
-  if (detailed) cols.push('minmax(0,1fr)', '110px', '140px');
+  if (detailed) cols.push('minmax(0,1fr)', ...(renderStatus ? [] : ['110px']), '140px');
   if (detailed && showBlocked) cols.push('56px');
   if (showAction || showNew) cols.push(...(deadlines ? ['104px', '80px'] : ['88px']));
 
@@ -164,7 +169,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
                         {expandable ? (
                           <button type="button" className="sm-text" aria-expanded={!!open} aria-controls={open ? panelId : undefined}
                             onClick={() => setExpandedId(open ? null : sel.selectionId)}
-                            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13, color: 'var(--text-primary)', textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13, color: 'var(--text-primary)', textAlign: 'left', ...(renderStatus ? { overflowWrap: 'anywhere' as const } : { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const }) }}>
                             {name}
                           </button>
                         ) : (
@@ -178,7 +183,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
                             {sel.assignee?.eligible === false && <span style={{ fontSize: 11, color: 'var(--color-warning)', marginLeft: 6 }}>Not eligible</span>}
                             {deadlines && sel.processStatus !== 'COMPLETED' && <HolderNote holder={deadlines.holders?.[sel.selectionId]} closing={closing} />}
                           </div>
-                          <div className="sm-after"><ComponentStatusChip status={sel.processStatus} closing={closing} /></div>
+                          {!renderStatus && <div className="sm-after"><ComponentStatusChip status={sel.processStatus} closing={closing} /></div>}
                           {total === 0 ? (
                             <span className="sm-after" style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>No requirements</span>
                           ) : (
@@ -209,8 +214,9 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
                         </button>
                       )}
                       {deadlines && detailed && <DeadlineDates deadline={deadlines.bySelection[sel.selectionId]} cal={deadlines} done={sel.processStatus === 'COMPLETED'} closing={closing} />}
-                      <DatesLine dates={componentDates?.[sel.selectionId]} />
+                      {!renderStatus && <DatesLine dates={componentDates?.[sel.selectionId]} />}
                     </div>
+                    {detailed && renderStatus?.(sel, blocked)}
                     {open && renderExpanded && (
                       <div id={panelId}>
                         {deadlines && canSeeHistory && (
@@ -281,17 +287,17 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
         return deadlines ? people() : <AskTwoDates title={`Dates for ${components(selected.length)}`} onClose={() => setBulkOpen(false)}>{people}</AskTwoDates>;
       })()}
       {changing && deadlines?.bySelection[changing.selectionId] && (
-        <ChangeDatesModal selectionId={changing.selectionId} name={changing.component.name} deadline={deadlines.bySelection[changing.selectionId]} cal={deadlines} ask={deadlines.holders?.[changing.selectionId]?.ask}
+        <Later><ChangeDatesModal selectionId={changing.selectionId} name={changing.component.name} deadline={deadlines.bySelection[changing.selectionId]} cal={deadlines} ask={deadlines.holders?.[changing.selectionId]?.ask}
           onStop={closingOf(changing)?.stopAsked ? undefined : () => { setChanging(null); setEnding({ what: 'stop', sel: changing }); }}
-          onClose={() => setChanging(null)} onStale={onAssigned} onDone={() => { setChanging(null); onAssigned(); }} />
+          onClose={() => setChanging(null)} onStale={onAssigned} onDone={() => { setChanging(null); onAssigned(); }} /></Later>
       )}
       {ending && deadlines && (
         <ClosingWindow what={ending.what} cal={deadlines} onClose={() => setEnding(null)} onStale={onAssigned} onDone={() => { setEnding(null); onAssigned(); }}
           part={{ selectionId: ending.sel.selectionId, name: ending.sel.component.name, deadline: deadlines.bySelection[ending.sel.selectionId], closing: closingOf(ending.sel), does: assigneeName(ending.sel), reopens: phase === 'frozen', ...componentFraction(documents, ending.sel.selectionId) }} />
       )}
       {historyOf && deadlines && (
-        <ComponentHistoryModal selectionId={historyOf.selectionId} name={historyOf.component.name} onClose={() => setHistoryOf(null)}
-          now={{ deadline: deadlines.bySelection[historyOf.selectionId], cal: deadlines, holder: deadlines.holders?.[historyOf.selectionId], assigneeName: assigneeName(historyOf), done: historyOf.processStatus === 'COMPLETED', closing: closingOf(historyOf) }} />
+        <Later><ComponentHistoryModal selectionId={historyOf.selectionId} name={historyOf.component.name} onClose={() => setHistoryOf(null)}
+          now={{ deadline: deadlines.bySelection[historyOf.selectionId], cal: deadlines, holder: deadlines.holders?.[historyOf.selectionId], assigneeName: assigneeName(historyOf), done: historyOf.processStatus === 'COMPLETED', closing: closingOf(historyOf) }} /></Later>
       )}
       {assigning && (
         <AssignComponentModal deadline={deadlines?.bySelection[assigning.sel.selectionId]} cal={deadlines ?? undefined} was={componentDates?.[assigning.sel.selectionId]}

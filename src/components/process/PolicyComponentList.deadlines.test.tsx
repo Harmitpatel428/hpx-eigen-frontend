@@ -92,7 +92,7 @@ describe('who holds it', () => {
     const ask = { day: '2027-01-25', reason: 'The bank gives it on 24/01', byName: 'Ravi Kumar', answererName: 'Meera Shah' };
     mount([comp('a', 'Alpha', { assignee })], deadlines({ a: dl('2027-01-29', '2027-01-21') }, { a: held({ ask }) }));
     press('Change dates of Alpha');
-    expect(screen.getByText('Ravi Kumar asks for 25/01/2027')).toBeTruthy();
+    expect(await screen.findByText('Ravi Kumar asks for 25/01/2027')).toBeTruthy();
     expect(button('Say no').disabled).toBe(true);
     press('Use 25/01/2027');
     expect(field('Our new Proposed Date').value).toBe('2027-01-25');

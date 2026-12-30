@@ -8,20 +8,12 @@ import * as AuthContextModule from '../auth/context/AuthContext';
 import { PermissionServiceImpl } from '../auth/services/PermissionServiceImpl';
 import { ProcessQueuePage } from './ProcessQueuePage';
 
-vi.mock('../services/process.service', () => ({
-  processKeys: {
-    cases: (p = {}) => ['process-cases', p],
-    case: (id: string) => ['process-case', id],
-    dashboard: () => ['process-dashboard'],
-    reports: () => ['process-reports'],
-    myComponents: () => ['process-my-components'],
-    component: (id: string) => ['process-component', id],
-    deadlines: (list: string, page: number) => ['process-deadlines', list, page],
-    calendar: () => ['process-calendar'],
-  },
+vi.mock('../services/process.service', async original => ({
+  processKeys: (await original<typeof import('../services/process.service')>()).processKeys,
   processService: {
     listCases: vi.fn().mockResolvedValue({ cases: [], counts: { incoming: 0, processing: 0, completed: 0, returned: 0, overdue: 0 } }),
     getDashboard: vi.fn().mockResolvedValue({ incoming: 0, processing: 0, completed: 0, returned: 0, overdue: 0 }),
+    componentCounts: vi.fn().mockResolvedValue({ lateCases: 0, needDates: 0, late: 0 }),
     listMyComponents: vi.fn().mockResolvedValue([]),
     getReportsSummary: vi.fn().mockResolvedValue({ window: { from: '', to: '' }, timeInProcess: { avgDays: 0, medianDays: 0, sampleCount: 0 }, completedInWindow: 0, blockedRequirements: 0, blockedCases: 0, overdueCases: 0, stageCycleTime: [] }),
   },
