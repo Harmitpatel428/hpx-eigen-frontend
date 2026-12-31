@@ -185,7 +185,7 @@ describe('PolicyComponentList', () => {
       expect(bar()!.textContent).toContain('3 selected');
       fireEvent.click(screen.getByRole('button', { name: 'Assign to…' }));
       giveDates();
-      expect(screen.getByText('1 of 3 already has an assignee and will be reassigned. Status and requirement annotations are kept.')).toBeTruthy();
+      expect(await screen.findByText('1 of 3 already has an assignee and will be reassigned. Status and requirement annotations are kept.')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       await assignTo();
       await waitFor(() => expect(toast.success).toHaveBeenCalledWith('3 components assigned to Meera Shah'));

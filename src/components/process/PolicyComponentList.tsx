@@ -1,8 +1,6 @@
-import { lazy, useRef, useState, type ReactNode } from 'react';
+import { lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from '../notifications/notify';
 import { ProgressBar } from '../ui/ProgressBar';
-import { AssigneeSelectModal } from './AssigneeSelectModal';
-import { AssignComponentModal } from './AssignComponentModal';
 import { AskTwoDates, DatesLine, type Two } from './TwoDates';
 import { COMPONENT_STATUS } from './componentStatus';
 import { processService, type BulkAssignResult } from '../../services/process.service';
@@ -14,6 +12,11 @@ import { NO_DATES, STATES, componentState, isOver, untilWords, readyInList, toNe
 import { componentFraction } from '../../utils/componentProgress';
 import { displayName } from '../../utils/crm';
 import type { CaseDeadlines, ClosingView, ComponentProcessStatus, DocCaseDocument, DocCasePolicyAssignment, HoldView, SelectedPolicyComponent } from '../../types';
+
+/** The windows to choose a person: fetched once the list stands, so the page does not wait for them. */
+const loadAssign = () => Promise.all([import('./AssignComponentModal'), import('./AssigneeSelectModal')]);
+const AssignComponentModal = lazy(() => loadAssign().then(([m]) => ({ default: m.AssignComponentModal })));
+const AssigneeSelectModal = lazy(() => loadAssign().then(([, m]) => ({ default: m.AssigneeSelectModal })));
 
 // Only firms on the old deadline rules open these two.
 const ChangeDatesModal = lazy(() => import('./ChangeDatesModal').then(m => ({ default: m.ChangeDatesModal })));
@@ -68,6 +71,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [assigning, setAssigning] = useState<{ sel: SelectedPolicyComponent; policyName: string } | null>(null);
 
+  useEffect(() => { if (canAssign) void loadAssign().catch(() => {}); }, [canAssign]);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
   const bulkResult = useRef<(BulkAssignResult & { dated: number }) | null>(null);
@@ -243,7 +247,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
       )}
       {caseId && bulkOpen && selected.length > 0 && (() => {
         const people = (two?: Two) => (
-        <AssigneeSelectModal
+        <Later><AssigneeSelectModal
           title="Assign components"
           subtitle={components(selected.length)}
           note={reassigned > 0 ? `${reassigned} of ${selected.length} already ${reassigned === 1 ? 'has an assignee' : 'have assignees'} and will be reassigned. Status and requirement annotations are kept.` : undefined}
@@ -282,7 +286,7 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
                 : <div key={sel.selectionId} style={{ padding: '10px 0', borderBottom: '1px solid var(--border-light)', fontSize: 13 }}><b style={{ fontWeight: 600 }}>{sel.component.name}</b><DeadlineDates deadline={deadlines.bySelection[sel.selectionId]} cal={deadlines} /></div>)}
             </div>
           )}
-        </AssigneeSelectModal>
+        </AssigneeSelectModal></Later>
         );
         return deadlines ? people() : <AskTwoDates title={`Dates for ${components(selected.length)}`} onClose={() => setBulkOpen(false)}>{people}</AskTwoDates>;
       })()}
@@ -300,12 +304,12 @@ export function PolicyComponentList({ assignments, documents, phase, showBlocked
           now={{ deadline: deadlines.bySelection[historyOf.selectionId], cal: deadlines, holder: deadlines.holders?.[historyOf.selectionId], assigneeName: assigneeName(historyOf), done: historyOf.processStatus === 'COMPLETED', closing: closingOf(historyOf) }} /></Later>
       )}
       {assigning && (
-        <AssignComponentModal deadline={deadlines?.bySelection[assigning.sel.selectionId]} cal={deadlines ?? undefined} was={componentDates?.[assigning.sel.selectionId]}
+        <Later><AssignComponentModal deadline={deadlines?.bySelection[assigning.sel.selectionId]} cal={deadlines ?? undefined} was={componentDates?.[assigning.sel.selectionId]}
           part={{ selectionId: assigning.sel.selectionId, name: assigning.sel.component.name, policyName: assigning.policyName, statusLabel: COMPONENT_STATUS[assigning.sel.processStatus ?? 'NOT_STARTED'].label,
             done: assigning.sel.processStatus === 'COMPLETED', assignee: assigning.sel.assignee ? { id: assigning.sel.assignee.id, name: assigneeName(assigning.sel)! } : null }}
           draft={draft(assigning.sel.selectionId)} onDraft={setDraft(assigning.sel.selectionId)}
           onClose={() => setAssigning(null)} onStale={deadlines ? onAssigned : undefined} // somebody may have dated it meanwhile
-          onDone={() => { setAssigning(null); onAssigned(); }} />
+          onDone={() => { setAssigning(null); onAssigned(); }} /></Later>
       )}
     </>
   );

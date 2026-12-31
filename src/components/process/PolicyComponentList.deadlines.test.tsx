@@ -52,7 +52,7 @@ describe('the list', () => {
     expect(screen.queryByText(/Actual Date/)).toBeNull();
     press('Assign Beta');
     expect(screen.queryByText('Priya Nair')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Next' })).toHaveProperty('disabled', true);
+    expect(await screen.findByRole('button', { name: 'Next' })).toHaveProperty('disabled', true);
     fireEvent.change(screen.getByLabelText('Actual Date'), { target: { value: '2027-01-29' } });
     fireEvent.change(screen.getByLabelText('Proposed Date'), { target: { value: '2027-01-29' } });
     expect(screen.getByRole('alert').textContent).toMatch('before the Actual Date');
