@@ -239,6 +239,9 @@ describe('on the Overview', () => {
     press(/^Interest/); expect(screen.getByTestId('url').textContent).toBe('/process?component=s-Interest'); cleanup();
     show(false); await screen.findByText('Interest'); expect(screen.getAllByRole('link').map(a => a.getAttribute('href'))).toEqual(['/process?status=late', '/process?status=week', '/process?status=undated', '/process?status=blocked', '/process']);
   });
+  it('asks nothing before the sections above have arrived', async () => {
+    open('/overview', <ProcessComponents ready={false} all canAssign />); await new Promise(r => setTimeout(r, 30)); expect(bs.board).not.toHaveBeenCalled();
+  });
   it('empty, failed, and a firm without components', async () => {
     bs.board.mockResolvedValue(board({ rows: [], total: 0 })); show(true); await screen.findByText('No open components'); cleanup();
     bs.board.mockRejectedValue(new Error('x')); show(true); await screen.findByRole('alert'); cleanup();
