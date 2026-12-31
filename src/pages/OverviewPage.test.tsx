@@ -26,6 +26,9 @@ vi.mock('../services/process.service', async (orig) => ({
   processService: { getDashboard: vi.fn(), listMyComponents: vi.fn(), completeActivity: vi.fn() },
 }));
 
+// The section of components has tests of its own, ProcessComponents.test; here the firm has none.
+vi.mock('../services/component-board.service', async (orig) => ({ ...(await orig<object>()), boardService: { board: vi.fn(async () => ({ oldLists: true })) } }));
+
 const SALES = {
   pipelineValue: 1250000, activeDeals: 4, dealsWithoutValue: 1, wonCount: 3, lostCount: 1, winRate: 75,
   avgVelocityDays: 12.5, currency: 'INR', pipelineByStage: [{ stage: 'NEW', count: 4, value: 1250000 }],

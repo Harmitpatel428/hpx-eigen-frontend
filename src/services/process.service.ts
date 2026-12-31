@@ -4,7 +4,7 @@ import { api } from './api';
 import type { ActivityCounts } from './lead-activity.service';
 import type { DocCase, ProcessReturnReason, MyComponentRow, ComponentDetail, ComponentWriteResult, NewDates, DeadlineView, DeadlineHistoryLine, DeadlineList, DeadlineListName, HoldView, OfficeCalendar, ClosingFacts, StatusChoices, StatusFields } from '../types';
 
-function unwrap<T>(res: { data: { data?: T; success?: boolean } & T }): T {
+export function unwrap<T>(res: { data: { data?: T; success?: boolean } & T }): T {
   const d = res.data;
   return ('data' in d && d.data !== undefined) ? (d.data as T) : (d as unknown as T);
 }
@@ -84,7 +84,6 @@ export const processKeys = {
   component: (id: string) => ['process-component', id] as const,
   componentHistory: (id: string) => ['process-component-history', id] as const,
   statuses: (id: string) => ['process-statuses', id] as const,
-  componentCounts: () => ['process-component-counts'] as const,
   closing: (id: string, number: string) => ['process-closing', id, number] as const,
   deadlines: (list: DeadlineListName, page: number) => ['process-deadlines', list, page] as const,
   calendar: () => ['process-calendar'] as const,
@@ -95,7 +94,7 @@ export const processKeys = {
 // Every view of component data (Process case/queue, component detail, My components, Doc case):
 // one helper so a component write anywhere refreshes all of them.
 export function invalidateComponentData(qc: QueryClient) {
-  return Promise.all([['process-case'], ['process-cases'], ['process-component'], ['process-component-history'], ['process-closing'], ['process-deadlines'], ['process-statuses'], processKeys.componentCounts(), processKeys.myComponents(), ['doc-case']]
+  return Promise.all([['process-case'], ['process-cases'], ['process-component'], ['process-component-history'], ['process-closing'], ['process-deadlines'], ['process-statuses'], ['process-board'], ['process-tracking'], processKeys.myComponents(), ['doc-case']]
     .map(queryKey => qc.invalidateQueries({ queryKey })));
 }
 
@@ -225,9 +224,6 @@ export const processService = {
   },
   async reverseCycle(selectionId: string, body: { version: number; reason: string }): Promise<StatusFields> {
     return unwrap(await api.post(`/api/v1/process/components/${selectionId}/status/reverse`, body));
-  },
-  async componentCounts(): Promise<{ lateCases: number; needDates: number; late: number }> {
-    return unwrap(await api.get('/api/v1/process/component-counts'));
   },
 
   async componentAction(selectionId: string, action: 'start' | 'complete' | 'reopen', version?: number): Promise<ComponentWriteResult> {

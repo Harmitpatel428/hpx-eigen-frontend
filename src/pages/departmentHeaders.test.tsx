@@ -13,7 +13,8 @@ vi.mock('../hooks/useCaseFields', async original => ({ ...await original<object>
 vi.mock('../services/api', () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }));
 const get = vi.mocked(api.get);
 
-const component = (id: string, requirementStatuses: string[]) => ({ selectionId: id, componentName: 'Subsidy', policyName: 'P', processStatus: 'IN_PROGRESS', requirementStatuses, case: { id: 'c', company: 'Co', caseNumber: 'N', frozen: false } });
+const NUMBERS = { n: 9, notOver: 8, waiting: 1, open: 7, late: 1, today: 1, week: 2, undated: 1, nobody: 1, blocked: 0, done: 1, recent: 1 };
+const BOARD = { rows: [], total: 0, components: 0, cases: 0, groups: {}, page: 1, pageSize: 50, counts: NUMBERS, filters: [] };
 let fail: string[], answers: Record<string, unknown>;
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear(); vi.clearAllMocks();
@@ -25,8 +26,7 @@ beforeEach(() => {
     '/cases/incoming': [{ id: '1' }, { id: '2' }],
     '/process/dashboard': { incoming: 3, processing: 21, completed: 34, returned: 2, overdue: 0 },
     '/process/reports': { timeInProcess: { medianDays: 11, sampleCount: 9 }, completedInWindow: 14, blockedRequirements: 6, blockedCases: 2 },
-    '/process/components/mine': [component('a', ['BLOCKED']), component('b', [])],
-    '/process/cases': { cases: [] },
+    '/process/components': BOARD,
   };
   get.mockImplementation((async (url: string) => {
     if (fail.some(f => url.includes(f))) throw new Error('Network Error');
@@ -78,8 +78,8 @@ describe('Documentation', () => {
 });
 
 describe('Process', () => {
-  const all = '60 cases · 3 incoming · 2 tasks overdue · 1 due today';
-  it('keeps the name and the sentence on all three tabs', async () => {
+  const all = '60 cases · 3 incoming · 9 components · 1 overdue · 2 tasks overdue · 1 due today';
+  it('keeps the name and the sentence on the tabs of today; Tracking has its own', async () => {
     open(ProcessQueuePage);
     await waitFor(() => expect(sentence()).toBe(all));
     for (const t of [/My components/, /Activities/, /Cases/]) {
@@ -88,11 +88,13 @@ describe('Process', () => {
       expect(sentence()).toBe(all);
       expect(!!screen.queryByRole('button', { name: 'Schedule' })).toBe(String(t) === '/Activities/');
     }
+    fireEvent.click(tab(/Tracking/));
+    expect(sentence()).toBe('7 open components · 1 overdue · 2 due in 7 days');
   });
   it('shows each number once: on its pill, also when it is 0, and the last 30 days in one line', async () => {
     open(ProcessQueuePage);
     await waitFor(() => expect(pill(/^Processing/).textContent).toBe('Processing21'));
-    expect(pill(/^Overdue/).textContent).toBe('Overdue0');
+    expect(screen.getAllByRole('button', { name: /^Overdue/ }).map(b => b.textContent)).toEqual(['Overdue0', 'Overdue1']); // of cases, of components
     expect(screen.getAllByText('21').length).toBe(1);
     expect((await screen.findByText(/^Last 30 days/)).textContent).toBe('Last 30 days: 11 days typical time · 14 completed · 2 blocked cases · 6 blocked requirements');
   });
@@ -106,22 +108,22 @@ describe('Process', () => {
   it('for staff who see only their own work: no tabs, their own sentence, and nothing else is asked for', async () => {
     seesAll = false;
     open(ProcessQueuePage);
-    await waitFor(() => expect(sentence()).toBe('2 open components'));
+    await waitFor(() => expect(sentence()).toBe('8 open components · 1 overdue · 1 due today'));
     expect(screen.queryByRole('tablist')).toBeNull();
     for (const part of ['/process/dashboard', '/process/cases', '/activities']) expect(asked(part)).toBe(false);
   });
   it('says so when the case numbers did not load', async () => {
     fail = ['/process/dashboard'];
     open(ProcessQueuePage);
-    await waitFor(() => expect(sentence()).toBe('Not loaded · 2 tasks overdue · 1 due today'));
+    await waitFor(() => expect(sentence()).toBe('Not loaded · 9 components · 1 overdue · 2 tasks overdue · 1 due today'));
     expect(pill(/^Incoming/).textContent).toBe('Incoming');
   });
 });
 
-it.each([['Documentation', DocumentationPage, '/documentation/cases'], ['Process', ProcessQueuePage, '/process/cases']] as const)('%s asks for the figures only once its list has arrived', async (_n, Page, list) => {
+it.each([['Documentation', DocumentationPage, '/documentation/cases'], ['Process', ProcessQueuePage, '/process/components']] as const)('%s asks for the figures only once its list has arrived', async (_n, Page, list) => {
   let arrive!: () => void;
   const usual = get.getMockImplementation()!;
-  get.mockImplementation(((url: string, c: never) => url.includes(list) ? new Promise(done => { arrive = () => done({ data: { data: list.includes('process') ? { cases: [] } : [], total: 0 } } as never); }) : usual(url, c)) as never);
+  get.mockImplementation(((url: string, c: never) => url.includes(list) ? new Promise(done => { arrive = () => done({ data: { data: list.includes('process') ? BOARD : [], total: 0 } } as never); }) : usual(url, c)) as never);
   open(Page as React.ComponentType);
   await waitFor(() => expect(sentence()).toMatch(/^\d+ cases/));
   expect(asked('/activities/counts')).toBe(false);

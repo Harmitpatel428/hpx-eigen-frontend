@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { lazy, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/context/AuthContext';
 import { ClientLine } from '../components/dashboard/ClientLine';
@@ -8,7 +8,10 @@ import { Timetable } from '../components/dashboard/Timetable';
 import { greeting } from '../domain/greeting';
 import { dueText, hasValue, plural, recordPath, useClientLine, type ClientLineData, type LineDept, type LineView } from '../hooks/useClientLine';
 import { useDashboardMetrics } from '../hooks/useDashboardMetrics';
+import { Later } from '../loading/Later';
 import { formatCurrency } from '../utils/crm';
+
+const ProcessComponents = lazy(() => import('../components/dashboard/ProcessComponents').then(m => ({ default: m.ProcessComponents })));
 
 /**
  * Everything here shows when the user holds the permission its endpoint checks. Never choose by department:
@@ -134,6 +137,7 @@ export const OverviewPage: React.FC = () => {
           {data && <NeedsAttention data={data} onDone={markDone} />}
         </>
       )}
+      {permissions.can('process:view') && <Later><ProcessComponents ready={!query.isPending} all={permissions.can('process:case:view-all')} canAssign={permissions.can('process:assign')} /></Later>}
       {/* Its figures are requested at once and shown when the list above has its height, so nothing jumps under the pointer. */}
       <Timetable line={data} ready={!hasLine || !query.isPending} hasLine={hasLine} />
     </div>

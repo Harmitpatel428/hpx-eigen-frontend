@@ -4,6 +4,7 @@ import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProcessQueuePage } from './ProcessQueuePage';
 import { processKeys, processService } from '../services/process.service';
+import { boardService } from '../services/component-board.service';
 import { toast } from '../components/notifications/notify';
 
 let granted: string[] = [];
@@ -39,10 +40,15 @@ vi.mock('../services/process.service', async (importOriginal) => ({
     deadlineList: vi.fn(),
     getComponent: vi.fn(),
     annotateRequirement: vi.fn().mockResolvedValue({}),
-    componentCounts: vi.fn().mockResolvedValue({ lateCases: 0, needDates: 0, late: 0 }),
     componentHistory: vi.fn().mockResolvedValue([]),
     statusChoices: vi.fn(),
   },
+}));
+
+// Here the firm has the lists of before (its answer says so); the lists of components have tests of their own, ComponentBoard.test.
+vi.mock('../services/component-board.service', async (importOriginal) => ({
+  ...(({ boardKeys }) => ({ boardKeys }))(await importOriginal<typeof import('../services/component-board.service')>()),
+  boardService: { board: vi.fn(), tracking: vi.fn() },
 }));
 
 const aCase = {
@@ -75,6 +81,7 @@ const renderPage = (url = '/process') =>
 
 beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 0; });
+  vi.mocked(boardService.board).mockResolvedValue({ oldLists: true });
   vi.mocked(processService.listCases).mockResolvedValue({ cases: [aCase], counts: COUNTS } as never);
   vi.mocked(processService.getDashboard).mockResolvedValue(COUNTS as never);
   vi.mocked(processService.getReportsSummary).mockResolvedValue(REPORT as never);
@@ -94,33 +101,6 @@ describe('ProcessQueuePage', () => {
     }
   });
 
-  it('Cases: the most urgent component of each lead, and the two new pills ask the server', async () => {
-    const urgent = { selectionId: 's1', componentName: 'Capital Subsidy', assigned: true, processStatus: 'IN_PROGRESS', status: { name: 'Query Raised', stage: 'APPLICATION' }, deadline: { proposedDate: '2020-01-01', actualDate: '2020-01-05', version: 1 } };
-    vi.mocked(processService.listCases).mockResolvedValue({ cases: [{ ...aCase, status: 'TRANSFERRED_TO_PROCESS', components: { open: 3, needDates: 2, urgent } }, { ...aCase, id: 'c2', components: null }], counts: COUNTS } as never);
-    vi.mocked(processService.componentCounts).mockResolvedValue({ lateCases: 1, needDates: 4, late: 5 });
-    renderPage();
-    const cell = await screen.findByTestId('urgent');
-    for (const text of ['Capital Subsidy', 'Query Raised', '+2 more open · 2 need dates', 'Overdue', 'Government date passed']) expect(cell.textContent).toContain(text);
-    expect(screen.getByText('Not accepted yet')).toBeTruthy();
-    const late = await screen.findByRole('button', { name: /^Late components/ });
-    expect(late.textContent).toBe('Late components1');
-    expect(screen.getByTestId('department-summary').textContent).toContain('5 late components');
-    fireEvent.click(late);
-    await waitFor(() => expect(processService.listCases).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'late-components' })));
-  });
-
-  it('a link to Late components without one still shows its pill, and accepting a case counts again', async () => {
-    vi.mocked(processService.listCases).mockResolvedValue({ cases: [], counts: COUNTS } as never);
-    renderPage('/process?status=late-components');
-    expect((await screen.findByRole('button', { name: /^Late components/ })).getAttribute('aria-pressed')).toBe('true');
-    vi.mocked(processService.listCases).mockResolvedValue({ cases: [{ ...aCase, components: null }], counts: COUNTS } as never);
-    fireEvent.click(screen.getByRole('button', { name: /^Late components/ }));
-    const spy = vi.spyOn(qc, 'invalidateQueries');
-    vi.mocked(processService.accept).mockResolvedValue({} as never);
-    fireEvent.click(await screen.findByRole('button', { name: /^Accept/ }));
-    await waitFor(() => expect(spy.mock.calls.map(([f]) => JSON.stringify(f?.queryKey))).toContain(JSON.stringify(processKeys.componentCounts())));
-  });
-
   it('non-view-all user gets My components only (no Cases, no Activities tab)', async () => {
     granted = ['process:view', 'process:accept', 'process:return', 'process:assign'];
     renderPage();
@@ -136,6 +116,7 @@ describe('ProcessQueuePage', () => {
 
   it('view-all toggle is Cases · My components · Activities and supports arrow keys', async () => {
     renderPage();
+    await screen.findByText('Rao Exports');
     const tabs = screen.getAllByRole('tab', { name: /^(Cases|My components|Activities)$/ });
     expect(tabs.map(t => t.textContent)).toEqual(['Cases', 'My components', 'Activities']);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
@@ -267,7 +248,7 @@ describe('ProcessQueuePage', () => {
     const openDialog = async () => {
       renderPage();
       fireEvent.click(await screen.findByRole('button', { name: 'Return' }));
-      const confirm = screen.getByRole('button', { name: 'Return to Documentation' }) as HTMLButtonElement;
+      const confirm = await screen.findByRole('button', { name: 'Return to Documentation' }) as HTMLButtonElement;
       const reason = screen.getByLabelText('Reason') as HTMLSelectElement;
       const note = screen.getByLabelText(/Note/) as HTMLTextAreaElement;
       return { confirm, reason, note };
@@ -587,58 +568,7 @@ describe('ProcessQueuePage', () => {
     beforeEach(() => {
       granted = ['process:view', 'process:requirement:annotate']; // Executive
       vi.mocked(processService.listMyComponents).mockResolvedValue(rows() as never);
-    });
-
-    it('My components: open ones first, completed ones and finished cases behind their own pill', async () => {
-      renderPage();
-      expect(await screen.findByText('GreenVolt Pvt Ltd')).toBeTruthy();
-      expect(screen.getByText('HPX-7K2Q-91XA')).toBeTruthy();
-      expect(screen.getAllByText('Atmanirbhar 2022 MSME').length).toBe(2);
-      expect(screen.getByText('1 document blocked')).toBeTruthy();
-      expect(screen.getByRole('button', { name: /^All open/ }).textContent).toBe('All open2');
-      expect(screen.getByRole('button', { name: /^Blocked/ }).textContent).toBe('Blocked1');
-      expect(screen.queryByText('Frozen Co')).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: /^Completed/ }));
-      expect(screen.getByText('Frozen Co')).toBeTruthy();
-      expect(screen.queryByText('GreenVolt Pvt Ltd')).toBeNull();
-    });
-
-    describe('My pending work, with the firm’s own statuses', () => {
-      const day = (n: number) => new Date(Date.now() + 330 * 60_000 + n * 86_400_000).toISOString().slice(0, 10);
-      const dated = (n: number) => ({ deadline: { proposedDate: day(n), actualDate: day(n + 5), version: 1 }, status: { name: `Status ${n}`, stage: 'CLAIM' }, claimCycle: 2, usualNext: 'Claim Approved', canChangeStatus: true });
-      const work = () => [
-        row('w1', dated(20), { company: 'On Track Co' }), row('w2', { canChangeStatus: true, usualNext: 'Documents' }, { company: 'No Dates Co' }), row('w3', dated(5), { company: 'Soon Co' }),
-        row('w4', dated(0), { company: 'Today Co' }), row('w5', dated(-4), { company: 'Late Co' }), row('w6', { processStatus: 'NOT_STARTED', ...{ deadline: dated(1).deadline } }, { company: 'Plain Co' }),
-      ];
-      beforeEach(() => { vi.mocked(processService.listMyComponents).mockResolvedValue(work() as never); });
-      const names = () => screen.getAllByTestId('pending-row').map(r => r.querySelector('button')!.textContent);
-
-      it('late first, then due, then without dates, then on track; staff wait for dates and are never offered to set them', async () => {
-        renderPage();
-        await screen.findByText('Late Co');
-        expect(names()).toEqual(['Late Co', 'Today Co', 'Plain Co', 'Soon Co', 'No Dates Co', 'On Track Co']);
-        for (const [pill, n] of [['All open', 6], ['Overdue', 1], ['Due today', 1], ['Due in 7 days', 3], ['Waiting for dates', 1]]) expect(screen.getByRole('button', { name: new RegExp(`^${pill}`) }).textContent).toBe(`${pill}${n}`);
-        expect(screen.queryByRole('button', { name: /Set dates/ })).toBeNull();
-        const late = screen.getAllByTestId('pending-row')[0];
-        for (const text of ['Overdue, 4 days late', 'Claim, cycle 2', 'Usual next: Claim Approved']) expect(late.textContent).toContain(text);
-        expect(screen.getByRole('button', { name: 'Start work: Power Connection Charges, Plain Co' })).toBeTruthy(); // no status can be chosen there
-        expect(screen.getByRole('button', { name: 'Change status: Power Connection Charges, Late Co' })).toBeTruthy();
-        expect(screen.getByTestId('department-summary').textContent).toContain('6 open components');
-        expect(screen.getByTestId('department-summary').textContent).toContain('1 overdue');
-      });
-
-      it('who gives out work can set the dates from the row', async () => {
-        granted = ['process:view', 'process:assign'];
-        renderPage();
-        expect(await screen.findByRole('button', { name: 'Set dates: Power Connection Charges, No Dates Co' })).toBeTruthy();
-        expect(screen.getAllByRole('button', { name: /^Set dates/ }).length).toBe(1);
-      });
-
-      it.each([['BLOCKED', 6], ['NOT_STARTED', 1], ['IN_PROGRESS', 5]])('a link from Overview with ?status=%s still opens its list', async (status, n) => {
-        renderPage(`/process?status=${status}`);
-        await screen.findAllByTestId('pending-row');
-        expect(names().length).toBe(n);
-      });
+      vi.mocked(processService.officeCalendar).mockResolvedValue({ safety: { suggested: 5, minimum: 3 }, today: '2027-01-05', workingWeekdays: [1, 2, 3, 4, 5], holidays: [] });
     });
 
     it('Blocked pill filters to components with blocked requirements', async () => {
@@ -668,7 +598,7 @@ describe('ProcessQueuePage', () => {
         renderPage(`/process?caseId=${CASE_ID}`);
         expect((await screen.findAllByText('GreenVolt Pvt Ltd')).length).toBe(2);
         expect(screen.queryByText('GrantWise Foods')).toBeNull();
-        expect(screen.getByRole('button', { name: /^All open/ }).textContent).toBe('All open2');
+        expect(screen.getByRole('button', { name: /^All/ }).textContent).toBe('All2');
         fireEvent.click(screen.getByRole('button', { name: 'Show all cases (now: HPX-7K2Q-91XA)' }));
         expect(await screen.findByText('GrantWise Foods')).toBeTruthy();
         expect(url()).toBe('/process');
@@ -738,26 +668,6 @@ describe('ProcessQueuePage', () => {
       fireEvent.click(await screen.findByText('GreenVolt Pvt Ltd'));
       await waitFor(() => expect(processService.getComponent).toHaveBeenCalledWith(UUID));
       expect(await screen.findByText('Requirements')).toBeTruthy();
-    });
-
-    describe('only the two dates (the old deadline rules are off)', () => {
-      const deadline = { actualDate: '2020-01-29', proposedDate: '2020-01-21', version: 1 };
-      it.each([['this server', {}], ['the server before it, which still sent empty holders', { holder: null, closing: null }]])('the list shows its rows and dates: %s', async (_n, extra) => {
-        vi.mocked(processService.officeCalendar).mockResolvedValue(null);
-        vi.mocked(processService.listMyComponents).mockResolvedValue([row('s1', { deadline, ...extra }), row('s2', { deadline: null, ...extra }, { company: 'Bare' })] as never);
-        renderPage();
-        expect(await screen.findByText('GreenVolt Pvt Ltd')).toBeTruthy();
-        expect(screen.getByText('Bare')).toBeTruthy();
-        expect(screen.getAllByText('21/01/2020').length).toBe(1);
-        expect(screen.getByTestId('department-summary').textContent).toContain('1 overdue');
-      });
-      it('the list does not wait for an office calendar nobody needs', async () => {
-        vi.mocked(processService.officeCalendar).mockClear();
-        vi.mocked(processService.listMyComponents).mockResolvedValue([row('s1', { deadline })] as never);
-        renderPage();
-        await screen.findByText('GreenVolt Pvt Ltd');
-        expect(processService.officeCalendar).not.toHaveBeenCalled();
-      });
     });
 
     describe('deadlines on', () => {
