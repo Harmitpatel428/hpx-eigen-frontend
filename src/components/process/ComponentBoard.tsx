@@ -1,5 +1,5 @@
 /** Process > Cases, My components and Tracking: one line for each component, so none hides behind its company. */
-import { lazy, memo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, lazy, memo, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Search, X } from 'lucide-react';
 import { Later } from '../../loading/Later';
@@ -28,7 +28,7 @@ export function useBoard(ask: Ask, mine: boolean, caseId: string | undefined, en
   });
 }
 
-const GROUPS = ['Overdue', 'Due in 7 days', 'Nobody assigned', 'Needs dates', 'Waiting for the case', 'On track', 'Completed'];
+const GROUPS = ['Overdue', 'Due in 7 days', 'Nobody assigned', 'Needs dates', 'Waiting for the case', 'On track', 'Completed', 'All components done, case still open'];
 /** Why nobody can work on it yet. */
 const WAITS: Record<string, string> = { PENDING_PROCESS_REVIEW: 'Case not accepted yet', RETURNED_TO_DOCUMENTATION: 'With Documentation' };
 const works = (r: BoardPart) => r.case.status === 'TRANSFERRED_TO_PROCESS' && r.case.state === 'ACCEPTED' && r.processStatus !== 'COMPLETED';
@@ -63,8 +63,8 @@ const Line = memo(function Line({ r, mine, canAssign, act }: { r: BoardPart | Bo
       </div>
       <DueLine show="cells" waits={r.group === 4 ? waits : undefined} part={{ processStatus: part?.processStatus, deadline: part?.deadline, result: part?.result, closed: r.case.state === 'COMPLETED', assigned: !part || !!who }} setsDates={canAssign} />
       <div className="c-act cs-acts">
-        {!on || !part ? r.group === 4 && !mine && button('case', 'Open case')
-          : !who && canAssign ? button('assign', 'Assign')
+        {!on || !part ? (r.group === 4 || r.group === 7) && !mine ? button('case', 'Open case') : r.case.state === 'COMPLETED' && <span className="cs-small">Case completed</span>
+          : (!who || who.left) && canAssign ? button('assign', who ? 'Reassign' : 'Assign')
           : !part.deadline && canAssign ? button('dates', 'Set dates')
           : part.canChangeStatus ? button('change', 'Change status')
           : part.processStatus === 'NOT_STARTED' && <ActionButton selectionId={part.selectionId} action="start" name={name} />}
@@ -111,6 +111,9 @@ export function ComponentBoard({ of: { data, isLoading, isPlaceholderData, error
       {!!board?.filters.length && <button type="button" className="ct-link" onClick={() => setFilters({ what: 'arrange' })}>Edit filters</button>}
     </div>
   );
+  // Deleted in another window: the list then shows what is asked for without it.
+  const gone = !!board && !isPlaceholderData && !!ask.filterId && !own;
+  useEffect(() => { if (gone) onAsk({ ...ask, filterId: undefined, page: 1 }); }); // runs once: the new question has no filter
   const what = mine ? 'company or component' : 'company, component or person';
 
   let list: ReactNode;
@@ -158,7 +161,7 @@ export function ComponentBoard({ of: { data, isLoading, isPlaceholderData, error
 
   return (
     <>
-      {tracking && <p className="ct-back"><button type="button" className="btn btn-secondary" onClick={clear}>‹ Back to tracking</button></p>}
+      {tracking && <p className="ct-back"><button type="button" className="btn btn-secondary" autoFocus onClick={clear}>‹ Back to tracking</button></p>}
       <div className="sh-tools ct-tools">
         <div className="sh-search"><Search size={14} /><DebouncedSearch key={typed} label={`Search ${what}`} placeholder={`Search ${what}…`} initial={ask.search} onSearch={search} /></div>
         <label>Sort

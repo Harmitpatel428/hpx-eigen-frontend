@@ -1,7 +1,7 @@
 /** Process with one line for each component: Cases, My components, Tracking, own filters, and what stands on the whole case. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProcessQueuePage } from './ProcessQueuePage';
 import { ProcessComponents } from '../components/dashboard/ProcessComponents';
@@ -38,6 +38,7 @@ const FILTERS = [{ id: 'f1', name: 'Harmit', words: ['interest', 'pcc'], picks: 
 const board = (over: object = {}) => ({ rows: ROWS, total: ROWS.length, components: 6, cases: 3, groups: { 0: 1, 1: 1, 2: 1, 3: 1, 4: 2, 6: 1 }, page: 1, pageSize: 50, counts: COUNTS, filters: FILTERS, ...over }) as unknown as Board;
 
 const Url = () => <i data-testid="url">{useLocation().pathname + useLocation().search}</i>;
+const Back = () => { const go = useNavigate(); return <a onClick={() => go(-1)}>go back</a>; };
 const open = (url = '/process', page = <ProcessQueuePage />) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[url]}>{page}<Url /></MemoryRouter></QueryClientProvider>);
 const lines = () => screen.getAllByTestId('board-row'), line = (name: string) => lines().find(l => l.textContent!.includes(name))!;
 const asked = () => bs.board.mock.lastCall![0] as BoardParams;
@@ -73,6 +74,17 @@ describe('Cases', () => {
     expect(step('Duty')[1]).toBe('Set dates: Duty, The Mafia Steel');
     expect(step('Waiting')).toEqual(['Open case: Waiting, Example Packaging']); expect(step('Old')).toEqual([]);
     expect(screen.queryByRole('button', { name: /complete/i, hidden: false })?.textContent ?? '').not.toMatch(/^Complete$/);
+  });
+  it('a case with nothing left to do, but not completed, says so; work of somebody who left is given to another', async () => {
+    bs.board.mockResolvedValue(board({ groups: { 2: 1, 6: 1, 7: 1 }, rows: [part('Left', 2, { deadline: null, assignee: { id: 'u5', name: 'Gone Person', left: true } }), part('Ready', 7, { processStatus: 'COMPLETED', canChangeStatus: undefined }), part('Shut', 6, { processStatus: 'COMPLETED', canChangeStatus: undefined }, { state: 'COMPLETED' })] }));
+    open(); await screen.findByText('Ready'); expect(screen.getByRole('heading', { name: /^All components done, case still open/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open case: Ready, The Mafia Steel' })).toBeTruthy(); expect(line('Shut').textContent).toContain('Case completed');
+    expect(line('Left').textContent).toContain('Needs reassignment'); expect(screen.getByRole('button', { name: 'Reassign: Left, The Mafia Steel' })).toBeTruthy();
+  });
+  it('a filter deleted in another window lets go of the list', async () => {
+    let left = FILTERS; bs.board.mockImplementation(async p => (p.filterId && !left.length ? board({ rows: [], total: 0, components: 0, cases: 0, filters: left }) : board({ filters: left })));
+    open(); await screen.findByText('Interest'); press(/^Harmit/); await waitFor(() => expect(asked().filterId).toBe('f1')); left = [];
+    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'company' } }); await waitFor(() => expect(asked()).toMatchObject({ sort: 'company' })); await waitFor(() => expect(asked().filterId).toBeUndefined()); await screen.findByText('Interest');
   });
   it('without the right to assign, no line offers it', async () => {
     granted = ['process:view', 'process:case:view-all'];
@@ -178,9 +190,16 @@ describe('Tracking', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ravi Kumar, Overdue: 1. Show them' })); await waitFor(() => expect(asked()).toMatchObject({ state: 'late', person: 'u2' }));
     await screen.findByText(/for Overdue \+ Ravi Kumar/); press(/Back to tracking/);
     fireEvent.click(await screen.findByRole('button', { name: 'Nobody assigned, Open: 1. Show them' })); await waitFor(() => expect(asked()).toMatchObject({ state: 'open', person: 'none' }));
-    press(/Back to tracking/); fireEvent.click(await screen.findByRole('button', { name: 'By component' }));
+    press(/Back to tracking/); await screen.findByText('Employee'); expect(document.activeElement?.textContent).toBe('By employee'); press('By component');
     press('Interest, MSME Policy, Unassigned: 1. Show them'); await waitFor(() => expect(asked()).toMatchObject({ state: 'nobody', componentId: 'c-Interest' }));
     expect(screen.queryByText('My filters')).toBeNull();
+  });
+  it('the list behind a number is a place of its own: back returns to the same figures', async () => {
+    bs.tracking.mockResolvedValue(T as never); render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/process']}><ProcessQueuePage /><Url /><Back /></MemoryRouter></QueryClientProvider>);
+    await screen.findByText('Interest'); fireEvent.click(screen.getByRole('tab', { name: 'Tracking' })); fireEvent.click(await screen.findByRole('button', { name: 'By component' }));
+    press('Interest, MSME Policy, Overdue: 1. Show them'); await waitFor(() => expect(screen.getByTestId('url').textContent).toBe('/process?view=tracking&state=late')); expect(document.activeElement?.textContent).toMatch(/Back to tracking/);
+    fireEvent.click(screen.getByText('go back')); await screen.findByRole('button', { name: 'Interest, MSME Policy, Overdue: 1. Show them' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Cases' })); await waitFor(() => expect(screen.getByTestId('url').textContent).toBe('/process'));
   });
   it('a link from the Overview opens the list; a failed one says so', async () => {
     open('/process?view=tracking&state=blocked'); await screen.findByText('Interest'); expect(asked()).toMatchObject({ state: 'blocked' }); cleanup();

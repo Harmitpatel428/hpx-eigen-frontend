@@ -1,5 +1,4 @@
 /** Process > Tracking: how the work stands, by employee and by component. Every number opens its lines. */
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { EmptyState, LoadingRows, NotLoaded } from '../EmptyState';
 import { boardKeys, boardService, type BoardCounts, type BoardState } from '../../services/component-board.service';
@@ -7,10 +6,11 @@ import { STATE_LABELS, type Ask } from './ask';
 import './process-tracking.css';
 
 const COLUMNS = ['open', 'late', 'week', 'undated', 'nobody', 'blocked', 'recent'] as const satisfies BoardState[];
-type Show = Pick<Ask, 'state' | 'who' | 'part'>;
+export type Show = Pick<Ask, 'state' | 'who' | 'part'>;
+export type By = 'people' | 'components';
 
-export function ProcessTracking({ onShow }: { onShow: (s: Show) => void }) {
-  const [by, setBy] = useState<'people' | 'components'>('people'), people = by === 'people';
+export function ProcessTracking({ by, onBy, back, onShow }: { by: By; onBy: (b: By) => void; /** Somebody comes back from a list: the keyboard goes on from here. */ back: boolean; onShow: (s: Show) => void }) {
+  const people = by === 'people';
   const { data, isLoading, error, refetch } = useQuery({ queryKey: boardKeys.tracking(), queryFn: () => boardService.tracking(), staleTime: 15_000 });
   const t = data && !data.oldLists ? data : undefined, columns = COLUMNS.filter(k => !people || k !== 'nobody');
   const cells = (row: BoardCounts, name: string, show: Show) => columns.map(k => (
@@ -19,7 +19,7 @@ export function ProcessTracking({ onShow }: { onShow: (s: Show) => void }) {
   return (
     <>
       <div className="ct-switch" role="group" aria-label="Show by">
-        {([['people', 'By employee'], ['components', 'By component']] as const).map(([k, label]) => <button key={k} type="button" aria-pressed={by === k} onClick={() => setBy(k)}>{label}</button>)}
+        {([['people', 'By employee'], ['components', 'By component']] as const).map(([k, label]) => <button key={k} type="button" autoFocus={back && by === k} aria-pressed={by === k} onClick={() => onBy(k)}>{label}</button>)}
       </div>
       {isLoading ? <LoadingRows rows={6} height={44} /> : !t ? <NotLoaded what="figures" error={error} again={() => void refetch()} />
         : !t.total.n ? <EmptyState title="Nothing to track yet">Figures appear when Documentation hands a case over to Process.</EmptyState> : <>

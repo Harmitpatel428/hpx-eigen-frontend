@@ -1,5 +1,5 @@
 import React, { lazy, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { useDueLink } from '../components/activities/dueLink';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '../components/notifications/notify';
@@ -14,10 +14,10 @@ import { Later } from '../loading/Later';
 import { OpenComponentsModal } from '../components/process/OpenComponentsModal';
 import { ComponentBoard, useBoard } from '../components/process/ComponentBoard';
 import { ALL, bucketOf, stateOf, type Ask } from '../components/process/ask';
+import type { By, Show } from '../components/process/ProcessTracking';
 import { ComponentPanel, OldCases, OldMine, ProcessCaseDetailPanel, ReturnToDocumentationDialog, loadPanels } from '../components/process/panels';
 import { UUID_RE, type CaseActions } from '../components/process/caseStatus';
 import { plural, todayInIndia } from '../domain/due';
-import { days } from '../domain/deadline';
 import { ProcessActivitiesPanel } from '../components/process/ProcessActivitiesPanel';
 import { processService, processKeys, invalidateComponentData } from '../services/process.service';
 import type { BoardCounts } from '../services/component-board.service';
@@ -47,14 +47,29 @@ export const ProcessQueuePage: React.FC = () => {
   const engineQ = useCaseEngineSettings();
   const engineOff = !engineQ.isLoading && !engineQ.data?.caseOperationsEngineEnabled;
   const componentId = params.get('component');
-  const dropParam = (key: string) => setParams(prev => { const n = new URLSearchParams(prev); n.delete(key); return n; }, { replace: true });
+  const { state: here } = useLocation(); // whose number was pressed under Tracking; it stays with the page's place in the history
+  const dropParam = (key: string) => setParams(prev => { const n = new URLSearchParams(prev); n.delete(key); return n; }, { replace: true, state: here });
   const closeComponent = () => dropParam('component');
-  const openComponent = (id: string) => setParams(prev => { const n = new URLSearchParams(prev); n.set('component', id); return n; });
+  const openComponent = (id: string) => setParams(prev => { const n = new URLSearchParams(prev); n.set('component', id); return n; }, { state: here });
   // Each tab keeps what it was asked for. ?status= and ?state= come from the Overview; an unknown value means no filter.
   const [asks, setAsks] = useState<Record<'cases' | 'tracking' | 'components', Ask>>(() => {
     const status = params.get('status'), asked = { ...ALL, state: stateOf(status) };
-    return { cases: { ...asked, bucket: bucketOf(status) }, components: asked, tracking: { ...ALL, state: stateOf(params.get('state')) } };
+    return { cases: { ...asked, bucket: bucketOf(status) }, components: asked, tracking: { ...ALL, ...(here as { show?: Show } | null)?.show, state: stateOf(params.get('state')) } };
   });
+  // The list behind a number of Tracking is a place of its own: Back returns to the figures, and a reload keeps it.
+  const [by, setBy] = useState<By>('people'), [back, setBack] = useState(false);
+  const place = JSON.stringify([params.get('view'), params.get('state'), (here as { show?: Show } | null)?.show]), [was, setWas] = useState(place);
+  if (place !== was) {
+    const [to, state, show] = JSON.parse(place) as [string | null, string | null, Show | undefined];
+    setWas(place); setBack(!state && !!JSON.parse(was)[1]); setAsks(a => ({ ...a, tracking: { ...ALL, ...show, state: stateOf(state) } }));
+    if (to === 'tracking') setView('tracking');
+  }
+  const goTracking = (show?: Show, replace = false) => setParams(prev => { const n = new URLSearchParams(prev); n.set('view', 'tracking'); if (show?.state) n.set('state', show.state); else n.delete('state'); return n; }, { replace, state: show && { show } });
+  const goTo = (v: ProcessView) => { // the address follows the tab
+    setView(v);
+    if (v === 'tracking') goTracking(undefined, true);
+    else if (params.has('view')) setParams(prev => { const n = new URLSearchParams(prev); n.delete('view'); n.delete('state'); return n; }, { replace: true });
+  };
   const [openCase, setOpenCase] = useState<{ id: string; tab?: DetailTab; link: number } | null>(null);
   const setSelectedCaseId = (id: string | null, tab?: DetailTab) => setOpenCase(prev => id === null ? null : { id, tab, link: prev?.link ?? 0 });
 
@@ -172,7 +187,7 @@ export const ProcessQueuePage: React.FC = () => {
 
   return (
     <div className="dept-page sh-two">
-      <DepartmentHeader title="Process" tabs={viewAll ? tabs : []} dots={toDecide ? { deadlines: 'needs a decision' } : undefined} view={view} onView={(v, openOn) => { setOpenOn(openOn); setView(v); }}
+      <DepartmentHeader title="Process" tabs={viewAll ? tabs : []} dots={toDecide ? { deadlines: 'needs a decision' } : undefined} view={view} onView={(v, openOn) => { setOpenOn(openOn); goTo(v); }}
         slotRef={setButtonSlot} work={work} taskWord="task"
         hideWork={view === 'deadlines' || view === 'tracking'}
         facts={view === 'deadlines' ? check ? [
@@ -206,9 +221,9 @@ export const ProcessQueuePage: React.FC = () => {
         <Later wait={<LoadingRows rows={8} height={34} />}><OldCases queue={queueQ} counts={counts} report={report} bucket={asks.cases.bucket} search={asks.cases.search} onOpen={id => setSelectedCaseId(id)} can={can}
           onBucket={bucket => setAsks(was => ({ ...was, cases: { ...was.cases, bucket } }))} onSearch={search => setAsks(was => (was.cases.search === search ? was : { ...was, cases: { ...was.cases, search } }))} /></Later>
       ) : view === 'tracking' && !asks.tracking.state ? (
-        <Later wait={<LoadingRows rows={6} height={44} />}><ProcessTracking onShow={s => setAsk('tracking')({ ...ALL, ...s })} /></Later>
+        <Later wait={<LoadingRows rows={6} height={44} />}><ProcessTracking by={by} onBy={setBy} back={back} onShow={goTracking} /></Later>
       ) : (
-        <ComponentBoard key={view} of={boardQ} ask={asks[list]} onAsk={setAsk(list)} tracking={view === 'tracking' ? () => setAsk('tracking')(ALL) : undefined} canAssign={canAssign} cases={counts} report={report}
+        <ComponentBoard key={view} of={boardQ} ask={asks[list]} onAsk={setAsk(list)} tracking={view === 'tracking' ? () => goTracking() : undefined} canAssign={canAssign} cases={counts} report={report}
           onOpenCase={id => setSelectedCaseId(id, 'components')} onOpenComponent={openComponent} />
       )}
 

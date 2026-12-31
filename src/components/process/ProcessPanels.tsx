@@ -6,7 +6,6 @@ import { X, Building2, User, Phone, Mail, ArrowRight, FileText, Clock, UserCheck
 import { toast } from '../notifications/notify';
 import { useAuth } from '../../auth/context/AuthContext';
 import { Modal } from '../Modal';
-import { ContextPanel } from '../layout/ContextPanel';
 import { AssigneeSelectModal } from './AssigneeSelectModal';
 import { PolicyComponentList, ComponentStatusChip } from './PolicyComponentList';
 import { CaseDocumentsList, DocStatusChip, FileActions } from './CaseDocumentsList';
@@ -20,7 +19,6 @@ import { Later } from '../../loading/Later';
 import { ClosingWindow, type ClosingStep } from './ClosingWindow';
 import { NextStepForm } from './NextStepForm';
 import { CasePart, ComponentTop, useStatusWindow } from './ComponentWork';
-import { type Ask } from './ask';
 import { AcceptButton, CaseBadge, Unavailable } from './CaseBits';
 import { CASE_STATUS_META, UUID_RE, assignedName, onSaveError, type CaseActions } from './caseStatus';
 import { ComponentHistory } from './StatusWindow';
@@ -540,6 +538,7 @@ export function ProcessCaseDetailPanel({ caseId, initialTab = 'overview', onClos
             setShowAssign(false);
             qc.invalidateQueries({ queryKey: processKeys.case(caseId) });
             qc.invalidateQueries({ queryKey: ['process-cases'] });
+            qc.invalidateQueries({ queryKey: ['process-board'] });
           }}
         />
       )}
