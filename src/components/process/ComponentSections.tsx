@@ -1,6 +1,6 @@
 /** The lines of a list of components, in one block for each section. Its heading stays in sight, folds the block, and leads to the others. */
 import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { AlarmClock, CalendarDays, CalendarPlus, CheckCircle2, ChevronDown, CircleAlert, Flag, Hourglass, UserPlus } from 'lucide-react';
+import { AlarmClock, CalendarDays, CalendarPlus, CheckCircle2, ChevronDown, CircleAlert, Flag, Hourglass, UserRoundPlus } from 'lucide-react';
 import { LoadingRows } from '../EmptyState';
 import type { Board, BoardCase, BoardPart } from '../../services/component-board.service';
 import { plural } from '../../domain/due';
@@ -10,7 +10,7 @@ import { sectionsOf } from './sections';
 
 /** The name, its icon, and a shorter name for the way to it. */
 const GROUPS: [string, typeof AlarmClock, string?][] = [
-  ['Overdue', CircleAlert], ['Due in 7 days', AlarmClock], ['Nobody assigned', UserPlus], ['Needs dates', CalendarPlus], ['Waiting for the case', Hourglass], ['On track', CalendarDays], ['Completed', CheckCircle2],
+  ['Overdue', CircleAlert], ['Due in 7 days', AlarmClock], ['Nobody assigned', UserRoundPlus], ['Needs dates', CalendarPlus], ['Waiting for the case', Hourglass], ['On track', CalendarDays], ['Completed', CheckCircle2],
   ['All components done, case still open', Flag, 'All components done'],
 ];
 /** Why nobody can work on it yet. */
