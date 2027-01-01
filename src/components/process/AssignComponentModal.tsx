@@ -61,5 +61,5 @@ export function AssignComponentModal({ part, deadline, was, cal, draft: kept, on
         ))}
     </AssigneeSelectModal>
   );
-  return cal ? people() : <AskTwoDates title={part.name} was={was} onClose={onClose}>{people}</AskTwoDates>;
+  return cal ? people() : <AskTwoDates title={re ? 'Reassign component' : 'Assign component'} about={`${part.name} · ${part.policyName}`} was={was} onClose={onClose}>{people}</AskTwoDates>;
 }

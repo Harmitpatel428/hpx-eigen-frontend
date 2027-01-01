@@ -7,7 +7,7 @@ export type Bucket = keyof ProcessCounts;
 /** Where a component stands. The list and every figure mean the same by it. */
 export type BoardState = 'open' | 'late' | 'today' | 'week' | 'undated' | 'nobody' | 'blocked' | 'done' | 'recent' | 'not-started' | 'in-progress';
 export type BoardSort = 'urgent' | 'company' | 'person' | 'newest';
-export interface BoardParams { mine?: 1; bucket?: Bucket; state?: BoardState; filterId?: string; /** An id, or 'none' for nobody. */ person?: string; componentId?: string; caseId?: string; search?: string; sort?: BoardSort; page?: number; pageSize?: number }
+export interface BoardParams { mine?: 1; bucket?: Bucket; state?: BoardState; filterId?: string; /** An id, or 'none' for nobody. */ person?: string; componentId?: string; caseId?: string; search?: string; sort?: BoardSort; page?: number; pageSize?: number; /** Groups to count but not list, as in '4,6'. */ folded?: string }
 interface Named { id: string; name: string; /** Can no longer be given components. */ left?: true }
 interface BoardLine { /** 0 overdue, 1 due in 7 days, 2 nobody, 3 without dates, 4 waits for the case, 5 on track, 6 over, 7 over while its case, with nothing left to do, is not completed. */ group: number; case: { id: string; caseNumber: string | null; company: string | null; contact: string; status: string; state: string } }
 /** A case without components has a line too, with the owner of the case. */

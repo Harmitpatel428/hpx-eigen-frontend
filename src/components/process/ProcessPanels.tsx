@@ -85,7 +85,7 @@ export function ReturnToDocumentationDialog({
         <textarea id="process-return-note" className="input" rows={3} style={{ width: '100%', resize: 'vertical' }}
           value={note} onChange={e => setNote(e.target.value)} placeholder="Describe the issue…" />
       </div>
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
         <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
         <button type="button" className="btn"
           style={{

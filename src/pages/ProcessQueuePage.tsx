@@ -13,7 +13,8 @@ import { useCaseEngineSettings } from '../hooks/useCaseFields';
 import { Later } from '../loading/Later';
 import { OpenComponentsModal } from '../components/process/OpenComponentsModal';
 import { ComponentBoard, useBoard } from '../components/process/ComponentBoard';
-import { ALL, bucketOf, stateOf, type Ask } from '../components/process/ask';
+import { ALL, bucketOf, isNarrowed, stateOf, type Ask } from '../components/process/ask';
+import { useFolded } from '../components/process/sections';
 import type { By, Show } from '../components/process/ProcessTracking';
 import { ComponentPanel, OldCases, OldMine, ProcessCaseDetailPanel, ReturnToDocumentationDialog, loadPanels } from '../components/process/panels';
 import { UUID_RE, type CaseActions } from '../components/process/caseStatus';
@@ -35,7 +36,7 @@ const OLD_LISTS = 'hpx-process-old-lists';
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export const ProcessQueuePage: React.FC = () => {
-  const { permissions } = useAuth();
+  const { permissions, user } = useAuth();
   const qc = useQueryClient();
   const [returning, setReturning] = useState<DocCase | null>(null);
   const viewAll = permissions.can('process:case:view-all'), canAssign = permissions.can('process:assign');
@@ -87,7 +88,10 @@ export const ProcessQueuePage: React.FC = () => {
   const wanted: ProcessView = viewAll ? chosenView : 'components';
   const list = wanted === 'components' ? 'components' : wanted === 'tracking' && asks.tracking.state ? 'tracking' : 'cases';
   const narrowed = !viewAll && linkedCaseId !== null, linkOk = !narrowed || UUID_RE.test(linkedCaseId);
-  const boardQ = useBoard(asks[list], list === 'components', narrowed && linkOk ? linkedCaseId : undefined, !engineOff && linkOk);
+  // Folded sections are remembered on the whole list only: a filter, a search or a number of Tracking opens with everything it finds.
+  const { page: _page, sort: _sort, ...question } = asks[list];
+  const [folded, setFolded] = useFolded(user?.id, list, isNarrowed(asks[list]) || narrowed ? JSON.stringify([list, question, linkedCaseId]) : undefined);
+  const boardQ = useBoard(asks[list], list === 'components', narrowed && linkOk ? linkedCaseId : undefined, folded, !engineOff && linkOk);
   const board = boardQ.data && !boardQ.data.oldLists ? boardQ.data : undefined;
   const old = engineOff || !!boardQ.data?.oldLists;
   const [wasOld] = useState(() => localStorage.getItem(OLD_LISTS) === '1'), answered = old || !!board;
@@ -183,6 +187,7 @@ export const ProcessQueuePage: React.FC = () => {
   const [whole, setWhole] = useState<BoardCounts>();
   if (viewAll && board && list !== 'components' && board.counts !== whole) setWhole(board.counts);
   const n = viewAll ? whole : board?.counts, late = !!n?.late && <span key="parts-late" className="sh-late">{n.late} overdue</span>;
+  const sections = { folded, onShow: (next: number[], page: number) => { setFolded(next); setAsks(was => ({ ...was, [list]: { ...was[list], page } })); } };
   const setAsk = (key: keyof typeof asks) => (a: Ask) => setAsks(was => ({ ...was, [key]: a }));
 
   return (
@@ -215,7 +220,7 @@ export const ProcessQueuePage: React.FC = () => {
         engineOff
           ? <EmptyState title="Component work isn't enabled for this organization" />
           : old ? <Later wait={<LoadingRows rows={5} />}><OldMine caseId={viewAll ? null : linkedCaseId} onClearCase={() => dropParam('caseId')} onOpen={openComponent} /></Later>
-          : <ComponentBoard key="mine" mine of={boardQ} ask={asks.components} onAsk={setAsk('components')} canAssign={canAssign} link={narrowed ? { caseId: linkedCaseId, onClear: () => dropParam('caseId') } : undefined}
+          : <ComponentBoard key="mine" mine of={boardQ} ask={asks.components} onAsk={setAsk('components')} {...sections} canAssign={canAssign} link={narrowed ? { caseId: linkedCaseId, onClear: () => dropParam('caseId') } : undefined}
               onOpenCase={viewAll ? id => setSelectedCaseId(id, 'components') : undefined} onOpenComponent={openComponent} />
       ) : old ? (
         <Later wait={<LoadingRows rows={8} height={34} />}><OldCases queue={queueQ} counts={counts} report={report} bucket={asks.cases.bucket} search={asks.cases.search} onOpen={id => setSelectedCaseId(id)} can={can}
@@ -223,7 +228,7 @@ export const ProcessQueuePage: React.FC = () => {
       ) : view === 'tracking' && !asks.tracking.state ? (
         <Later wait={<LoadingRows rows={6} height={44} />}><ProcessTracking by={by} onBy={setBy} back={back} onShow={goTracking} /></Later>
       ) : (
-        <ComponentBoard key={view} of={boardQ} ask={asks[list]} onAsk={setAsk(list)} tracking={view === 'tracking' ? () => goTracking() : undefined} canAssign={canAssign} cases={counts} report={report}
+        <ComponentBoard key={view} of={boardQ} ask={asks[list]} onAsk={setAsk(list)} {...sections} tracking={view === 'tracking' ? () => goTracking() : undefined} canAssign={canAssign} cases={counts} report={report}
           onOpenCase={id => setSelectedCaseId(id, 'components')} onOpenComponent={openComponent} />
       )}
 

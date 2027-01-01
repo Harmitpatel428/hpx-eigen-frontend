@@ -35,7 +35,7 @@ const ROWS = [
 ];
 const COUNTS = { n: 6, notOver: 5, waiting: 1, open: 4, late: 1, today: 0, week: 1, undated: 1, nobody: 1, blocked: 1, done: 1, recent: 1 };
 const FILTERS = [{ id: 'f1', name: 'Harmit', words: ['interest', 'pcc'], picks: [], count: 2 }, { id: 'f2', name: 'Duty', words: [], picks: [], count: 1 }];
-const board = (over: object = {}) => ({ rows: ROWS, total: ROWS.length, components: 6, cases: 3, groups: { 0: 1, 1: 1, 2: 1, 3: 1, 4: 2, 6: 1 }, page: 1, pageSize: 50, counts: COUNTS, filters: FILTERS, ...over }) as unknown as Board;
+const board = ({ rows = ROWS, ...over }: { rows?: { group: number }[] } & Record<string, unknown> = {}) => ({ rows, total: rows.length, components: 6, cases: 3, groups: rows.reduce<Record<string, number>>((n, r) => ({ ...n, [r.group]: (n[r.group] ?? 0) + 1 }), {}), page: 1, pageSize: 50, counts: COUNTS, filters: FILTERS, ...over }) as unknown as Board;
 
 const Url = () => <i data-testid="url">{useLocation().pathname + useLocation().search}</i>;
 const Back = () => { const go = useNavigate(); return <a onClick={() => go(-1)}>go back</a>; };
@@ -59,10 +59,10 @@ describe('Cases', () => {
     for (const t of ['The Mafia Steel', 'Ravi Kumar', 'Query Raised', '4 days late', 'Proposed', 'Actual']) expect(line('Interest').textContent).toContain(t);
     for (const t of ['Bhargav', 'HPX-1', 'MSME Policy', 'Papers']) expect(document.querySelector('.ct-box')!.textContent).not.toContain(t); // in the component, one press away
     expect(line('EDE').textContent).toContain('Priya Nair'); expect(line('EDE').textContent).toContain('1 paper blocked'); expect(line('EDE').textContent).toContain('5 days left');
-    expect(line('PCC').textContent).toBe('PCCThe Mafia SteelAssign'); // said once: no "Nobody", "Assign somebody first" or "Not set" beside it
+    expect(line('PCC').textContent).toBe('PCCThe Mafia Steel–––Assign'); // said once: no "Nobody", "Assign somebody first" or "Not set" beside it
     expect(line('Waiting').textContent).toContain('Case not accepted yet'); expect(line('Old').textContent).toContain('Completed, 2 days late');
     expect(line('Demo Foods').textContent).toContain('No components on this case'); expect(line('Demo Foods').textContent).toContain('Case owner: Meera Iyer');
-    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Overdue1', 'Due in 7 days1', 'Nobody assigned1', 'Needs dates1', 'Waiting for the case2', 'Completed1']);
+    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Overdue 1', 'Due in 7 days 1', 'Nobody assigned 1', 'Needs dates 1', 'Waiting for the case 2', 'Completed 1']);
     expect(screen.getByText(/in/, { selector: '.ct-found span' }).textContent).toBe('6 components in 3 cases');
     await waitFor(() => expect(screen.getByTestId('department-summary').textContent).toBe('3 cases · 1 incoming · 6 components · 1 overdue · 0 tasks overdue · 0 due today'));
     expect(ps.listCases).not.toHaveBeenCalled();
@@ -70,23 +70,23 @@ describe('Cases', () => {
   it('a line offers one step for its own component, and nothing that ends the whole case', async () => {
     open(); await screen.findByText('Interest');
     const step = (n: string) => within(line(n)).getAllByRole('button').map(b => b.getAttribute('aria-label')).filter(Boolean);
-    expect(step('Interest')).toEqual(['Reassign Interest, The Mafia Steel, now with Ravi Kumar', 'Change status: Interest, The Mafia Steel, now Query Raised']);
+    expect(step('Interest')).toEqual(['Reassign Interest, The Mafia Steel, now with Ravi Kumar', 'Change status: Interest, The Mafia Steel, now Query Raised', 'Update status: Interest, The Mafia Steel']);
     expect(step('PCC')).toEqual(['Assign: PCC, The Mafia Steel']);
-    expect(step('Duty')[1]).toBe('Set dates: Duty, The Mafia Steel');
+    expect(step('Duty').at(-1)).toBe('Set dates: Duty, The Mafia Steel');
     expect(step('Waiting')).toEqual(['Open case: Waiting, Example Packaging']); expect(step('Old')).toEqual([]);
-    expect(screen.queryByRole('button', { name: /complete/i, hidden: false })?.textContent ?? '').not.toMatch(/^Complete$/);
+    expect(screen.queryByRole('button', { name: /^Complete(?!d)/ })).toBeNull();
   });
   it('a case with nothing left to do, but not completed, says so; work of somebody who left is given to another', async () => {
-    bs.board.mockResolvedValue(board({ groups: { 2: 1, 6: 1, 7: 1 }, rows: [part('Left', 2, { deadline: null, assignee: { id: 'u5', name: 'Gone Person', left: true } }), part('Ready', 7, { processStatus: 'COMPLETED', canChangeStatus: undefined }), part('Shut', 6, { processStatus: 'COMPLETED', canChangeStatus: undefined }, { state: 'COMPLETED' })] }));
+    bs.board.mockResolvedValue(board({ groups: { 2: 1, 6: 1, 7: 1 }, rows: [part('Left', 2, { deadline: null, status: null, assignee: { id: 'u5', name: 'Gone Person', left: true } }), part('Ready', 7, { processStatus: 'COMPLETED', canChangeStatus: undefined }), part('Shut', 6, { processStatus: 'COMPLETED', canChangeStatus: undefined }, { state: 'COMPLETED' })] }));
     open(); await screen.findByText('Ready'); expect(screen.getByRole('heading', { name: /^All components done, case still open/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open case: Ready, The Mafia Steel' })).toBeTruthy(); expect(line('Shut').textContent).toContain('Completed');
-    expect(line('Left').textContent).toContain('Gone Person has left'); expect(screen.getByRole('button', { name: 'Reassign: Left, The Mafia Steel' })).toBeTruthy();
+    expect(line('Left').textContent).toContain('Gone Person has left'); expect(line('Left').textContent).not.toContain('Not set'); expect(screen.getByRole('button', { name: 'Reassign: Left, The Mafia Steel' })).toBeTruthy();
   });
   it('the policy stands only where a case has two components of one name; a claim says which cycle', async () => {
     bs.board.mockResolvedValue(board({ rows: [part('Test 1', 0, { selectionId: 'a', policyName: 'First Policy', status: { name: 'DIC/IC IN PROCESS', stage: 'CLAIM' }, claimCycle: 2 }), part('Test 1', 2, { selectionId: 'b', policyName: 'Second Policy', assignee: null, deadline: null, status: null }), part('Test 1', 5, { selectionId: 'c' }, { id: 'other', company: 'Other Co' }), part('Fresh', 5, { status: null })] }));
     open(); await screen.findByText('Fresh'); const [a, b, c, d] = lines().map(l => l.textContent!);
     expect(a).toContain('First Policy'); expect(a).toContain('Claim, cycle 2'); expect(b).toContain('Second Policy'); expect(c).not.toContain('MSME Policy'); expect(c).not.toContain('Claim');
-    expect(d).toContain('Choose status'); expect(d).not.toContain('Not set'); expect(screen.getByRole('button', { name: 'Choose status: Fresh, The Mafia Steel' })).toBeTruthy();
+    expect(d).toContain('No status yet'); expect(d).not.toContain('Not set'); expect(screen.getByRole('button', { name: 'Choose status: Fresh, The Mafia Steel. No status yet' })).toBeTruthy();
   });
   it('a filter deleted in another window lets go of the list', async () => {
     let left = FILTERS; bs.board.mockImplementation(async p => (p.filterId && !left.length ? board({ rows: [], total: 0, components: 0, cases: 0, filters: left }) : board({ filters: left })));
@@ -97,7 +97,7 @@ describe('Cases', () => {
     granted = ['process:view', 'process:case:view-all'];
     open(); await screen.findByText('Interest');
     expect(screen.queryByRole('button', { name: /^(Re)?[Aa]ssign|^Set dates/ })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Waiting for dates/ })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Waiting for dates/ })).toHaveLength(2); // the filter and the section have one name
   });
   it('reassigning from a line sends that component only', async () => {
     ps.listAssignees.mockResolvedValue([{ id: 'u3', firstName: 'Priya', lastName: 'Nair', email: 'p@x.y' }]); ps.assignComponent.mockResolvedValue({} as never);
@@ -143,22 +143,75 @@ describe('the keyboard keeps its place', () => {
   const frame = () => new Promise(r => requestAnimationFrame(() => r(0)));
   it('closing the Assign window goes back to the button that opened it', async () => {
     open(); await screen.findByText('Interest'); const button = screen.getByRole('button', { name: 'Assign: PCC, The Mafia Steel' }); button.focus(); fireEvent.click(button);
-    await screen.findByRole('dialog', { name: 'PCC' }); await frame(); expect(document.activeElement).toBe(screen.getByLabelText('Actual Date'));
+    await screen.findByRole('dialog', { name: 'Assign component' }); await frame(); expect(document.activeElement).toBe(screen.getByLabelText('Actual Date'));
     fireEvent.keyDown(document, { key: 'Escape' }); expect(screen.queryByRole('dialog')).toBeNull(); expect(document.activeElement).toBe(button);
   });
-  it.each([['stays on its line, on the name of the person', 'Reassign PCC, The Mafia Steel, now with Ravi Kumar'], ['goes to the top of the list when the line has left the page', undefined]])('after assigning, it %s', async (_, name) => {
+  it.each([['stays on its line', 'PCC', false], ['goes on with the next line when its own has moved out of sight', 'PCD', true], ['goes to the top of the list when the line has left the page', undefined, false]])('after assigning, it %s', async (_, name, away) => {
+    const two = [...ROWS, part('PCD', 2, { assignee: null, deadline: null, status: null })]; if (away) bs.board.mockResolvedValue(board({ rows: two }));
     ps.listAssignees.mockResolvedValue([{ id: 'u3', firstName: 'Priya', lastName: 'Nair', email: 'p@x.y' }]); ps.assignComponent.mockResolvedValue({} as never);
-    open(); await screen.findByText('Interest'); const button = screen.getByRole('button', { name: 'Assign: PCC, The Mafia Steel' }); button.focus(); fireEvent.click(button); await screen.findByRole('dialog', { name: 'PCC' });
+    open(); await screen.findByText('Interest'); const button = screen.getByRole('button', { name: 'Assign: PCC, The Mafia Steel' }); button.focus(); fireEvent.click(button); await screen.findByRole('dialog', { name: 'Assign component' });
     fireEvent.change(screen.getByLabelText('Actual Date'), { target: { value: day(9) } }); fireEvent.change(screen.getByLabelText('Proposed Date'), { target: { value: day(5) } }); press('Next');
     fireEvent.click(await screen.findByText('Priya Nair', { selector: '[role=dialog] *' }));
-    bs.board.mockResolvedValue(board({ rows: ROWS.flatMap(r => ('componentName' in r && r.componentName === 'PCC' ? name ? [part('PCC', 5)] : [] : [r])) })); fireEvent.click(screen.getAllByRole('button', { name: 'Assign' }).at(-1)!);
+    bs.board.mockResolvedValue(board({ rows: (away ? two : ROWS).flatMap(r => ('componentName' in r && r.componentName === 'PCC' ? name ? [part('PCC', 5)] : [] : [r])) }));
+    const at = away && vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return { top: this.matches('[data-id="s-PCC"]') ? 9000 : 0, bottom: 9040 } as DOMRect; }); fireEvent.click(screen.getAllByRole('button', { name: 'Assign' }).at(-1)!);
     await waitFor(() => expect(document.activeElement).toBe(name ? screen.getByRole('button', { name }) : screen.getByRole('region', { name: 'Components' })));
+    if (at) at.mockRestore();
   });
   it('another page starts at the top of the list', async () => {
     bs.board.mockImplementation(async p => board({ total: 120, page: p.page })); open(); await screen.findByText('Interest');
     const next = screen.getByRole('button', { name: 'Next' }); next.focus(); fireEvent.click(next); await screen.findByText(/Rows 51 to 57 of 120/);
     expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Components' }));
   });
+});
+
+describe('sections', () => {
+  const head = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name} \\d+$`) }), KEY = 'hpx-process-folded:u1:cases', SIZES = { 0: 1, 1: 1, 2: 20, 3: 39, 4: 2, 6: 1 };
+  /** As the server answers: folded lines are left out, every figure stays. */
+  const serve = (groups: Record<string, number>) => bs.board.mockImplementation(async p => {
+    const shut = (p.folded ?? '').split(',').filter(Boolean).map(Number), all = [0, 1, 2, 3, 4, 7, 5, 6].flatMap(g => (shut.includes(g) ? [] : Array.from({ length: groups[g] ?? 0 }, (_, i) => part(`G${g}-${i}`, g)))), total = Object.values(groups).reduce((a, b) => a + b, 0);
+    return board({ rows: all.slice((p.page! - 1) * 50, p.page! * 50), groups, total, components: total, page: p.page });
+  });
+  it('a heading is a button that says whether it is open, and its count is the whole section', async () => {
+    serve(SIZES); open(); await screen.findByText('G0-0');
+    for (const h of screen.getAllByRole('heading', { level: 2 })) { const b = within(h).getByRole('button'); expect(b.getAttribute('aria-expanded')).toBe('true'); expect(document.getElementById(b.getAttribute('aria-controls')!)!.hidden).toBe(false); }
+    expect(head('Needs dates').textContent).toBe('Needs dates 39'); expect(screen.getByText('1 to 28 on this page')).toBeTruthy();
+    press('Next'); await screen.findByText('29 to 39 on this page'); expect(head('Needs dates').textContent).toBe('Needs dates 39');
+  });
+  it('folding keeps the count, asks for a full page without its lines, keeps the keyboard there, and is remembered for this person', async () => {
+    serve(SIZES); open(); await screen.findByText('G0-0'); head('Needs dates').focus(); fireEvent.click(head('Needs dates'));
+    await waitFor(() => expect(asked()).toMatchObject({ folded: '3', page: 1 })); await screen.findByText('G6-0'); expect(screen.queryByText('G3-0')).toBeNull();
+    expect(head('Needs dates').getAttribute('aria-expanded')).toBe('false'); expect(head('Needs dates').textContent).toBe('Needs dates 39'); expect(document.activeElement).toBe(head('Needs dates'));
+    expect(screen.getByText(/^Rows 1 to 25 of 25, 39 more in folded sections/)).toBeTruthy(); expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual([3]);
+    cleanup(); open(); await screen.findByText('G6-0'); expect(asked()).toMatchObject({ folded: '3' }); expect(screen.queryByText('G3-0')).toBeNull();
+    fireEvent.click(head('Needs dates')); await screen.findByText('G3-0'); expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual([]);
+  });
+  it('a section folded on the second page is found again where it begins', async () => {
+    serve(SIZES); open(); await screen.findByText('G0-0'); press('Next'); await screen.findByText('G3-38'); fireEvent.click(head('Needs dates'));
+    await waitFor(() => expect(asked()).toMatchObject({ folded: '3', page: 1 })); await screen.findByText('G2-0'); await waitFor(() => expect(document.activeElement).toBe(head('Needs dates')));
+  });
+  it('a filter, a search or a link never hides what it found behind a folded heading, and changes nothing of what is remembered', async () => {
+    localStorage.setItem(KEY, '[0,3]'); serve(SIZES); open(); await screen.findByText('G6-0'); expect(asked().folded).toBe('0,3');
+    press(/^Overdue/, 1); await waitFor(() => expect(asked()).toMatchObject({ state: 'late' })); expect(asked().folded).toBeUndefined(); await screen.findByText('G0-0');
+    fireEvent.click(head('Overdue')); await waitFor(() => expect(asked()).toMatchObject({ state: 'late', folded: '0' })); expect(localStorage.getItem(KEY)).toBe('[0,3]');
+    press('Clear'); await waitFor(() => expect(head('Needs dates').getAttribute('aria-expanded')).toBe('false')); expect(screen.queryByText('G0-0')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'company' } }); await waitFor(() => expect(asked()).toMatchObject({ sort: 'company' })); expect(asked().folded).toBeUndefined();
+  });
+  it.each(['{', '"x"', '[99,"a",null]', 'null'])('what is stored and unusable, %s, folds nothing', async v => { localStorage.setItem(KEY, v); serve(SIZES); open(); await screen.findByText('G0-0'); expect(asked().folded).toBeUndefined(); });
+  it('everything folded: the headings stay, and say so', async () => {
+    localStorage.setItem(KEY, '[0,1,2,3,4,6]'); serve(SIZES); open(); await screen.findByText(/^Every section is folded/); expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(6); fireEvent.click(head('Overdue')); await screen.findByText('G0-0');
+  });
+  it('the pinned heading leads to the others, also to one on another page', async () => {
+    const main = document.createElement('div'); main.className = 'app-main'; document.body.append(main); const into = vi.fn(); Element.prototype.scrollIntoView = into; let past = false;
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { const here = past && !!this.closest('.ct-sec[data-g="2"]'), bar = this.classList.contains('ct-bar'); return { top: bar && here ? 100 : 0, bottom: bar ? here ? 148 : 48 : 900 } as DOMRect; });
+    try {
+      serve(SIZES); render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/process']}><ProcessQueuePage /></MemoryRouter></QueryClientProvider>, { container: main }); await screen.findByText('G0-0'); expect(screen.queryByRole('navigation', { name: 'Go to section' })).toBeNull();
+      past = true; fireEvent.scroll(main); const nav = await screen.findByRole('navigation', { name: 'Go to section' });
+      expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Go to Overdue, 1', 'Go to Due in 7 days, 1', 'Go to Needs dates, 39', 'Go to Waiting for the case, 2', 'Go to Completed, 1']);
+      fireEvent.click(within(nav).getByRole('button', { name: 'Go to Needs dates, 39' })); await waitFor(() => expect(document.activeElement).toBe(head('Needs dates'))); expect(asked().page).toBe(1); expect(into).toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Go to Completed, 1' })); await screen.findByText('G6-0'); expect(asked().page).toBe(2); await waitFor(() => expect(document.activeElement).toBe(head('Completed')));
+    } finally { box.mockRestore(); delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; cleanup(); main.remove(); }
+  });
+  it('cases without components are explained, so that the sections add up', async () => { open(); expect(await screen.findByText('Rows 1 to 7 of 7. 6 components and 1 case without components')).toBeTruthy(); });
 });
 
 describe('the whole case, in its window', () => {
@@ -188,7 +241,7 @@ describe('My components, for staff', () => {
   it('asks for the own ones only, waits for dates instead of offering them, and shows the usual next step', async () => {
     open(); await screen.findByText('Interest');
     expect(asked()).toMatchObject({ mine: 1 }); expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toContain('Waiting for dates1');
+    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toContain('Waiting for dates 1');
     expect(line('Interest').textContent).toContain('Usual next: Query Replied'); expect(line('Interest').textContent).not.toContain('Ravi Kumar');
     expect(screen.queryByRole('button', { name: /^Set dates|^Assign/ })).toBeNull();
     for (const p of ['All open5', 'Overdue1', 'Due today0', 'Due in 7 days1', 'Waiting for dates1', 'Blocked1', 'Completed1']) expect(screen.getAllByRole('button').map(b => b.textContent)).toContain(p);
@@ -220,7 +273,7 @@ describe('Tracking', () => {
     await screen.findByText(/for Overdue \+ Ravi Kumar/); press(/Back to tracking/);
     fireEvent.click(await screen.findByRole('button', { name: 'Nobody assigned, Open: 1. Show them' })); await waitFor(() => expect(asked()).toMatchObject({ state: 'open', person: 'none' }));
     press(/Back to tracking/); await screen.findByText('Employee'); expect(document.activeElement?.textContent).toBe('By employee'); press('By component');
-    press('Interest, MSME Policy, Unassigned: 1. Show them'); await waitFor(() => expect(asked()).toMatchObject({ state: 'nobody', componentId: 'c-Interest' }));
+    press('Interest, MSME Policy, Nobody assigned: 1. Show them'); await waitFor(() => expect(asked()).toMatchObject({ state: 'nobody', componentId: 'c-Interest' }));
     expect(screen.queryByText('My filters')).toBeNull();
   });
   it('the list behind a number is a place of its own: back returns to the same figures', async () => {

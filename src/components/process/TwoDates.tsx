@@ -17,8 +17,8 @@ export function DatesLine({ dates }: { dates?: { actualDate: string; proposedDat
 }
 
 /** Asks the two dates, then shows what comes next (the people). Nothing else is asked. */
-export function AskTwoDates({ title, was, onClose, children }: {
-  title: string;
+export function AskTwoDates({ title, about, was, onClose, children }: {
+  title: string; /** Whose dates these are. */ about?: string;
   /** What is saved already, filled in. */
   was?: { actualDate: string; proposedDate: string | null } | null;
   onClose: () => void;
@@ -38,6 +38,7 @@ export function AskTwoDates({ title, was, onClose, children }: {
   );
   return (
     <Modal isOpen onClose={onClose} title={title} size="sm">
+      {about && <p style={{ fontSize: 13, lineHeight: '19px', color: 'var(--text-secondary)', marginBottom: 14 }}>{about}<br />Step 1 of 2: its two dates. Then the person.</p>}
       <form onSubmit={e => { e.preventDefault(); if (actualDate && proposedDate && !late) setDone(true); }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
           {field('actualDate', 'Actual Date')}
