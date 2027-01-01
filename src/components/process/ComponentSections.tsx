@@ -88,18 +88,24 @@ export function ComponentSections({ board, box, mine, canAssign, sorted, folded,
   }, [box, board, folded]);
 
   // Where the keyboard goes next: a heading, perhaps on a page that is still on its way. By then the person may be somewhere else, and is left there.
-  const goal = useRef<{ g: number; scroll: boolean; from: Element | null }>(undefined), [went, go] = useState(0), [opened, setOpened] = useState<number>();
+  const goal = useRef<{ g: number; scroll: boolean; from: Element | null; /** It was there, and the person has scrolled since. */ stay?: boolean }>(undefined), [went, go] = useState(0), [opened, setOpened] = useState<number>();
   useEffect(() => {
     const to = goal.current, at = to && box.current?.querySelector<HTMLElement>(`.ct-sec[data-g="${to.g}"]`), now = document.activeElement;
     if (!stale) goal.current = undefined;
     if (!to || !at || (now !== document.body && now !== to.from)) return;
     const head = at.querySelector<HTMLElement>('.ct-fold')!, r = head.getBoundingClientRect();
-    if (to.scroll || r.bottom < 0 || r.top > window.innerHeight) at.scrollIntoView?.({ block: 'start' });
+    if (!to.stay && (to.scroll || r.bottom < 0 || r.top > window.innerHeight)) at.scrollIntoView?.({ block: 'start' });
     head.focus({ preventScroll: true }); to.scroll = false; to.from = head;
   }, [went, board, stale, box]);
+  useEffect(() => {
+    const main = box.current?.closest('.app-main'), on = () => { const to = goal.current; if (to && !to.scroll) to.stay = true; };
+    main?.addEventListener('wheel', on, { passive: true }); main?.addEventListener('touchmove', on, { passive: true });
+    return () => { main?.removeEventListener('wheel', on); main?.removeEventListener('touchmove', on); };
+  }, [box]);
   const show = (next: number[], g: number, scroll: boolean) => { goal.current = { g, scroll, from: document.activeElement }; go(n => n + 1); onShow(next, sectionsOf(groups, next, pageSize).find(s => s.g === g)!.page); };
   const [closing, setClosing] = useState<Record<number, Row[]>>({}); // folded already; its lines stay until the block has closed
-  const closed = (g: number) => setClosing(({ [g]: _, ...rest }) => rest);
+  if (Object.keys(closing).some(g => !folded.includes(Number(g)))) setClosing(was => Object.fromEntries(Object.entries(was).filter(([g]) => folded.includes(Number(g))))); // opened again meanwhile, by a filter for example
+  const closed = (g: number) => setClosing(was => Object.fromEntries(Object.entries(was).filter(([k]) => Number(k) !== g)));
   const fold = (g: number) => {
     if (folded.includes(g)) { closed(g); setOpened(g); return show(folded.filter(x => x !== g), g, false); }
     if ('animate' in Element.prototype && !matchMedia('(prefers-reduced-motion: reduce)').matches) setClosing(was => ({ ...was, [g]: rows.filter(r => r.group === g) }));
@@ -113,7 +119,7 @@ export function ComponentSections({ board, box, mine, canAssign, sorted, folded,
     <div className={`ct-box${mine ? ' mine' : ''}`} ref={box} role="region" aria-label="Components" tabIndex={-1} aria-busy={stale}>
       <div className="ct-head" aria-hidden="true"><span>Component</span><span>Company</span>{!mine && <span>Person</span>}<span>Time left</span><span>Status</span><span>Next step</span></div>
       {!sorted ? <div className="ct-sec"><div className="ct-fit"><div>{rows.map(line)}</div></div></div> : shown.map(({ g, n, from }) => {
-        const Icon = GROUPS[g][1], shut = folded.includes(g), own = closing[g] ?? rows.filter(r => r.group === g), goes = shut && !!closing[g], first = Math.max(from, before) - from, i = sections.findIndex(s => s.g === g);
+        const Icon = GROUPS[g][1], shut = folded.includes(g), goes = shut && !!closing[g], own = goes ? closing[g] : rows.filter(r => r.group === g), first = Math.max(from, before) - from, i = sections.findIndex(s => s.g === g);
         return (
           <div className="ct-sec" key={g} data-g={g} data-pin={pinned === g || undefined}>
             <div className="ct-bar">

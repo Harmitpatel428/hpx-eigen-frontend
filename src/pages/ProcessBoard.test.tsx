@@ -215,6 +215,20 @@ describe('sections', () => {
       go(); await screen.findByText('G2-0'); await waitFor(() => expect(into.mock.contexts.at(-1)).toBe(head('Needs dates').closest('.ct-sec'))); expect(document.activeElement).toBe(head('Needs dates'));
     } finally { rect.mockRestore(); delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; }
   });
+  it('somebody who scrolls on while the answer is on its way is not pulled back', async () => {
+    const main = document.createElement('div'); main.className = 'app-main'; document.body.append(main); const into = vi.fn(); Element.prototype.scrollIntoView = into; let far = false; const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top: far ? -900 : 200, bottom: far ? -850 : 248 }) as DOMRect);
+    try {
+      serve(SIZES); render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/process']}><ProcessQueuePage /></MemoryRouter></QueryClientProvider>, { container: main }); await screen.findByText('G0-0');
+      const go = hold(); head('Needs dates').focus(); fireEvent.click(head('Needs dates')); await waitFor(() => expect(asked().folded).toBe('3')); far = true; fireEvent.wheel(main); go(); await screen.findByText('G6-0'); expect(into).not.toHaveBeenCalled();
+    } finally { rect.mockRestore(); delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; cleanup(); main.remove(); }
+  });
+  it('a filter pressed while a section is still closing shows its own lines, not the ones that were leaving', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} })); Element.prototype.animate = vi.fn();
+    try {
+      serve(SIZES); open(); await screen.findByText('G0-0'); fireEvent.click(head('Needs dates')); expect(screen.getByText('G3-0')).toBeTruthy(); expect(screen.getByText('G3-0').closest('[inert]')).toBeTruthy();
+      bs.board.mockResolvedValue(board({ rows: [part('Found', 3), part('Other', 3)] })); press(/^Incoming/); await screen.findByText('Found'); expect(screen.queryByText('G3-0')).toBeNull(); expect(lines()).toHaveLength(2);
+    } finally { vi.unstubAllGlobals(); delete (Element.prototype as { animate?: unknown }).animate; }
+  });
   it('a server that does not know about folding yet: every line can still be reached', async () => {
     localStorage.setItem(KEY, '[3]'); serve({ 3: 60, 5: 10 }); const real = bs.board.getMockImplementation()!; bs.board.mockImplementation(p => real({ ...p, folded: undefined }));
     open(); await screen.findByText(/^Rows 1 to 50 of 70/); expect(screen.queryByText('G3-0')).toBeNull(); expect(screen.queryByText('Loading…')).toBeNull(); press('Next'); await screen.findByText('G5-9');
