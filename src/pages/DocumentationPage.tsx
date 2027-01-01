@@ -5,6 +5,7 @@ import { ProgressBar } from '../components/ui/ProgressBar';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useDueLink } from '../components/activities/dueLink';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEarlyQuery } from '../hooks/useEarlyQuery';
 import { toast } from '../components/notifications/notify';
 import { deleteFailed } from '../utils/deleteFailed';
 import { useAuth } from '../auth/context/AuthContext';
@@ -2286,7 +2287,7 @@ export function DocumentationPage() {
   const isIncoming = statusPill === 'INCOMING';
 
   // Cases list
-  const { data: casesResponse, isLoading: casesLoading, isLoadingError: casesFailed, error: casesError, refetch: readCases } = useQuery({
+  const { data: casesResponse, isLoading: casesLoading, isLoadingError: casesFailed, error: casesError, refetch: readCases } = useEarlyQuery({
     queryKey:  ['doc-cases', { search, status: isIncoming ? undefined : statusPill || undefined }],
     queryFn:   () => documentationService.listCases({
       search:   search || undefined,

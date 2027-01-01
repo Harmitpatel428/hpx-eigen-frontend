@@ -5,6 +5,7 @@ import { Busy } from '../loading/Busy';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useDueLink } from '../components/activities/dueLink';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEarlyQuery } from '../hooks/useEarlyQuery';
 import {
   Search, Plus, ArrowDownToLine, ArrowUpFromLine,
   X, Trash2,
@@ -264,7 +265,7 @@ export function LeadsPage() {
 
   const assigneeParams = useMemo(() => assigneeQuery(assigneeFilter), [assigneeFilter]);
 
-  const { data: leadsResponse, isLoading, isFetching, isLoadingError: failed, refetch: loadList } = useQuery({
+  const { data: leadsResponse, isLoading, isFetching, isLoadingError: failed, refetch: loadList } = useEarlyQuery({
     queryKey: ['leads', { search: debouncedSearch, stage: effectiveStage, page, assignee: assigneeFilter, source: sourceFilter, priority: priorityFilter, deal: dealFilter }],
     queryFn: () => leadService.findAll({ search: debouncedSearch || undefined, stage: effectiveStage || undefined, source: sourceFilter || undefined, priority: priorityFilter || undefined, deal: dealFilter, pageSize: 100, page, ...assigneeParams }),
     staleTime: 30_000,

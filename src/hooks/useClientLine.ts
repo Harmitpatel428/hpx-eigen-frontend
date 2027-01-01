@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEarlyQuery } from './useEarlyQuery';
 import { get } from '../auth/services/api';
 import { completeActivity } from '../services/completeActivity';
 import { stageLabel } from '../domain/leadStage';
@@ -74,7 +75,7 @@ const STALE: Record<LineDept, string[]> = {
 
 export function useClientLine(enabled: boolean) {
   const qc = useQueryClient();
-  const query = useQuery({
+  const query = useEarlyQuery({
     queryKey: ['dashboard', 'line'], queryFn: () => get<ClientLineData>('/api/v1/dashboard/line'), enabled,
     staleTime: 0, // a client handled elsewhere is off the list as soon as the page opens again
   });
