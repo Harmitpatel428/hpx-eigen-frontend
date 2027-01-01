@@ -36,7 +36,7 @@
 .ct-two { display: flex; flex-wrap: wrap; gap: 0 18px; } .ct-tools .sh-search { width: 300px; } .ct-tools .sh-search > input { width: 100%; } .ct-tools select { padding: 0 8px; font-size: 13px; }
 @media (max-width: 767px) { .ct-two { display: block; } .ct-tools .sh-search { width: 100%; } }
 @media (max-width: 899px) { .ct-found { padding-inline: 0; } }
-.process-page .sh-tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; } .process-page .sh-tab { flex-shrink: 0; }
+.process-page .sh-tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; } .process-page .sh-tab { flex-shrink: 0; } @media (max-width: 767px) { .process-page .sh-tabs { gap: 10px; } } @media (min-width: 768px) and (max-width: 1023px) { .process-page .sh-top { flex-wrap: wrap; height: auto; row-gap: 0; } } /* beside the menu there is no room for the name and all tabs on one line */
 .process-page .sh-summary { white-space: normal; overflow: visible; height: auto; min-height: 34px; }
 .ct-box[aria-busy=true] { opacity: .55; } .ct-back { margin: 4px 12px 10px; } .ct-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; margin: 4px 12px; padding: 0 10px; font-size: 13px; } .ct-line > .ct-link { margin-left: 4px; font-size: 13px; } .ct-foot .btn { height: 30px; padding: 0 12px; font-size: 13px; }
 @media (max-width: 767px) { .ct-back, .ct-chip { margin-inline: 0; } }
