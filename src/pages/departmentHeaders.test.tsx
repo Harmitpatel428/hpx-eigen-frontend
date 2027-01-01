@@ -94,7 +94,7 @@ describe('Process', () => {
   it('shows each number once: on its pill, also when it is 0, and the last 30 days in one line', async () => {
     open(ProcessQueuePage);
     await waitFor(() => expect(pill(/^Processing/).textContent).toBe('Processing21'));
-    expect(screen.getAllByRole('button', { name: /^Overdue/ }).map(b => b.textContent)).toEqual(['Overdue0', 'Overdue1']); // of cases, of components
+    expect(screen.getAllByRole('button', { name: /^Overdue/ }).map(b => b.textContent)).toEqual(['Overdue cases0', 'Overdue1']); // of cases, of components
     expect(screen.getAllByText('21').length).toBe(1);
     expect((await screen.findByText(/^Last 30 days/)).textContent).toBe('Last 30 days: 11 days typical time · 14 completed · 2 blocked cases · 6 blocked requirements');
   });
