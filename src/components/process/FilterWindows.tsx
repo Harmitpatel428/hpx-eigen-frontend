@@ -10,6 +10,7 @@ import { plural } from '../../domain/due';
 import { extractApiError } from '../../utils/extractApiError';
 import type { FilterWindow } from './ComponentBoard';
 import './filter-windows.css';
+import { focusFirst } from './focusFirst';
 
 const clean = (v: string) => v.trim().replace(/\s+/g, ' '), low = (v: string) => clean(v).toLowerCase();
 const inWords = (v: string) => v.split(',').map(clean).filter((w, i, all) => w && all.findIndex(o => low(o) === low(w)) === i);
@@ -48,7 +49,7 @@ function EditFilter({ filter, filters, mine, onClose, onSaved }: Props & { filte
     )}>
       <form id="own-filter" onSubmit={e => { e.preventDefault(); if (ready) save.mutate(); }}>
         <label className="ct-f">Name
-          <input className="input" autoFocus maxLength={40} value={name} placeholder="For example Harmit" aria-invalid={!!wrong} aria-describedby="own-filter-name" onChange={e => { setName(e.target.value); setTouched(true); }} />
+          <input className="input" ref={focusFirst} maxLength={40} value={name} placeholder="For example Harmit" aria-invalid={!!wrong} aria-describedby="own-filter-name" onChange={e => { setName(e.target.value); setTouched(true); }} />
         </label>
         <p id="own-filter-name" className={`ct-fs${wrong ? ' bad' : ''}`} role={wrong ? 'alert' : undefined}>{wrong ?? 'Only you see your filters.'}</p>
         <label className="ct-f">Words to look for

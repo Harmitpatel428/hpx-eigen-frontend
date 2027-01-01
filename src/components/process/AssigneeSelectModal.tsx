@@ -10,6 +10,7 @@ import { extractApiError } from '../../utils/extractApiError';
 import { displayName } from '../../utils/crm';
 import { ConfirmDates, type DateToConfirm } from './ConfirmDates';
 import type { OfficeCalendar } from '../../types';
+import { focusFirst } from './focusFirst';
 
 interface Props {
   title: string;
@@ -82,7 +83,7 @@ export function AssigneeSelectModal({ title, subtitle, note, pool, current, subm
       {children}
       <div style={{ position: 'relative', marginBottom: 10 }}>
         <Search size={13} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
-        <input autoFocus className="input" style={{ width: '100%', paddingLeft: 30 }} placeholder="Search employees…"
+        <input ref={focusFirst} className="input" style={{ width: '100%', paddingLeft: 30 }} placeholder="Search employees…"
           value={search} onChange={e => setSearch(e.target.value)} aria-label="Search employees" />
       </div>
       <div style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid var(--border-light)', borderRadius: 8, marginBottom: 12 }}>

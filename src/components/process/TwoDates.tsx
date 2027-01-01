@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Modal } from '../Modal';
 import { formatDateDMY } from '../../utils/crm';
+import { focusFirst } from './focusFirst';
 
 export interface Two { actualDate: string; proposedDate: string }
 
@@ -31,7 +32,7 @@ export function AskTwoDates({ title, was, onClose, children }: {
   const field = (key: keyof Two, label: string) => (
     <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600 }}>
       {label}
-      <input type="date" className="input" required min="2000-01-01" max="2100-12-31" value={dates[key]} autoFocus={key === 'actualDate'}
+      <input type="date" className="input" required min="2000-01-01" max="2100-12-31" value={dates[key]} ref={key === 'actualDate' ? focusFirst : undefined}
         onChange={e => setDates(d => ({ ...d, [key]: e.target.value }))} />
     </label>
   );

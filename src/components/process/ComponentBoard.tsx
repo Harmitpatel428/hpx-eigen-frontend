@@ -45,7 +45,7 @@ const Line = memo(function Line({ r, mine, canAssign, twin, act }: { r: BoardPar
   const button = (what: Parameters<Act>[0], label: string) => <button type="button" className="btn btn-secondary" aria-label={`${label}: ${name}`} onClick={() => act(what, r)}>{label}</button>;
   const changes = on && !!part?.canChangeStatus && (has || !canAssign || !!part.status), starts = on && !!who && !part!.canChangeStatus && part!.processStatus === 'NOT_STARTED';
   return (
-    <div className="ct-row" data-testid="board-row">
+    <div className="ct-row" data-testid="board-row" data-id={r.selectionId}>
       <div className="c-part">{part ? <><button type="button" className="cs-open ct-part" onClick={() => act('open', r)}>{part.componentName}</button>{twin && <span className="cs-small"> {part.policyName}</span>}</> : <span className="cs-small">No components on this case</span>}</div>
       <div className="c-co"><button type="button" className="cs-open ct-co" onClick={() => act('case', r)}>{company}</button></div>
       {!mine && (
@@ -89,8 +89,9 @@ export function ComponentBoard({ of: { data, isLoading, isPlaceholderData, error
   const clear = () => { setTyped(n => n + 1); if (tracking) tracking(); else onAsk({ ...ALL, sort: ask.sort }); };
   const search = (text: string) => { if (text !== ask.search) change({ search: text }); };
 
-  const latest = useRef<Act>(() => {});
+  const latest = useRef<Act>(() => {}), acted = useRef<string>(undefined);
   latest.current = (what, r) => {
+    acted.current = r.selectionId;
     if (what === 'case') return onOpenCase ? onOpenCase(r.case.id) : r.selectionId && onOpenComponent(r.selectionId);
     if (!r.selectionId) return;
     if (what === 'open') onOpenComponent(r.selectionId);
@@ -98,6 +99,12 @@ export function ComponentBoard({ of: { data, isLoading, isPlaceholderData, error
     else openWindow(what, { selectionId: r.selectionId, about: [r.componentName, r.case.company, r.case.caseNumber].filter(Boolean).join(' · '), assigneeId: r.assignee?.id, deadline: r.deadline });
   };
   const [act] = useState<Act>(() => (...to: Parameters<Act>) => latest.current(...to));
+
+  // Its button goes when the work is done: the keyboard then stays on the same line, or at the top of the list where the line has left the page.
+  useEffect(() => {
+    if (!acted.current || document.activeElement !== document.body) return;
+    (top.current?.querySelector<HTMLElement>(`[data-id="${acted.current}"] .ct-part`) ?? top.current)?.focus({ preventScroll: true }); acted.current = undefined;
+  }, [board]);
 
   const undated = canAssign ? 'Needs dates' : 'Waiting for dates', label = (s: BoardState) => (s === 'undated' ? undated : STATE_LABELS[s]);
   const own = board?.filters.find(f => f.id === ask.filterId);
@@ -140,7 +147,7 @@ export function ComponentBoard({ of: { data, isLoading, isPlaceholderData, error
             {on ? `Nothing fits ${on} now.` : 'No component is open now.'}{own && ' Components added later are matched too.'}
           </EmptyState>
         )) : (
-          <div className={`ct-box${mine ? ' mine' : ''}`} ref={top} aria-busy={isPlaceholderData}>
+          <div className={`ct-box${mine ? ' mine' : ''}`} ref={top} role="region" aria-label="Components" tabIndex={-1} aria-busy={isPlaceholderData}>
             <div className="ct-head" aria-hidden="true"><span>Component</span><span>Company</span>{!mine && <span>Person</span>}<span>Time left</span><span>Status</span></div>
             {board.rows.map((r, i) => (
               <div key={r.selectionId ?? r.case.id}>
@@ -150,7 +157,7 @@ export function ComponentBoard({ of: { data, isLoading, isPlaceholderData, error
             ))}
             <div className="ct-foot">Rows {from + 1} to {from + board.rows.length} of {board.total}
               {board.total > board.pageSize && [['Previous', -1, board.page > 1], ['Next', 1, from + board.pageSize < board.total]].map(([text, by, can]) => (
-                <button key={text as string} type="button" className="btn btn-secondary" disabled={!can || isPlaceholderData} onClick={() => { onAsk({ ...ask, page: board.page + (by as number) }); top.current?.scrollIntoView?.({ block: 'start' }); }}>{text}</button>
+                <button key={text as string} type="button" className="btn btn-secondary" disabled={!can || isPlaceholderData} onClick={() => { onAsk({ ...ask, page: board.page + (by as number) }); top.current?.scrollIntoView?.({ block: 'start' }); top.current?.focus({ preventScroll: true }); }}>{text}</button>
               ))}
             </div>
           </div>

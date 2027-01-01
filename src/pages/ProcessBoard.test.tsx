@@ -139,6 +139,28 @@ describe('Cases', () => {
   });
 });
 
+describe('the keyboard keeps its place', () => {
+  const frame = () => new Promise(r => requestAnimationFrame(() => r(0)));
+  it('closing the Assign window goes back to the button that opened it', async () => {
+    open(); await screen.findByText('Interest'); const button = screen.getByRole('button', { name: 'Assign: PCC, The Mafia Steel' }); button.focus(); fireEvent.click(button);
+    await screen.findByRole('dialog', { name: 'PCC' }); await frame(); expect(document.activeElement).toBe(screen.getByLabelText('Actual Date'));
+    fireEvent.keyDown(document, { key: 'Escape' }); expect(screen.queryByRole('dialog')).toBeNull(); expect(document.activeElement).toBe(button);
+  });
+  it.each([['stays on its line, on the name of the person', 'Reassign PCC, The Mafia Steel, now with Ravi Kumar'], ['goes to the top of the list when the line has left the page', undefined]])('after assigning, it %s', async (_, name) => {
+    ps.listAssignees.mockResolvedValue([{ id: 'u3', firstName: 'Priya', lastName: 'Nair', email: 'p@x.y' }]); ps.assignComponent.mockResolvedValue({} as never);
+    open(); await screen.findByText('Interest'); const button = screen.getByRole('button', { name: 'Assign: PCC, The Mafia Steel' }); button.focus(); fireEvent.click(button); await screen.findByRole('dialog', { name: 'PCC' });
+    fireEvent.change(screen.getByLabelText('Actual Date'), { target: { value: day(9) } }); fireEvent.change(screen.getByLabelText('Proposed Date'), { target: { value: day(5) } }); press('Next');
+    fireEvent.click(await screen.findByText('Priya Nair', { selector: '[role=dialog] *' }));
+    bs.board.mockResolvedValue(board({ rows: ROWS.flatMap(r => ('componentName' in r && r.componentName === 'PCC' ? name ? [part('PCC', 5)] : [] : [r])) })); fireEvent.click(screen.getAllByRole('button', { name: 'Assign' }).at(-1)!);
+    await waitFor(() => expect(document.activeElement).toBe(name ? screen.getByRole('button', { name }) : screen.getByRole('region', { name: 'Components' })));
+  });
+  it('another page starts at the top of the list', async () => {
+    bs.board.mockImplementation(async p => board({ total: 120, page: p.page })); open(); await screen.findByText('Interest');
+    const next = screen.getByRole('button', { name: 'Next' }); next.focus(); fireEvent.click(next); await screen.findByText(/Rows 51 to 57 of 120/);
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Components' }));
+  });
+});
+
 describe('the whole case, in its window', () => {
   const docCase = (over: object = {}) => ({ id: CASE, caseNumber: 'HPX-1', status: 'TRANSFERRED_TO_PROCESS', processHandoffState: 'ACCEPTED', lead: { id: 'l', firstName: 'Bhargav', lastName: '', company: 'The Mafia Steel' }, assignedUser: { id: 'u9', firstName: 'Meera', lastName: 'Iyer' }, documents: [],
     policyAssignments: [{ id: 'a', caseTypeId: 't', isPrimary: true, caseType: { id: 't', name: 'MSME' }, components: ['IN_PROGRESS', 'COMPLETED', 'NOT_STARTED'].map((processStatus, i) => ({ selectionId: `x${i}`, componentId: `k${i}`, displayOrder: i, component: { id: `k${i}`, name: `Part ${i}`, isMandatory: true }, assignee: null, processStatus })) }], ...over });

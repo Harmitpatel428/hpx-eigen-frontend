@@ -186,7 +186,7 @@ export const ProcessQueuePage: React.FC = () => {
   const setAsk = (key: keyof typeof asks) => (a: Ask) => setAsks(was => ({ ...was, [key]: a }));
 
   return (
-    <div className="dept-page sh-two">
+    <div className="dept-page sh-two process-page">
       <DepartmentHeader title="Process" tabs={viewAll ? tabs : []} dots={toDecide ? { deadlines: 'needs a decision' } : undefined} view={view} onView={(v, openOn) => { setOpenOn(openOn); goTo(v); }}
         slotRef={setButtonSlot} work={work} taskWord="task"
         hideWork={view === 'deadlines' || view === 'tracking'}
