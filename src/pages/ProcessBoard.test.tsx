@@ -56,7 +56,8 @@ describe('Cases', () => {
   it('each component has a line of its own, with its own person, status, dates and time; a case without components stays', async () => {
     open(); await screen.findByText('Interest');
     expect(lines()).toHaveLength(7);
-    for (const t of ['The Mafia Steel', 'Bhargav', 'MSME Policy', 'Ravi Kumar', 'Query Raised', 'Application', '1/2', 'Overdue, 4 days late', 'Proposed', 'Actual']) expect(line('Interest').textContent).toContain(t);
+    for (const t of ['The Mafia Steel', 'Ravi Kumar', 'Query Raised', 'Application', 'Overdue, 4 days late', 'Proposed', 'Actual']) expect(line('Interest').textContent).toContain(t);
+    for (const t of ['Bhargav', 'HPX-1', 'MSME Policy', 'Papers']) expect(document.querySelector('.ct-box')!.textContent).not.toContain(t); // in the component, one press away
     expect(line('EDE').textContent).toContain('Priya Nair'); expect(line('EDE').textContent).toContain('1 paper blocked'); expect(line('EDE').textContent).toContain('Due soon, 5 days left');
     expect(line('PCC').textContent).toContain('Nobody'); expect(line('PCC').textContent).toContain('Assign somebody first');
     expect(line('Waiting').textContent).toContain('Case not accepted yet'); expect(line('Old').textContent).toContain('Completed, 2 days late');

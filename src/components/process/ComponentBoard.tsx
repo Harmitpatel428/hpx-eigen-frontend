@@ -43,9 +43,8 @@ const Line = memo(function Line({ r, mine, canAssign, act }: { r: BoardPart | Bo
     <div className="ct-row" data-testid="board-row">
       <div className="c-co">
         <button type="button" className="cs-open ct-co" onClick={() => act('case', r)}>{company}</button>
-        <div className="cs-small">{r.case.contact}{r.case.caseNumber && <> · <span className="ct-no">{r.case.caseNumber}</span></>}</div>
       </div>
-      <div className="c-part">{part ? <><button type="button" className="cs-open ct-part" onClick={() => act('open', r)}>{part.componentName}</button><div className="cs-small">{part.policyName}</div></> : <span className="cs-small">No components on this case</span>}</div>
+      <div className="c-part">{part ? <button type="button" className="cs-open ct-part" onClick={() => act('open', r)}>{part.componentName}</button> : <span className="cs-small">No components on this case</span>}</div>
       {!mine && (
         <div className="c-who">
           {!part ? owner && <span className="cs-small">Case owner: {owner.name}</span>
@@ -57,9 +56,6 @@ const Line = memo(function Line({ r, mine, canAssign, act }: { r: BoardPart | Bo
       <div className="c-status">
         {part && (part.status || on) && <><div className="ct-status">{statusName(part)}<StatusTags part={part} /></div>{part.status && <div className="cs-small">{stageLine(part)}</div>}{mine && on && part.usualNext && <div className="cs-small">Usual next: {part.usualNext}</div>}</>}
         {part && part.papers.blocked > 0 && <span className="cs-tag" data-tone="bad">{plural(part.papers.blocked, 'paper')} blocked</span>}
-      </div>
-      <div className="c-paper ct-paper">
-        {part && (part.papers.total ? <><span role="img" aria-label={`${part.papers.received} of ${part.papers.total} papers received`}>{part.papers.received}/{part.papers.total}</span><i aria-hidden="true"><u className={part.papers.received === part.papers.total ? 'full' : undefined} style={{ width: `${(part.papers.received / part.papers.total) * 100}%` }} /></i></> : <span role="img" aria-label="No papers needed">—</span>)}
       </div>
       <DueLine show="cells" waits={r.group === 4 ? waits : undefined} part={{ processStatus: part?.processStatus, deadline: part?.deadline, result: part?.result, closed: r.case.state === 'COMPLETED', assigned: !part || !!who }} setsDates={canAssign} />
       <div className="c-act cs-acts">
@@ -141,7 +137,7 @@ export function ComponentBoard({ of: { data, isLoading, isPlaceholderData, error
           </EmptyState>
         )) : (
           <div className={`ct-box${mine ? ' mine' : ''}`} ref={top} aria-busy={isPlaceholderData}>
-            <div className="ct-head" aria-hidden="true"><span>Company</span><span>Component</span>{!mine && <span>Assigned</span>}<span>Status</span><span>Papers</span><span>Time left</span><span>Dates</span><span /></div>
+            <div className="ct-head" aria-hidden="true"><span>Company</span><span>Component</span>{!mine && <span>Assigned</span>}<span>Status</span><span>Time left</span><span>Dates</span><span /></div>
             {board.rows.map((r, i) => (
               <div key={r.selectionId ?? r.case.id}>
                 {ask.sort === 'urgent' && r.group !== board.rows[i - 1]?.group && <h2 className={`ct-group${r.group ? '' : ' late'}`}>{r.group === 3 ? undated : GROUPS[r.group]}<span>{board.groups[r.group]}</span></h2>}
