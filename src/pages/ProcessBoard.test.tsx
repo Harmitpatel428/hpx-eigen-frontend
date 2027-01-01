@@ -56,10 +56,10 @@ describe('Cases', () => {
   it('each component has a line of its own, with its own person, status, dates and time; a case without components stays', async () => {
     open(); await screen.findByText('Interest');
     expect(lines()).toHaveLength(7);
-    for (const t of ['The Mafia Steel', 'Ravi Kumar', 'Query Raised', 'Application', 'Overdue, 4 days late', 'Proposed', 'Actual']) expect(line('Interest').textContent).toContain(t);
+    for (const t of ['The Mafia Steel', 'Ravi Kumar', 'Query Raised', '4 days late', 'Proposed', 'Actual']) expect(line('Interest').textContent).toContain(t);
     for (const t of ['Bhargav', 'HPX-1', 'MSME Policy', 'Papers']) expect(document.querySelector('.ct-box')!.textContent).not.toContain(t); // in the component, one press away
-    expect(line('EDE').textContent).toContain('Priya Nair'); expect(line('EDE').textContent).toContain('1 paper blocked'); expect(line('EDE').textContent).toContain('Due soon, 5 days left');
-    expect(line('PCC').textContent).toContain('Nobody'); expect(line('PCC').textContent).toContain('Assign somebody first');
+    expect(line('EDE').textContent).toContain('Priya Nair'); expect(line('EDE').textContent).toContain('1 paper blocked'); expect(line('EDE').textContent).toContain('5 days left');
+    expect(line('PCC').textContent).toBe('PCCThe Mafia SteelAssign'); // said once: no "Nobody", "Assign somebody first" or "Not set" beside it
     expect(line('Waiting').textContent).toContain('Case not accepted yet'); expect(line('Old').textContent).toContain('Completed, 2 days late');
     expect(line('Demo Foods').textContent).toContain('No components on this case'); expect(line('Demo Foods').textContent).toContain('Case owner: Meera Iyer');
     expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Overdue1', 'Due in 7 days1', 'Nobody assigned1', 'Needs dates1', 'Waiting for the case2', 'Completed1']);
@@ -70,8 +70,8 @@ describe('Cases', () => {
   it('a line offers one step for its own component, and nothing that ends the whole case', async () => {
     open(); await screen.findByText('Interest');
     const step = (n: string) => within(line(n)).getAllByRole('button').map(b => b.getAttribute('aria-label')).filter(Boolean);
-    expect(step('Interest')).toEqual(['Reassign Interest, The Mafia Steel, now with Ravi Kumar', 'Change status: Interest, The Mafia Steel']);
-    expect(step('PCC')).toEqual(['Assign PCC, The Mafia Steel, now with nobody', 'Assign: PCC, The Mafia Steel']);
+    expect(step('Interest')).toEqual(['Reassign Interest, The Mafia Steel, now with Ravi Kumar', 'Change status: Interest, The Mafia Steel, now Query Raised']);
+    expect(step('PCC')).toEqual(['Assign: PCC, The Mafia Steel']);
     expect(step('Duty')[1]).toBe('Set dates: Duty, The Mafia Steel');
     expect(step('Waiting')).toEqual(['Open case: Waiting, Example Packaging']); expect(step('Old')).toEqual([]);
     expect(screen.queryByRole('button', { name: /complete/i, hidden: false })?.textContent ?? '').not.toMatch(/^Complete$/);
@@ -79,8 +79,14 @@ describe('Cases', () => {
   it('a case with nothing left to do, but not completed, says so; work of somebody who left is given to another', async () => {
     bs.board.mockResolvedValue(board({ groups: { 2: 1, 6: 1, 7: 1 }, rows: [part('Left', 2, { deadline: null, assignee: { id: 'u5', name: 'Gone Person', left: true } }), part('Ready', 7, { processStatus: 'COMPLETED', canChangeStatus: undefined }), part('Shut', 6, { processStatus: 'COMPLETED', canChangeStatus: undefined }, { state: 'COMPLETED' })] }));
     open(); await screen.findByText('Ready'); expect(screen.getByRole('heading', { name: /^All components done, case still open/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Open case: Ready, The Mafia Steel' })).toBeTruthy(); expect(line('Shut').textContent).toContain('Case completed');
-    expect(line('Left').textContent).toContain('Needs reassignment'); expect(screen.getByRole('button', { name: 'Reassign: Left, The Mafia Steel' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open case: Ready, The Mafia Steel' })).toBeTruthy(); expect(line('Shut').textContent).toContain('Completed');
+    expect(line('Left').textContent).toContain('Gone Person has left'); expect(screen.getByRole('button', { name: 'Reassign: Left, The Mafia Steel' })).toBeTruthy();
+  });
+  it('the policy stands only where a case has two components of one name; a claim says which cycle', async () => {
+    bs.board.mockResolvedValue(board({ rows: [part('Test 1', 0, { selectionId: 'a', policyName: 'First Policy', status: { name: 'DIC/IC IN PROCESS', stage: 'CLAIM' }, claimCycle: 2 }), part('Test 1', 2, { selectionId: 'b', policyName: 'Second Policy', assignee: null, deadline: null, status: null }), part('Test 1', 5, { selectionId: 'c' }, { id: 'other', company: 'Other Co' }), part('Fresh', 5, { status: null })] }));
+    open(); await screen.findByText('Fresh'); const [a, b, c, d] = lines().map(l => l.textContent!);
+    expect(a).toContain('First Policy'); expect(a).toContain('Claim, cycle 2'); expect(b).toContain('Second Policy'); expect(c).not.toContain('MSME Policy'); expect(c).not.toContain('Claim');
+    expect(d).toContain('Choose status'); expect(d).not.toContain('Not set'); expect(screen.getByRole('button', { name: 'Choose status: Fresh, The Mafia Steel' })).toBeTruthy();
   });
   it('a filter deleted in another window lets go of the list', async () => {
     let left = FILTERS; bs.board.mockImplementation(async p => (p.filterId && !left.length ? board({ rows: [], total: 0, components: 0, cases: 0, filters: left }) : board({ filters: left })));

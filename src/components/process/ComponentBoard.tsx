@@ -33,37 +33,41 @@ const GROUPS = ['Overdue', 'Due in 7 days', 'Nobody assigned', 'Needs dates', 'W
 const WAITS: Record<string, string> = { PENDING_PROCESS_REVIEW: 'Case not accepted yet', RETURNED_TO_DOCUMENTATION: 'With Documentation' };
 const works = (r: BoardPart) => r.case.status === 'TRANSFERRED_TO_PROCESS' && r.case.state === 'ACCEPTED' && r.processStatus !== 'COMPLETED';
 
+/** ponytail: looks at this page's lines only, so a pair split over two pages stays bare; a flag from the server would end that. */
+const twins = (rows: (BoardPart | BoardCase)[], r: BoardPart | BoardCase) => !!r.selectionId && rows.some(o => o !== r && o.selectionId && o.case.id === r.case.id && o.componentName === r.componentName);
+
 type Act = (what: 'case' | 'open' | 'assign' | 'dates' | 'change', r: BoardPart | BoardCase) => void;
 
-const Line = memo(function Line({ r, mine, canAssign, act }: { r: BoardPart | BoardCase; mine: boolean; canAssign: boolean; act: Act }) {
-  const company = r.case.company || 'Company not set', part = r.selectionId !== undefined ? r : null, owner = r.selectionId === undefined && r.owner, on = !!part && works(part), waits = part ? WAITS[r.case.status] ?? (r.group === 4 ? 'Case not accepted yet' : undefined) : 'No components chosen';
-  const name = `${part?.componentName ?? 'case'}, ${company}`, who = part?.assignee;
+/** One line: what is missing is a button in its own place, and the status is its own button. Nothing is said twice. */
+const Line = memo(function Line({ r, mine, canAssign, twin, act }: { r: BoardPart | BoardCase; mine: boolean; canAssign: boolean; /** Its case has another of the same name. */ twin: boolean; act: Act }) {
+  const company = r.case.company || 'Company not set', part = r.selectionId !== undefined ? r : null, owner = r.selectionId === undefined && r.owner, on = !!part && works(part);
+  const waits = WAITS[r.case.status] ?? (part && r.group === 4 ? 'Case not accepted yet' : undefined), name = `${part?.componentName ?? 'case'}, ${company}`, who = part?.assignee, has = !!who && !who.left;
   const button = (what: Parameters<Act>[0], label: string) => <button type="button" className="btn btn-secondary" aria-label={`${label}: ${name}`} onClick={() => act(what, r)}>{label}</button>;
+  const changes = on && !!part?.canChangeStatus && (has || !canAssign || !!part.status), starts = on && !!who && !part!.canChangeStatus && part!.processStatus === 'NOT_STARTED';
   return (
     <div className="ct-row" data-testid="board-row">
-      <div className="c-co">
-        <button type="button" className="cs-open ct-co" onClick={() => act('case', r)}>{company}</button>
-      </div>
-      <div className="c-part">{part ? <button type="button" className="cs-open ct-part" onClick={() => act('open', r)}>{part.componentName}</button> : <span className="cs-small">No components on this case</span>}</div>
+      <div className="c-part">{part ? <><button type="button" className="cs-open ct-part" onClick={() => act('open', r)}>{part.componentName}</button>{twin && <span className="cs-small"> {part.policyName}</span>}</> : <span className="cs-small">No components on this case</span>}</div>
+      <div className="c-co"><button type="button" className="cs-open ct-co" onClick={() => act('case', r)}>{company}</button></div>
       {!mine && (
         <div className="c-who">
           {!part ? owner && <span className="cs-small">Case owner: {owner.name}</span>
-            : on && canAssign ? <button type="button" className={`ct-who${who ? '' : ' ct-nobody'}`} aria-label={who ? `Reassign ${name}, now with ${who.name}` : `Assign ${name}, now with nobody`} onClick={() => act('assign', r)}>{who?.name ?? 'Nobody'}</button>
-            : <span className={who ? undefined : on ? 'ct-nobody' : 'cs-small'}>{who?.name ?? (on ? 'Nobody' : 'Nobody yet')}</span>}
-          {on && who?.left && <div className="cs-late cs-small">Needs reassignment</div>}
+            : on && canAssign && !has ? <>{who && <div className="cs-small cs-late">{who.name} has left</div>}{button('assign', who ? 'Reassign' : 'Assign')}</>
+            : on && canAssign ? <button type="button" className="ct-who" aria-label={`Reassign ${name}, now with ${who!.name}`} onClick={() => act('assign', r)}>{who!.name}</button>
+            : who ? <>{who.name}{on && who.left && <span className="cs-small cs-late"> has left</span>}</> : on && <span className="ct-nobody">Nobody</span>}
         </div>
       )}
-      <div className="c-status">
-        {part && (part.status || on) && <><div className="ct-status">{statusName(part)}<StatusTags part={part} /></div>{part.status && <div className="cs-small">{stageLine(part)}</div>}{mine && on && part.usualNext && <div className="cs-small">Usual next: {part.usualNext}</div>}</>}
-        {part && part.papers.blocked > 0 && <span className="cs-tag" data-tone="bad">{plural(part.papers.blocked, 'paper')} blocked</span>}
+      <div className="c-due">
+        {on && !part!.deadline && (canAssign || !has) ? has && button('dates', 'Set dates')
+          : (part || waits || r.group === 6) && <DueLine show="cells" waits={waits} part={{ processStatus: part?.processStatus, deadline: part?.deadline, result: part?.result, closed: r.case.state === 'COMPLETED' }} setsDates={canAssign} />}
       </div>
-      <DueLine show="cells" waits={r.group === 4 ? waits : undefined} part={{ processStatus: part?.processStatus, deadline: part?.deadline, result: part?.result, closed: r.case.state === 'COMPLETED', assigned: !part || !!who }} setsDates={canAssign} />
-      <div className="c-act cs-acts">
-        {!on || !part ? (r.group === 4 || r.group === 7) && !mine ? button('case', 'Open case') : r.case.state === 'COMPLETED' && <span className="cs-small">Case completed</span>
-          : (!who || who.left) && canAssign ? button('assign', who ? 'Reassign' : 'Assign')
-          : !part.deadline && canAssign ? button('dates', 'Set dates')
-          : part.canChangeStatus ? button('change', 'Change status')
-          : part.processStatus === 'NOT_STARTED' && <ActionButton selectionId={part.selectionId} action="start" name={name} />}
+      <div className="c-status">
+        {part?.status ? <>{changes ? <button type="button" className="ct-who" aria-label={`Change status: ${name}, now ${part.status.name}`} onClick={() => act('change', r)}>{part.status.name}</button> : <span>{part.status.name}</span>}<StatusTags part={part} />{part.status.stage === 'CLAIM' && <span className="cs-small">{stageLine(part)}</span>}</>
+          : changes ? <button type="button" className="ct-who ct-set" aria-label={`Choose status: ${name}`} onClick={() => act('change', r)}>Choose status</button>
+          : starts ? <ActionButton selectionId={part!.selectionId} action="start" name={name} />
+          : on && (who || !canAssign) && <span>{statusName(part!)}</span>}
+        {part && part.papers.blocked > 0 && <span className="cs-tag" data-tone="bad">{plural(part.papers.blocked, 'paper')} blocked</span>}
+        {mine && on && part!.usualNext && <span className="cs-small">Usual next: {part!.usualNext}</span>}
+        {(r.group === 4 || r.group === 7) && !mine && button('case', 'Open case')}
       </div>
     </div>
   );
@@ -137,11 +141,11 @@ export function ComponentBoard({ of: { data, isLoading, isPlaceholderData, error
           </EmptyState>
         )) : (
           <div className={`ct-box${mine ? ' mine' : ''}`} ref={top} aria-busy={isPlaceholderData}>
-            <div className="ct-head" aria-hidden="true"><span>Company</span><span>Component</span>{!mine && <span>Assigned</span>}<span>Status</span><span>Time left</span><span>Dates</span><span /></div>
+            <div className="ct-head" aria-hidden="true"><span>Component</span><span>Company</span>{!mine && <span>Person</span>}<span>Time left</span><span>Status</span></div>
             {board.rows.map((r, i) => (
               <div key={r.selectionId ?? r.case.id}>
                 {ask.sort === 'urgent' && r.group !== board.rows[i - 1]?.group && <h2 className={`ct-group${r.group ? '' : ' late'}`}>{r.group === 3 ? undated : GROUPS[r.group]}<span>{board.groups[r.group]}</span></h2>}
-                <Line r={r} mine={mine} canAssign={canAssign} act={act} />
+                <Line r={r} mine={mine} canAssign={canAssign} twin={twins(board.rows, r)} act={act} />
               </div>
             ))}
             <div className="ct-foot">Rows {from + 1} to {from + board.rows.length} of {board.total}

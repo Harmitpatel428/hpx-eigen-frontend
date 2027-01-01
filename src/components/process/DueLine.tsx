@@ -10,21 +10,19 @@ const ICON: Record<DueKind, typeof AlarmClock> = {
 };
 
 /** How urgent it is, in words, icon and colour, with both dates beside it. Only Overdue is strong red. */
-export function DueLine({ part, setsDates, show, waits }: { part: DuePart; setsDates: boolean; /** In a table: the words alone, or the words and the dates as two cells. */ show?: 'words' | 'cells'; /** Why nobody can work on it yet, instead of how urgent it is. */ waits?: string }) {
+export function DueLine({ part, setsDates, show, waits }: { part: DuePart; setsDates: boolean; /** In a list: the words alone, or short words (the heading says the rest) with both dates. */ show?: 'words' | 'cells'; /** Why nobody can work on it yet, instead of how urgent it is. */ waits?: string }) {
   const today = todayInIndia(), { kind, words } = waits ? { kind: 'idle' as const, words: waits } : dueOf(part, today, setsDates), Icon = ICON[kind];
   const open = !['done', 'late', 'closed'].includes(kind), dates = part.processStatus === 'COMPLETED' && part.result ? part.result : part.deadline;
   if (show) return (
-    <>
-      <div className="cs-due c-due" data-kind={kind}><span className="cs-due-w"><Icon size={16} aria-hidden="true" />{words}</span></div>
-      {show === 'cells' && (
-        <div className="c-dates ct-dates">
-          {dates?.proposedDate && <div>Proposed <b>{dmy(dates.proposedDate)}</b></div>}
-          {dates?.actualDate && <div>Actual <b>{dmy(dates.actualDate)}</b></div>}
-          {open && dates?.actualDate && !dates.proposedDate && <span>Counted to the Actual Date</span>}
-          {open && dates?.actualDate && dates.actualDate < today && <span className="cs-due-gov">Government date passed</span>}
-        </div>
-      )}
-    </>
+    <div className={`cs-due ${show === 'cells' ? 'ct-due' : 'c-due'}`} data-kind={kind}>
+      <span className="cs-due-w"><Icon size={16} aria-hidden="true" />{show === 'cells' ? words.replace(/^(Overdue|Urgent|Due soon|On track), (.)/, (_, _w, c: string) => c.toUpperCase()) : words}</span>
+      {show === 'cells' && <>
+        {dates?.proposedDate && <span>Proposed <b>{dmy(dates.proposedDate)}</b></span>}
+        {dates?.actualDate && <span>Actual <b>{dmy(dates.actualDate)}</b></span>}
+        {open && dates?.actualDate && !dates.proposedDate && <span>Counted to the Actual Date</span>}
+        {open && dates?.actualDate && dates.actualDate < today && <span className="cs-due-gov">Government date passed</span>}
+      </>}
+    </div>
   );
   return (
     <div className="cs-due" data-kind={kind}>
