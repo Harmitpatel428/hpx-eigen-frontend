@@ -49,6 +49,7 @@ export function ComponentBoard({ of: { data, isLoading, isPlaceholderData, error
   const lineOf = (id?: string) => (id ? top.current?.querySelector<HTMLElement>(`[data-id="${id}"]`) : null);
   latest.current = (what, r) => {
     acted.current = [r.selectionId, (lineOf(r.selectionId)?.nextElementSibling as HTMLElement | null)?.dataset.id];
+    if (what === 'start') return; // its own button does it
     if (what === 'case') return onOpenCase ? onOpenCase(r.case.id) : r.selectionId && onOpenComponent(r.selectionId);
     if (!r.selectionId) return;
     if (what === 'open') onOpenComponent(r.selectionId);

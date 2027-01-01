@@ -27,7 +27,7 @@ export function ProcessTracking({ by, onBy, back, onShow }: { by: By; onBy: (b: 
           <thead><tr><th scope="col">{people ? 'Employee' : 'Component'}</th>{columns.map(k => <th key={k} scope="col">{LABELS[k]}</th>)}</tr></thead>
           <tbody>
             <tr className="all"><th scope="row">All</th>{cells(t.total, 'All', {})}</tr>
-            {people ? t.people.map(p => <tr key={p.key ?? ''}><th scope="row">{p.key ? p.name : 'Nobody assigned'}{p.left && p.open > 0 && <div className="cs-small cs-late">Needs reassignment</div>}</th>{cells(p, p.key ? p.name : 'Nobody assigned', { who: { id: p.key, name: p.name } })}</tr>)
+            {people ? t.people.map(p => <tr key={p.key ?? ''}><th scope="row">{p.key ? p.name : 'Nobody assigned'}{p.left && p.open > 0 && <div className="cs-small">Needs reassignment</div>}</th>{cells(p, p.key ? p.name : 'Nobody assigned', { who: { id: p.key, name: p.name } })}</tr>)
               : t.components.map(c => <tr key={c.key}><th scope="row">{c.name}<div className="cs-small">{c.note}</div></th>{cells(c, `${c.name}, ${c.note}`, { part: { id: c.key, name: c.name } })}</tr>)}
           </tbody>
         </table>

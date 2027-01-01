@@ -20,9 +20,12 @@ const read = (key: string): number[] => {
 /** Remembered for each person on the whole list. A filter or a search starts with everything open, so that what was asked for is never hidden. */
 export function useFolded(userId: string | undefined, list: string, question: string | undefined): [number[], (next: number[]) => void] {
   const key = `hpx-process-folded:${userId ?? ''}:${list}`, at = question ?? key, [kept, setKept] = useState<Record<string, number[]>>({});
-  const folded = useMemo(() => kept[at] ?? (question === undefined ? read(key) : []), [kept, at, question, key]);
+  const [here, setHere] = useState<number[]>([]), [was, setWas] = useState(at);
+  if (at !== was) { setWas(at); setHere([]); } // another question, or the same one again later
+  const folded = useMemo(() => (question === undefined ? kept[key] ?? read(key) : here), [kept, here, question, key]);
   return [folded, next => {
-    setKept(was => ({ ...was, [at]: next }));
-    if (question === undefined) try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* full or blocked: until the page is left */ }
+    if (question !== undefined) return setHere(next);
+    setKept(was => ({ ...was, [key]: next }));
+    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* full or blocked: until the page is left */ }
   }];
 }

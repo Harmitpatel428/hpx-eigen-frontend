@@ -16,7 +16,7 @@ export type BoardPart = BoardLine & StatusFields & { selectionId: string; compon
 export type BoardCounts = Record<'n' | 'notOver' | 'waiting' | 'open' | 'late' | 'today' | 'week' | 'undated' | 'nobody' | 'blocked' | 'done' | 'recent', number>;
 export interface FilterRule { name: string; words: string[]; /** Ids of components of the firm's policies. */ picks: string[] }
 export type OwnFilter = FilterRule & { id: string; count: number };
-export interface Board { oldLists?: undefined; rows: (BoardPart | BoardCase)[]; total: number; components: number; cases: number; groups: Record<string, number>; page: number; pageSize: number; counts: BoardCounts; filters: OwnFilter[] }
+export interface Board { oldLists?: undefined; rows: (BoardPart | BoardCase)[]; total: number; components: number; cases: number; groups: Record<string, number>; page: number; pageSize: number; /** The groups left out of the lines and pages, where it was asked. */ folded?: number[]; counts: BoardCounts; filters: OwnFilter[] }
 /** The firm has no work on components, or still the old deadline rules. */
 export interface OldLists { oldLists: true }
 export interface Tracking { oldLists?: undefined; total: BoardCounts; people: (BoardCounts & { /** null: nobody. */ key: string | null; name: string; left?: true })[]; components: (BoardCounts & { key: string; name: string; note: string })[] }

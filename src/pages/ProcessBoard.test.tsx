@@ -169,8 +169,10 @@ describe('sections', () => {
   /** As the server answers: folded lines are left out, every figure stays. */
   const serve = (groups: Record<string, number>) => bs.board.mockImplementation(async p => {
     const shut = (p.folded ?? '').split(',').filter(Boolean).map(Number), all = [0, 1, 2, 3, 4, 7, 5, 6].flatMap(g => (shut.includes(g) ? [] : Array.from({ length: groups[g] ?? 0 }, (_, i) => part(`G${g}-${i}`, g)))), total = Object.values(groups).reduce((a, b) => a + b, 0);
-    return board({ rows: all.slice((p.page! - 1) * 50, p.page! * 50), groups, total, components: total, page: p.page });
+    return board({ rows: all.slice((p.page! - 1) * 50, p.page! * 50), groups, total, components: total, page: p.page, ...(p.folded && { folded: shut }) });
   });
+  /** The next answer waits until it is let go. */
+  const hold = () => { let go = () => {}; const real = bs.board.getMockImplementation()!; bs.board.mockImplementationOnce(async p => { await new Promise<void>(r => { go = r; }); return real(p); }); return () => go(); };
   it('a heading is a button that says whether it is open, and its count is the whole section', async () => {
     serve(SIZES); open(); await screen.findByText('G0-0');
     for (const h of screen.getAllByRole('heading', { level: 2 })) { const b = within(h).getByRole('button'); expect(b.getAttribute('aria-expanded')).toBe('true'); expect(document.getElementById(b.getAttribute('aria-controls')!)!.hidden).toBe(false); }
@@ -199,6 +201,33 @@ describe('sections', () => {
   it.each(['{', '"x"', '[99,"a",null]', 'null'])('what is stored and unusable, %s, folds nothing', async v => { localStorage.setItem(KEY, v); serve(SIZES); open(); await screen.findByText('G0-0'); expect(asked().folded).toBeUndefined(); });
   it('everything folded: the headings stay, and say so', async () => {
     localStorage.setItem(KEY, '[0,1,2,3,4,6]'); serve(SIZES); open(); await screen.findByText(/^Every section is folded/); expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(6); fireEvent.click(head('Overdue')); await screen.findByText('G0-0');
+  });
+  it('an answer that comes late leaves the keyboard where the person is by then', async () => {
+    serve(SIZES); open(); await screen.findByText('G0-0'); const go = hold(); head('Needs dates').focus(); fireEvent.click(head('Needs dates')); expect(document.activeElement).toBe(head('Needs dates'));
+    const box = screen.getByRole('textbox'); box.focus(); await waitFor(() => expect(asked().folded).toBe('3')); go(); await screen.findByText('G6-0'); expect(document.activeElement).toBe(box);
+  });
+  it('folding on a later page: nothing goes away while the answer is on its way, and the heading is then brought into sight', async () => {
+    const into = vi.fn(); Element.prototype.scrollIntoView = into; serve({ 0: 5, 2: 25, 3: 40, 5: 10 }); open(); await screen.findByText('G0-0'); press('Next'); await screen.findByText('G5-0'); into.mockClear();
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { const far = !!this.closest('.ct-sec[data-g="3"]') && !!document.querySelector('.ct-sec[data-g="0"]'); return { top: far ? 1832 : 200, bottom: far ? 1880 : 248 } as DOMRect; });
+    try {
+      const go = hold(); head('Needs dates').focus(); fireEvent.click(head('Needs dates')); await waitFor(() => expect(asked()).toMatchObject({ folded: '3', page: 1 }));
+      expect(screen.getByText('G5-0')).toBeTruthy(); expect(document.activeElement).toBe(head('Needs dates')); expect(screen.getByText(/^Rows 51 to 80 of 80/)).toBeTruthy(); expect(into).not.toHaveBeenCalled();
+      go(); await screen.findByText('G2-0'); await waitFor(() => expect(into.mock.contexts.at(-1)).toBe(head('Needs dates').closest('.ct-sec'))); expect(document.activeElement).toBe(head('Needs dates'));
+    } finally { rect.mockRestore(); delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; }
+  });
+  it('a server that does not know about folding yet: every line can still be reached', async () => {
+    localStorage.setItem(KEY, '[3]'); serve({ 3: 60, 5: 10 }); const real = bs.board.getMockImplementation()!; bs.board.mockImplementation(p => real({ ...p, folded: undefined }));
+    open(); await screen.findByText(/^Rows 1 to 50 of 70/); expect(screen.queryByText('G3-0')).toBeNull(); expect(screen.queryByText('Loading…')).toBeNull(); press('Next'); await screen.findByText('G5-9');
+  });
+  it('a filter pressed again opens with everything it finds', async () => {
+    serve(SIZES); open(); await screen.findByText('G0-0'); press(/^Overdue/, 1); await waitFor(() => expect(asked().state).toBe('late')); fireEvent.click(head('Overdue')); await waitFor(() => expect(screen.queryByText('G0-0')).toBeNull());
+    press(/^Overdue/, 1); await screen.findByText('G0-0'); press(/^Overdue/, 1); await waitFor(() => expect(screen.getByText(/for Overdue/)).toBeTruthy()); expect(screen.getByText('G0-0')).toBeTruthy();
+  });
+  it('starting work keeps the keyboard on the line; a status already there is not offered a start', async () => {
+    const plain = { status: undefined, usualNext: undefined, canChangeStatus: undefined, processStatus: 'NOT_STARTED' }; ps.componentAction.mockResolvedValue({} as never);
+    bs.board.mockResolvedValue(board({ rows: [part('Plain', 0, plain), part('Has', 0, { ...plain, status: { name: 'Old one', stage: 'APPLICATION' } }), part('Left', 2, { ...plain, processStatus: 'IN_PROGRESS', assignee: { id: 'u5', name: 'Gone Person', left: true } })] })); open(); await screen.findByText('Plain');
+    expect(within(line('Has')).queryByRole('button', { name: /^Start work/ })).toBeNull(); expect(line('Left').textContent).toContain('In progress');
+    const go = screen.getByRole('button', { name: /^Start work: Plain/ }); go.focus(); bs.board.mockResolvedValue(board({ rows: [part('Plain', 5)] })); fireEvent.click(go); await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Plain' })));
   });
   it('the pinned heading leads to the others, also to one on another page', async () => {
     const main = document.createElement('div'); main.className = 'app-main'; document.body.append(main); const into = vi.fn(); Element.prototype.scrollIntoView = into; let past = false;
