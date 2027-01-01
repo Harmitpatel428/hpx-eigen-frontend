@@ -11,7 +11,9 @@ export interface DuePart {
   assigned?: boolean;
 }
 export const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
-export const todayInIndia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format();
+/** Made once: making one costs half a millisecond, and every row asks. */
+const indianDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+export const todayInIndia = () => indianDay.format(Date.now());
 const daysTo = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
 export function dueOf(p: DuePart, today: string, setsDates: boolean): { kind: DueKind; words: string; left: number } {

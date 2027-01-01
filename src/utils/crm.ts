@@ -79,24 +79,12 @@ export function displayName(person: { firstName?: string | null; lastName?: stri
 }
 
 // Currency formatting (INR) — UI display (no decimal)
-export function formatINR(value: number): string {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(value);
-}
+const formatINRAt = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+export const formatINR = (value: number): string => formatINRAt.format(value);
 
 // Currency formatting (INR) — PDF / audit display (2 decimal places)
-export function formatINRFull(value: number): string {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
-}
+const formatINRFullAt = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const formatINRFull = (value: number): string => formatINRFullAt.format(value);
 
 // Phone validation (10 digits)
 export function isValidPhone(phone: string): boolean {
@@ -133,13 +121,15 @@ export function formatDate(isoDate: string, opts: { utc?: boolean } = {}): strin
   return formatDateDMY(isoDate, opts);
 }
 
+const clock = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit' });
 // Date + time formatting
 export function formatDateTime(isoDate: string): string {
   const date = formatDateDMY(isoDate);
   if (!date) return '';
-  return `${date}, ${new Date(isoDate).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`;
+  return `${date}, ${clock.format(new Date(isoDate))}`;
 }
 
+const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 // Relative time (e.g., "2 hours ago")
 export function formatRelativeTime(isoDate: string, opts: { utc?: boolean } = {}): string {
   const now = new Date();
@@ -148,8 +138,6 @@ export function formatRelativeTime(isoDate: string, opts: { utc?: boolean } = {}
   const diffMins = Math.round(diffMs / 60000);
   const diffHours = Math.round(diffMs / 3600000);
   const diffDays = Math.round(diffMs / 86400000);
-
-  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 
   if (Math.abs(diffMins) < 1) return 'just now';
   if (Math.abs(diffMins) < 60) return rtf.format(diffMins, 'minute');
